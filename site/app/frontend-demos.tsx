@@ -67,7 +67,7 @@ const registry = {
 function DashboardDemo({ example }: { example: LabExample }) {
   const [views, setViews] = useState<Record<string, ReactNode>>({})
   const [loading, setLoading] = useState(false)
-  async function run({ signal, chunks, ts0 }: Run) {
+  async function run({ signal, chunks, timedEvents }: Run) {
     try {
       const { defineCatalog, streamTsxSections, renderTree, prop } =
         await import("@ts0/react")
@@ -81,23 +81,26 @@ function DashboardDemo({ example }: { example: LabExample }) {
         },
       })
       const components = registry satisfies CatalogRegistry<typeof catalog>
-      await ts0(async () => {
-        for await (const event of streamTsxSections(chunks(), {
-          catalog,
-          slots: widgets.map(([id]) => id),
-          data,
-          signal,
-        })) {
-          signal.throwIfAborted()
-          if (event.type === "section-error") {
-            throw new Error(event.error.message)
-          }
-          if (event.type === "section") {
-            const widget = renderTree(event.tree, components)
-            setViews((prior) => ({ ...prior, [event.id]: widget }))
-          }
-        }
+      const sections = streamTsxSections(chunks(), {
+        catalog,
+        slots: widgets.map(([id]) => id),
+        data,
+        signal,
       })
+      for await (const event of timedEvents(sections, (event) =>
+        event.type === "section"
+          ? widgetLabels[event.id as keyof typeof widgetLabels]
+          : undefined
+      )) {
+        signal.throwIfAborted()
+        if (event.type === "section-error") {
+          throw new Error(event.error.message)
+        }
+        if (event.type === "section") {
+          const widget = renderTree(event.tree, components)
+          setViews((prior) => ({ ...prior, [event.id]: widget }))
+        }
+      }
     } finally {
       if (!signal.aborted) {
         setLoading(false)
@@ -188,7 +191,9 @@ function PickerDemo({ example }: { example: LabExample }) {
     } satisfies CatalogRegistry<typeof catalog>
     // Ts0View runs the reducer and render inside React, so only the compile is
     // timed here.
-    const view = ts0(() => compileTsxView(example.source, { catalog }))
+    const view = ts0("Compile", () =>
+      compileTsxView(example.source, { catalog })
+    )
     setPicker(<Ts0View view={view} data={pickerData} components={components} />)
   }
   return (
@@ -247,7 +252,7 @@ function DomDemo({ example }: { example: LabExample }) {
     )) {
       scope.attach(row.dataset.check!, row, { scroll: true })
     }
-    const rule = ts0(() =>
+    const rule = ts0("Compile", () =>
       compile(example.source, {
         imports: { "@ts0/dom/guest": scope.imports },
       })
@@ -257,15 +262,15 @@ function DomDemo({ example }: { example: LabExample }) {
         return
       }
       const previous = scope.currentRevision()?.state ?? null
-      const revision = ts0(() => {
-        const next = scope.run(
-          { kind: "user-event" },
-          () => rule.call("nextFailure", [checks, previous]),
-          () => ({})
-        )
-        scope.flush(next)
-        return next
-      })
+      const revision = scope.run(
+        { kind: "user-event" },
+        () =>
+          ts0("Last guest call", () =>
+            rule.call("nextFailure", [checks, previous])
+          ),
+        () => ({})
+      )
+      scope.flush(revision)
       setSelected(revision.state)
     }
     setJump(() => nextFailure)

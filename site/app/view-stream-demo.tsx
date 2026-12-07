@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { CatalogRegistry } from "@ts0/react"
-import { BrandText } from "./brand"
 import type { LabExample } from "./examples"
-import { panel, Stage, tokenize, type Run } from "./lab-stage"
+import { duration, panel, Stage, tokenize, type Run } from "./lab-stage"
 
 const speeds = [30, 60, 200] as const
 const data = {
@@ -133,20 +132,16 @@ type Stats = {
   tokens: number
   rate: number
   frames: number
-  frameMs: number
-  reactMs: number
+  reactMs: number | null
   done: boolean
 }
 const idle: Stats = {
   tokens: 0,
   rate: 0,
   frames: 0,
-  frameMs: 0,
-  reactMs: 0,
+  reactMs: null,
   done: false,
 }
-const ms = (value: number) => (value ? `${value.toFixed(1)} ms` : "–")
-
 function ViewStreamDemo({ example }: { example: LabExample }) {
   const total = tokenize(example.source + "\n").length
   const [speed, setSpeed] = useState<number>(60)
@@ -154,21 +149,25 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
   const [preview, setPreview] = useState<ReactNode>(null)
   const [settled, setSettled] = useState(example.source.length)
   const [stats, setStats] = useState(idle)
-  const live = useRef({ ...idle, times: [] as number[], committing: 0 })
+  const live = useRef({
+    ...idle,
+    times: [] as number[],
+    committing: null as number | null,
+  })
 
   // React has committed the frame once its layout effects run.
   useLayoutEffect(() => {
     const counts = live.current
-    if (counts.committing) {
-      const { frames, frameMs } = counts
+    if (counts.committing !== null) {
+      const { frames } = counts
       const reactMs = performance.now() - counts.committing
       counts.reactMs = reactMs
-      counts.committing = 0
-      setStats((prior) => ({ ...prior, frames, frameMs, reactMs }))
+      counts.committing = null
+      setStats((prior) => ({ ...prior, frames, reactMs }))
     }
   }, [preview])
 
-  async function run({ signal, chunks, ts0 }: Run) {
+  async function run({ signal, chunks, host, timedEvents }: Run) {
     const [{ defineCatalog, prop, renderTree, streamTsxView }, source] =
       await Promise.all([import("@ts0/react"), import("@ts0/core/source")])
     signal.throwIfAborted()
@@ -200,13 +199,12 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
       },
     })
     const components = registry satisfies CatalogRegistry<typeof catalog>
-    const counts = (live.current = {
+    const counts: typeof live.current = (live.current = {
       ...idle,
       times: [] as number[],
-      committing: 0,
+      committing: null,
     })
     let written = ""
-    let mark = 0
     const publish = () => {
       const now = performance.now()
       const recent = counts.times.filter((at) => now - at < 1000)
@@ -215,41 +213,44 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
     }
     async function* tokens() {
       for await (const token of chunks(() => rate.current)) {
-        written += token
-        // Reduced motion delivers the whole source as one chunk.
-        counts.tokens += tokenize(token).length
-        mark = performance.now()
-        counts.times.push(mark)
+        host(() => {
+          written += token
+          // Reduced motion delivers the whole source as one chunk.
+          counts.tokens += tokenize(token).length
+          counts.times.push(performance.now())
+        })
         yield token
       }
     }
     const timer = setInterval(publish, 250)
     try {
-      await ts0(async () => {
-        for await (const event of streamTsxView(tokens(), {
-          catalog,
-          data,
-          pending: "Skeleton",
-          signal,
-        })) {
-          if (event.type === "error") {
-            throw new Error(event.error.message)
-          }
-          if (event.type === "frame" || event.type === "view") {
-            // Measure, compile, evaluate and validate since the last token.
-            counts.frameMs = performance.now() - mark
-            counts.frames += event.type === "frame" ? 1 : 0
-            counts.committing = performance.now()
-            setPreview(renderTree(event.tree, components))
-            setSettled(
-              event.type === "view"
-                ? example.source.length
-                : source.declarationPrefixLength(written, { jsx: true })
-            )
-          }
-          mark = performance.now()
-        }
+      const events = streamTsxView(tokens(), {
+        catalog,
+        data,
+        pending: "Skeleton",
+        signal,
       })
+      for await (const event of timedEvents(events, (event) => {
+        if (event.type === "frame") {
+          return `Frame ${counts.frames + 1}`
+        }
+        return event.type === "view" ? "Final view" : undefined
+      })) {
+        signal.throwIfAborted()
+        if (event.type === "error") {
+          throw new Error(event.error.message)
+        }
+        if (event.type === "frame" || event.type === "view") {
+          counts.frames += event.type === "frame" ? 1 : 0
+          const offset =
+            event.type === "view"
+              ? example.source.length
+              : source.declarationPrefixLength(written, { jsx: true })
+          counts.committing = performance.now()
+          setPreview(renderTree(event.tree, components))
+          setSettled(offset)
+        }
+      }
       counts.done = !signal.aborted
     } finally {
       clearInterval(timer)
@@ -265,6 +266,7 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
       run={run}
       settled={settled}
       reset={() => {
+        live.current.committing = null
         setPreview(null)
         setSettled(0)
         setStats(idle)
@@ -299,7 +301,10 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
                 </span>
               </div>
             </div>
-            <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+            <dl
+              aria-label="Stream progress"
+              className="flex flex-wrap gap-x-5 gap-y-1 text-xs"
+            >
               {[
                 ["Rate", stats.done ? "Done" : `${stats.rate} tok/s`],
                 ["Tokens", `${stats.tokens} / ${total}`],
@@ -308,8 +313,8 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
                   stats.done ? `${stats.frames} + final` : stats.frames,
                 ],
                 [
-                  "Last frame",
-                  <BrandText key="last">{`ts0 ${ms(stats.frameMs)} · React ${ms(stats.reactMs)}`}</BrandText>,
+                  "Last React update",
+                  stats.reactMs === null ? "–" : duration(stats.reactMs),
                 ],
               ].map(([term, detail]) => (
                 <div key={String(term)} className="flex gap-1.5">
@@ -320,11 +325,9 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
             </dl>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted">
-            <BrandText>
-              A mock model replays this source at the chosen speed. ts0 compiles
-              and renders every frame in this tab. Last frame times the compile
-              and evaluation, then the React commit.
-            </BrandText>
+            Frame timings include source processing, compilation, and
+            evaluation. React timing runs from element creation to the latest
+            commit.
           </p>
         </>
       }
