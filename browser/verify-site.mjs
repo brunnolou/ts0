@@ -669,6 +669,15 @@ try {
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(24, 26, 32)"
   )
+  await page.evaluate(() => document.fonts.ready)
+  const header = page.getByRole("banner")
+  for (const width of [420, 640, 768]) {
+    await page.setViewportSize({ width: width - 1, height: 780 })
+    const heightBefore = await header.evaluate((el) => el.offsetHeight)
+    await page.setViewportSize({ width, height: 780 })
+    const heightAfter = await header.evaluate((el) => el.offsetHeight)
+    assert(heightAfter <= heightBefore, `Header grows at ${width} px`)
+  }
   await page.setViewportSize({ width: 320, height: 780 })
   assert(
     await page.evaluate(

@@ -20,7 +20,7 @@ function Header() {
       </a>
       <nav
         aria-label="Main navigation"
-        className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs font-medium min-[420px]:gap-x-4 sm:text-[13px] md:gap-x-8"
+        className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs font-medium sm:text-[13px] md:gap-x-8"
       >
         <a className="hover:text-accent" href="/#examples">
           Examples
