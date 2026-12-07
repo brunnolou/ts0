@@ -1,5 +1,10 @@
 import { compile } from "@ts0/core"
-import { jsxElements, setLiteralProp } from "@ts0/core/source"
+import {
+  jsxElements,
+  jsxLiterals,
+  replaceLiteral,
+  setLiteralProp,
+} from "@ts0/core/source"
 import { describe, expect, it } from "vitest"
 import {
   compileTsxView,
@@ -191,9 +196,9 @@ describe("guest JSX call sites", () => {
     expect(source.slice(locate(b).start, locate(b).end)).toBe(
       "<p>{p.title}</p>"
     )
-    const instance = locate(b.callSite!)
+    const instance = locate(b.callSites![0]!)
     expect(source.slice(instance.start, instance.end)).toBe("<Card title='B'/>")
-    expect(Object.isFrozen(b.callSite)).toBe(true)
+    expect(Object.isFrozen(b.callSites)).toBe(true)
     const edited = setLiteralProp(instance, "title", "C")
     const updated = compileStatelessView(edited, options).render()
     expect(child(updated, 0).children).toEqual(["A"])
@@ -204,9 +209,11 @@ describe("guest JSX call sites", () => {
       column: a.column,
     })
     expect(plain.sourceOf(child(tree, 0))).toBeUndefined()
-    expect(view.renderWithMetrics().metrics).toEqual(
-      plain.renderWithMetrics().metrics
-    )
+    const plainMetrics = plain.renderWithMetrics().metrics
+    expect(view.renderWithMetrics().metrics).toEqual({
+      ...plainMetrics,
+      peakMemory: plainMetrics.peakMemory + 2,
+    })
   })
 
   it("locates mapped, nested, local, captured and member component invocations", () => {
@@ -220,10 +227,8 @@ describe("guest JSX call sites", () => {
     ].join("\n")
     const view = compileStatelessView(source, options)
     const tree = view.render()
-    expect(view.sourceOf(tree)?.callSite).toEqual({
-      line: 6,
-      column: columnOf(source, 6, "<List"),
-    })
+    const list = { line: 6, column: columnOf(source, 6, "<List") }
+    expect(view.sourceOf(tree)?.callSites).toEqual([list])
     for (const [i, tag] of [
       "<Part n={0}",
       "<Part n={n}",
@@ -233,7 +238,7 @@ describe("guest JSX call sites", () => {
       expect(view.sourceOf(child(tree, i))).toEqual({
         line: 1,
         column: columnOf(source, 1, "<p>"),
-        callSite: { line: 4, column: columnOf(source, 4, tag) },
+        callSites: [{ line: 4, column: columnOf(source, 4, tag) }, list],
       })
     }
   })
@@ -251,8 +256,11 @@ describe("guest JSX call sites", () => {
     ].join("\n")
     const view = compileStatelessView(source, options)
     const tree = view.render()
-    const callSite = { line: 4, column: columnOf(source, 4, "<Shell") }
-    expect(view.sourceOf(tree)?.callSite).toEqual(callSite)
+    const callSites = [
+      { line: 4, column: columnOf(source, 4, "<Shell") },
+      { line: 8, column: columnOf(source, 8, "<Shell") },
+    ]
+    expect(view.sourceOf(tree)?.callSites).toEqual(callSites)
     expect(view.sourceOf(child(tree, 0))).toEqual({
       line: 8,
       column: columnOf(source, 8, "<p>child"),
@@ -260,13 +268,13 @@ describe("guest JSX call sites", () => {
     expect(view.sourceOf(child(tree, 1))).toEqual({
       line: 8,
       column: columnOf(source, 8, "<p>callback"),
-      callSite,
+      callSites,
     })
     for (const i of [2, 3]) {
       expect(view.sourceOf(child(tree, i))).toEqual({
         line: 2,
         column: columnOf(source, 2, "<p>"),
-        callSite,
+        callSites,
       })
     }
     expect(view.sourceOf(child(tree, 4))).toEqual({
@@ -276,9 +284,13 @@ describe("guest JSX call sites", () => {
   })
 
   it("retains a point diagnostic for an imported catalog element inside a guest call", () => {
-    const source =
-      'function Card() { return <BigNumber count="bad"/> }\nexport const View = () => <Card/>'
-    const view = compileStatelessView(source, options)
+    const card = 'export function Card() { return <BigNumber count="bad"/> }'
+    const entry =
+      'import { Card } from "lib:card"; export const View = () => <Card/>'
+    const view = compileStatelessView(entry, {
+      ...options,
+      modules: { "lib:card": card },
+    })
     try {
       view.render()
       expect.unreachable("expected a catalog error")
@@ -286,12 +298,13 @@ describe("guest JSX call sites", () => {
       expect(error).toMatchObject({ code: "INVALID_PROP" })
       expect((error as { span: unknown }).span).toEqual({
         line: 1,
-        column: columnOf(source, 1, "<BigNumber"),
+        module: "lib:card",
+        column: columnOf(card, 1, "<BigNumber"),
       })
     }
   })
 
-  it("tracks module and callSite across imported guest modules", () => {
+  it("tracks the complete entry → card → badge call chain", () => {
     const badge = "export function Badge({ label }) { return <p>{label}</p> }"
     const card = [
       'import { Badge } from "lib:badge"',
@@ -306,22 +319,43 @@ describe("guest JSX call sites", () => {
       modules: { "lib:badge": badge, "lib:card": card },
     })
     const tree = view.render()
+    const pageCall = { line: 2, column: columnOf(entry, 2, "<Card") }
     expect(view.sourceOf(tree)).toEqual({
       module: "lib:card",
       line: 2,
       column: columnOf(card, 2, "<div>"),
-      callSite: { line: 2, column: columnOf(entry, 2, "<Card") },
+      callSites: [pageCall],
     })
     expect(view.sourceOf(child(tree, 0))).toEqual({
       module: "lib:badge",
       line: 1,
       column: columnOf(badge, 1, "<p>"),
-      callSite: {
-        module: "lib:card",
-        line: 2,
-        column: columnOf(card, 2, "<Badge"),
-      },
+      callSites: [
+        {
+          module: "lib:card",
+          line: 2,
+          column: columnOf(card, 2, "<Badge"),
+        },
+        pageCall,
+      ],
     })
+    const frames = view.sourceOf(child(tree, 0))!.callSites!
+    expect(frames.every(Object.isFrozen)).toBe(true)
+    expect(frames[1]).toBe(view.sourceOf(tree)!.callSites![0])
+    const outer = frames.at(-1)!
+    const pageInstance = jsxLiterals(entry, { jsx: true }).find(
+      ({ element }) =>
+        element.line === outer.line && element.column === outer.column
+    )!
+    expect(pageInstance.value).toBe("ok")
+    const updated = compileStatelessView(
+      replaceLiteral(pageInstance, "edited"),
+      {
+        ...options,
+        modules: { "lib:badge": badge, "lib:card": card },
+      }
+    )
+    expect(child(updated.render(), 0).children).toEqual(["edited"])
   })
 })
 

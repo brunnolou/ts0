@@ -355,7 +355,11 @@ function createCtx(
     ctx.callFn = (id, args, captures, offset) => {
       const previous = ctx.jsxCall
       const next = calls?.get(offset)
-      ctx.jsxCall = next === undefined ? previous : { source, offset: next }
+      if (next === undefined) {
+        return run(id, args, captures, offset)
+      }
+      budget.chargeMemory(1, source, next)
+      ctx.jsxCall = { source, offset: next, parent: previous }
       try {
         return run(id, args, captures, offset)
       } finally {

@@ -80,29 +80,32 @@ rebuilds the React elements from the evaluated tree.
 
 ### Inspect and edit a rendered element
 
-Compile an editor view with `jsxCallSites: true` to capture the nearest guest
-JSX invocation active when each element was created. For a `<Card/>` that
-returns a `<p>`, the outer point from `sourceOf` locates the paragraph.
-Its optional `callSite` locates the written `<Card/>`. Children created
-before the call retain their own origin. A render callback runs inside its
-caller and inherits that caller's active site.
+Compile an editor view with `jsxCallSites: true` to capture the guest JSX
+component calls active when an element was created. If the page calls
+`<Card/>`, which calls `<Badge/>`, which returns a `<p>`, the definition
+point from `sourceOf` locates the paragraph. Its `callSites` array locates
+`<Badge/>` first and `<Card/>` second. Each point in a library carries its
+`module` key. The array is absent when no guest JSX call was active.
+Children created before a call keep their own origin. A render callback
+inherits the calls active when it runs.
 
 ```ts
 import { jsxElements, setLiteralProp } from "@ts0/core/source"
 
-const view = compileTsxView(source, { catalog, jsxCallSites: true })
+const view = compileTsxView(source, { catalog, modules, jsxCallSites: true })
 const tree = view.initialState
   ? view.render(data, view.initialState(data))
   : view.render(data)
 const location = view.sourceOf(tree) // or pass a selected descendant
 if (location) {
-  const point = location.callSite ?? location
-  const elements = jsxElements(source, { jsx: true })
+  const point = location.callSites?.[0] ?? location
+  const snapshot = point.module === undefined ? source : modules[point.module]
+  const elements = jsxElements(snapshot, { jsx: true })
   const element = elements.find(
     (tag) => tag.line === point.line && tag.column === point.column
   )
   if (element) {
-    const snippet = source.slice(element.start, element.end)
+    const snippet = snapshot.slice(element.start, element.end)
     const edited = setLiteralProp(element, "title", "New title")
   }
 }
@@ -111,7 +114,10 @@ if (location) {
 Use the snippet and offsets as context for a model, or use the edited source
 for a synchronous inspector change. Apply either result against the same
 source revision, then recompile and render to validate the new view. A call
-site inside `map` is shared by every row created at that site.
+site inside `map` is shared by every row created at that site. To edit text
+forwarded through a prop, inspect `jsxLiterals` in the caller’s module and
+match the literal’s element to that call point. Computed props require a
+source or input-data edit.
 
 Compiled views and resolver output go through catalog validation before React
 renders them. Hydration validates serialized slot trees before admission.

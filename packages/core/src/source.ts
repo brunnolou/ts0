@@ -7,16 +7,12 @@ import {
   readLiteralValue,
   readPreviewInputs,
 } from "./boundary.js"
-import {
-  computeSpan,
-  HARD_LIMITS,
-  isTrojanSource,
-  makeError,
-} from "./errors.js"
+import { computeSpan, isTrojanSource, makeError } from "./errors.js"
 import type {
   CompileOptions,
   PreviewOptions,
   Program,
+  ResolvedLimits,
   SourceSpan,
 } from "./errors.js"
 import { parse, parsePrefix } from "./parse.js"
@@ -86,9 +82,8 @@ type JsxLiteral = {
   | { readonly kind: "child"; readonly key?: never }
 )
 
-// Each literal remembers the source it was read from, so a host passes back
-// only the literal and never supplies positions.
-const literalSources = new WeakMap<JsxLiteral, string>()
+// Only frozen handles issued by the parser authorize edits to their snapshot.
+const knownLiterals = new WeakSet<JsxLiteral>()
 
 type Attribute = {
   start: number
@@ -96,7 +91,15 @@ type Attribute = {
   literal?: { start: number; value: LiteralValue }
 }
 type ElementSource = {
-  snapshot: { source: string; maxSourceLength: number; count: number }
+  snapshot: { source: string; limits: ResolvedLimits; count: number }
+  index: number
+  after: number
+  directChild: boolean
+  nameStart: number
+  nameEnd: number
+  closing?: { start: number; end: number }
+  textBefore?: string
+  textAfter?: string
   attributes: Map<string, Attribute>
   ambiguous: boolean
   insert: number
@@ -106,12 +109,12 @@ type SourceOptions = Pick<CompileOptions, "jsx" | "limits">
 
 function inspectJsx(
   source: string,
-  options?: SourceOptions,
+  { limits, jsx }: { limits: ResolvedLimits; jsx: boolean },
   literals?: JsxLiteral[]
 ) {
-  const { limits, jsx } = readCompileInputs(source, options)
   const scanned = scan(source, limits, jsx)
-  const snapshot = { source, maxSourceLength: limits.maxSourceLength, count: 0 }
+  const snapshot = { source, limits, count: 0 }
+  const { tokens } = scanned
   const elements: JsxElement[] = []
   let previous = 0
   let line = 1
@@ -123,7 +126,9 @@ function inspectJsx(
     column = delta.column + (delta.line === 1 ? column - 1 : 0)
     previous = offset
   }
-  parse(source, scanned, limits, jsx, (name, start, nameEnd) => {
+  parse(source, scanned, limits, jsx, (name, open, lastName, directChild) => {
+    const start = tokens[open]!.start
+    const nameEnd = tokens[lastName]!.end
     advance(start)
     const element = {
       name,
@@ -136,6 +141,11 @@ function inspectJsx(
     }
     const info: ElementSource = {
       snapshot,
+      index: elements.length,
+      after: 0,
+      directChild,
+      nameStart: tokens[open + 1]!.start,
+      nameEnd,
       attributes: new Map(),
       insert: nameEnd,
       ambiguous: false,
@@ -160,7 +170,7 @@ function inspectJsx(
             start,
             end,
           })
-          literalSources.set(literal, source)
+          knownLiterals.add(literal)
           literals.push(literal)
         }
       },
@@ -176,7 +186,24 @@ function inspectJsx(
         }
         pending = undefined
       },
-      close(end) {
+      close(last) {
+        const { start: endStart, end } = tokens[last]!
+        if (end - endStart === 1) {
+          // Paired names have identical token counts, even with different spacing.
+          info.closing = {
+            start: tokens[last - (lastName - open)]!.start,
+            end: tokens[last - 1]!.end,
+          }
+        }
+        const before = tokens[open - 1]
+        const after = tokens[last + 1]
+        if (before?.kind === "jsxText") {
+          info.textBefore = before.value as string
+        }
+        if (after?.kind === "jsxText") {
+          info.textAfter = after.value as string
+        }
+        info.after = elements.length
         advance(end)
         Object.assign(element, { end, endLine: line, endColumn: column })
         Object.freeze(element)
@@ -192,7 +219,7 @@ function jsxElements(
   source: string,
   options?: SourceOptions
 ): readonly JsxElement[] {
-  return inspectJsx(source, options)
+  return inspectJsx(source, readCompileInputs(source, options))
 }
 
 /** Collects literal JSX positions from a complete source, without binding it. Pass `{ jsx: true }` for TSX. */
@@ -201,7 +228,7 @@ function jsxLiterals(
   options?: SourceOptions
 ): readonly JsxLiteral[] {
   const literals: JsxLiteral[] = []
-  inspectJsx(source, options, literals)
+  inspectJsx(source, readCompileInputs(source, options), literals)
   return Object.freeze(literals)
 }
 
@@ -241,23 +268,40 @@ function writeLiteral(
 
 /** Returns the source of a `jsxLiterals` literal with that literal replaced by a primitive that reads back unchanged. */
 function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string {
-  const source = literalSources.get(literal)
-  if (source === undefined) {
+  if (!knownLiterals.has(literal)) {
     throw makeError(
       "INVALID_INPUT",
       "Pass a literal that jsxLiterals returned."
     )
   }
+  const { source, limits } = elementSources.get(literal.element)!.snapshot
   const written = readLiteralValue(value)
+  if (typeof written === "string") {
+    checkLength(written.length, limits)
+  }
   const { start, end, kind } = literal
   const replacement = writeLiteral(source.slice(start, end), kind, written)
   const result = source.slice(0, start) + replacement + source.slice(end)
-  const { limits, jsx } = readCompileInputs(result, {
-    jsx: true,
-    limits: { maxSourceLength: HARD_LIMITS.maxSourceLength },
-  })
-  parse(result, scan(result, limits, jsx), limits, jsx)
+  checkLength(result.length, limits)
+  parse(result, scan(result, limits, true), limits, true)
   return result
+}
+
+function requireElement(element: JsxElement): ElementSource {
+  const info = elementSources.get(element)
+  if (info === undefined) {
+    throw makeError(
+      "INVALID_INPUT",
+      "Pass an element returned by JSX source inspection."
+    )
+  }
+  return info
+}
+
+function checkLength(length: number, limits: ResolvedLimits): void {
+  if (length > limits.maxSourceLength) {
+    throw makeError("SOURCE_LIMIT", "The edit exceeds the source length limit.")
+  }
 }
 
 /** Set a literal attribute on its original source snapshot. Pass undefined to remove it. */
@@ -266,17 +310,11 @@ function setLiteralProp(
   key: string,
   value: LiteralValue | undefined
 ): string {
-  const info = elementSources.get(element)
-  if (info === undefined) {
-    throw makeError(
-      "INVALID_INPUT",
-      "Pass an element returned by JSX source inspection."
-    )
-  }
-  const { source, maxSourceLength, count } = info.snapshot
+  const info = requireElement(element)
+  const { source, limits, count } = info.snapshot
   assertString(key, "key")
   if (
-    key.length > maxSourceLength ||
+    key.length > limits.maxSourceLength ||
     !isJsxName(key) ||
     key === "__proto__" ||
     key === "children"
@@ -311,11 +349,8 @@ function setLiteralProp(
     }
   } else {
     const written = readLiteralValue(value)
-    if (typeof written === "string" && written.length > maxSourceLength) {
-      throw makeError(
-        "SOURCE_LIMIT",
-        "The replacement exceeds the source length limit."
-      )
+    if (typeof written === "string") {
+      checkLength(written.length, limits)
     }
     start = attr?.literal?.start ?? info.insert
     replacement = writeLiteral(source.slice(start, end), "prop", written)
@@ -326,10 +361,8 @@ function setLiteralProp(
     }
   }
   const result = source.slice(0, start) + replacement + source.slice(end)
-  const elements = inspectJsx(result, {
-    jsx: true,
-    limits: { maxSourceLength },
-  })
+  checkLength(result.length, limits)
+  const elements = inspectJsx(result, { jsx: true, limits })
   const target = elements.find((candidate) => candidate.start === element.start)
   const updated = target && elementSources.get(target)!.attributes.get(key)
   if (
@@ -347,11 +380,93 @@ function setLiteralProp(
   return result
 }
 
+/** Rename the opening and closing tags of a named element in its source snapshot. */
+function renameElement(element: JsxElement, name: string): string {
+  const { snapshot, index, nameStart, nameEnd, closing } =
+    requireElement(element)
+  const { source, limits } = snapshot
+  assertString(name, "name")
+  checkLength(name.length, limits)
+  if (!name.split(".").every(isJsxName)) {
+    throw makeError("INVALID_INPUT", "Expected a JSX tag name.")
+  }
+  let suffix = source.slice(nameEnd)
+  if (closing !== undefined) {
+    suffix =
+      source.slice(nameEnd, closing.start) + name + source.slice(closing.end)
+  }
+  const result = source.slice(0, nameStart) + name + suffix
+  checkLength(result.length, limits)
+  const updated = inspectJsx(result, { jsx: true, limits })
+  if (
+    updated.length !== snapshot.count ||
+    updated[index]?.name !== name ||
+    updated[index]?.start !== element.start
+  ) {
+    throw makeError("INVALID_INPUT", "The JSX tag rename did not round-trip.")
+  }
+  return result
+}
+
+/** Replace an element in its source snapshot with exactly one complete named JSX element. */
+function replaceElement(element: JsxElement, jsx: string): string {
+  const info = requireElement(element)
+  const { source, limits, count } = info.snapshot
+  assertString(jsx, "jsx")
+  checkLength(
+    source.length - (element.end - element.start) + jsx.length,
+    limits
+  )
+  const result =
+    source.slice(0, element.start) + jsx + source.slice(element.end)
+  const elements = inspectJsx(result, { jsx: true, limits })
+  const target = elements[info.index]
+  if (
+    target?.start !== element.start ||
+    target.end !== element.start + jsx.length ||
+    elements.length - elementSources.get(target)!.after !== count - info.after
+  ) {
+    throw makeError("INVALID_INPUT", "Expected exactly one named JSX element.")
+  }
+  return result
+}
+
+/** Remove a direct JSX child in its source snapshot, preserving all neighboring text children. */
+function removeElement(element: JsxElement): string {
+  const { snapshot, directChild, textBefore, textAfter } =
+    requireElement(element)
+  if (!directChild) {
+    throw makeError("INVALID_INPUT", "Only direct JSX children can be removed.")
+  }
+  const { source, limits } = snapshot
+  const result = source.slice(0, element.start) + source.slice(element.end)
+  const scanned = scan(result, limits, true)
+  parse(result, scanned, limits, true)
+  // After deletion the scanner can cook the two sides as one JSX text run.
+  const neighbor = scanned.tokens.find(
+    (t) =>
+      t.kind === "jsxText" && t.start <= element.start && t.end >= element.start
+  )
+  if (
+    (textBefore !== undefined && textAfter !== undefined) ||
+    neighbor?.value !== (textBefore ?? textAfter)
+  ) {
+    throw makeError(
+      "INVALID_INPUT",
+      "Removing this child would change adjacent JSX text."
+    )
+  }
+  return result
+}
+
 export {
   compilePreview,
   declarationPrefixLength,
   jsxElements,
   jsxLiterals,
+  removeElement,
+  renameElement,
+  replaceElement,
   replaceLiteral,
   setLiteralProp,
 }

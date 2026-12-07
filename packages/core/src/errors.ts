@@ -37,7 +37,7 @@ type HostFn = (...args: readonly Arg[]) => Data | void
 /** Options accepted by `compile`. @experimental */
 type CompileOptions = {
   readonly jsx?: boolean
-  /** Record the nearest active guest JSX call when creating an element. Requires JSX. */
+  /** Record active guest JSX calls, nearest first. Requires JSX and charges one memory unit per guest JSX call. */
   readonly jsxCallSites?: boolean
   /** String imports are JSX-only bindings whose value becomes the descriptor type. */
   readonly imports?: Readonly<
@@ -81,6 +81,8 @@ type ModuleSource = { readonly text: string; readonly module: string }
 type DiagnosticSource = string | ModuleSource
 
 type JsxCall = {
+  readonly parent?: JsxCall
+  span?: SourceSpan
   readonly source: DiagnosticSource
   readonly offset: number
 }
@@ -105,7 +107,7 @@ type Program = {
   /** Opening tag position for an original JSX element created by this program. */
   jsxElementSpan(
     value: object
-  ): (SourceSpan & { readonly callSite?: SourceSpan }) | undefined
+  ): (SourceSpan & { readonly callSites?: readonly SourceSpan[] }) | undefined
 }
 
 /** 1-based point source location (`{ line, column }`) where a ts0 error occurred. @experimental */

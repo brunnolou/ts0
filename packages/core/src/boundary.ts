@@ -15,6 +15,7 @@ import {
   type HostFn,
   type ImportBinding,
   type ImportRef,
+  type JsxCall,
   type JsxImports,
   type JsxSite,
   type Limits,
@@ -1279,16 +1280,19 @@ function createProgram(
         return undefined
       }
       const span = computeSpan(site.source, site.offset)
-      return Object.freeze(
-        site.call === undefined
-          ? span
-          : {
-              ...span,
-              callSite: Object.freeze(
-                computeSpan(site.call.source, site.call.offset)
-              ),
-            }
-      )
+      if (site.call === undefined) {
+        return Object.freeze(span)
+      }
+      const callSites: SourceSpan[] = []
+      for (
+        let call: JsxCall | undefined = site.call;
+        call;
+        call = call.parent
+      ) {
+        call.span ??= Object.freeze(computeSpan(call.source, call.offset))
+        callSites.push(call.span)
+      }
+      return Object.freeze({ ...span, callSites: Object.freeze(callSites) })
     },
     call(exportName: string, args?: readonly Arg[]): Arg {
       return invoke(exportName, args, (value) => value)

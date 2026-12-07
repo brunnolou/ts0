@@ -62,7 +62,7 @@
       "    call(exportName: string, args?: readonly Arg[]): Arg;",
       "    callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult;",
       "    jsxElementSpan(value: object): (SourceSpan & {",
-      "        readonly callSite?: SourceSpan;",
+      "        readonly callSites?: readonly SourceSpan[];",
       "    }) | undefined;",
       "};"
     ],
@@ -369,6 +369,18 @@
       "declare function jsxLiterals(source: string, options?: SourceOptions): readonly JsxLiteral[];",
       "type SourceOptions = Pick<CompileOptions, \"jsx\" | \"limits\">;",
       "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "removeElement": [
+      "value",
+      "declare function removeElement(element: JsxElement): string;"
+    ],
+    "renameElement": [
+      "value",
+      "declare function renameElement(element: JsxElement, name: string): string;"
+    ],
+    "replaceElement": [
+      "value",
+      "declare function replaceElement(element: JsxElement, jsx: string): string;"
     ],
     "replaceLiteral": [
       "value",

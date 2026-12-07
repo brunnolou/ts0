@@ -189,13 +189,14 @@ type RecordLiteral = (
 type ElementObserver = {
   literal: RecordLiteral
   attribute(key: string | undefined, start: number, end: number): void
-  close(end: number): void
+  close(endToken: number): void
 }
 
 type CollectElement = (
   name: string,
-  offset: number,
-  nameEnd: number
+  openToken: number,
+  nameEndToken: number,
+  directChild: boolean
 ) => ElementObserver
 
 class Parser {
@@ -2545,7 +2546,7 @@ class Parser {
           children.push(this.jsxChild(value))
         }
       } else if (tok.kind === "jsxOpen") {
-        children.push(this.jsxChild(this.parseJsxElement(record)))
+        children.push(this.jsxChild(this.parseJsxElement(record, true)))
       } else {
         this.fail("SYNTAX_ERROR", "Unclosed JSX element.", open)
       }
@@ -2566,9 +2567,13 @@ class Parser {
   }
 
   // A fragment's literals belong to the element it is written in as a child.
-  private parseJsxElement(parent?: RecordLiteral): ParsedExpr {
+  private parseJsxElement(
+    parent?: RecordLiteral,
+    directChild = false
+  ): ParsedExpr {
     this.enter()
     try {
+      const openToken = this.pos
       const open = this.expect("jsxOpen")
       const fragment = this.cur().kind === "jsxTagEnd"
       const parts = fragment ? [] : this.jsxName()
@@ -2576,11 +2581,7 @@ class Parser {
       const observer =
         name === null
           ? undefined
-          : this.collectElement?.(
-              name,
-              open.start,
-              parts[parts.length - 1]!.end
-            )
+          : this.collectElement?.(name, openToken, this.pos - 1, directChild)
       const record = fragment ? parent : observer?.literal
       const props = fragment ? [] : this.jsxAttributes(observer)
       let children: ParsedExpr[] = []
@@ -2590,7 +2591,7 @@ class Parser {
         children = this.jsxChildren(open, name, record)
       }
 
-      observer?.close(this.toks[this.pos - 1]!.end)
+      observer?.close(this.pos - 1)
 
       const root = parts[0]
       if (root !== undefined && /^[A-Z]/.test(String(root.value))) {

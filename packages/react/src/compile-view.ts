@@ -250,15 +250,13 @@ function compileView<C extends CatalogConfig>(
     } catch (error) {
       if (error instanceof CatalogError && error.span === undefined) {
         for (const node of catalogErrorNodes.get(error) ?? []) {
-          const span = program.jsxElementSpan(node)
+          let span = program.jsxElementSpan(node)
           if (span !== undefined) {
-            throw new CatalogError(
-              error.code,
-              error.message,
-              span.callSite === undefined
-                ? span
-                : Object.freeze({ line: span.line, column: span.column })
-            )
+            if (span.callSites !== undefined) {
+              const { callSites, ...definition } = span
+              span = Object.freeze(definition)
+            }
+            throw new CatalogError(error.code, error.message, span)
           }
         }
       }

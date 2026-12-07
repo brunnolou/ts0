@@ -172,10 +172,10 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; a
 
 | Package                                                       | Incremental gzip-9 | Assembled gzip-9 |
 | ------------------------------------------------------------- | -----------------: | ---------------: |
-| [`@ts0/core`](packages/core/README.md)                        |           37,946 B |         37,946 B |
-| [`@ts0/core/async (call)`](packages/core/README.md)           |           39,054 B |         39,128 B |
-| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,284 B |         42,248 B |
-| [`@ts0/react`](packages/react/README.md)                      |           15,080 B |         55,846 B |
+| [`@ts0/core`](packages/core/README.md)                        |           37,991 B |         37,991 B |
+| [`@ts0/core/async (call)`](packages/core/README.md)           |           39,069 B |         39,141 B |
+| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,297 B |         42,265 B |
+| [`@ts0/react`](packages/react/README.md)                      |           15,085 B |         55,911 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |
 
