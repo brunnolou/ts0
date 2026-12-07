@@ -506,6 +506,7 @@ function SectionStream<C extends CatalogConfig>({
   data,
   exportName,
   autoImport,
+  jsxCallSites,
   limits,
   extraImports,
   maxSectionBytes,
@@ -519,8 +520,15 @@ function SectionStream<C extends CatalogConfig>({
   onSectionError,
 }: SectionStreamProps<C>): ReactNode {
   const options = useMemo<CompileTsxOptions<C>>(
-    () => ({ catalog, exportName, autoImport, limits, extraImports }),
-    [catalog, exportName, autoImport, limits, extraImports]
+    () => ({
+      catalog,
+      exportName,
+      autoImport,
+      jsxCallSites,
+      limits,
+      extraImports,
+    }),
+    [catalog, exportName, autoImport, jsxCallSites, limits, extraImports]
   )
   // The slot IDs and byte limit belong to the stream's framing.
   const layout = useMemo(

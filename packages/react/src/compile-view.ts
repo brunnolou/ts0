@@ -193,6 +193,7 @@ function compileView<C extends CatalogConfig>(
   }
   const compileOptions = {
     jsx: true,
+    jsxCallSites: frame === undefined && options.jsxCallSites,
     imports,
     implicitImports:
       options.autoImport !== false && names.length > 0
@@ -246,7 +247,13 @@ function compileView<C extends CatalogConfig>(
         for (const node of catalogErrorNodes.get(error) ?? []) {
           const span = program.jsxElementSpan(node)
           if (span !== undefined) {
-            throw new CatalogError(error.code, error.message, span)
+            throw new CatalogError(
+              error.code,
+              error.message,
+              span.callSite === undefined
+                ? span
+                : Object.freeze({ line: span.line, column: span.column })
+            )
           }
         }
       }

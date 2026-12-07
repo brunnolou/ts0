@@ -1,6 +1,7 @@
 import { bind } from "./bind.js"
 import {
   assertNotActiveGuest,
+  assertString,
   createProgram,
   readCompileInputs,
   readLiteralValue,
@@ -19,7 +20,7 @@ import type {
   SourceSpan,
 } from "./errors.js"
 import { parse, parsePrefix } from "./parse.js"
-import { scan, scanPrefix } from "./scan.js"
+import { isJsxName, scan, scanPrefix } from "./scan.js"
 
 /**
  * Measures the syntax of a source that is still being written, such as a
@@ -80,8 +81,15 @@ function compilePreview(source: string, options?: PreviewOptions): Program {
 }
 
 type LiteralValue = string | number | boolean | null
+type JsxElement = SourceSpan & {
+  readonly name: string
+  readonly start: number
+  readonly end: number
+  readonly endLine: number
+  readonly endColumn: number
+}
 type JsxLiteral = {
-  readonly element: SourceSpan & { readonly name: string }
+  readonly element: JsxElement
   readonly value: LiteralValue
   readonly start: number
   readonly end: number
@@ -94,34 +102,118 @@ type JsxLiteral = {
 // only the literal and never supplies positions.
 const literalSources = new WeakMap<JsxLiteral, string>()
 
-/** Collects literal JSX positions from a complete source, without binding it. Pass `{ jsx: true }` for TSX. */
-function jsxLiterals(
+type Attribute = {
+  start: number
+  end: number
+  literal?: { start: number; value: LiteralValue }
+}
+type ElementSource = {
+  snapshot: { source: string; maxSourceLength: number; count: number }
+  attributes: Map<string, Attribute>
+  ambiguous: boolean
+  insert: number
+}
+const elementSources = new WeakMap<JsxElement, ElementSource>()
+type SourceOptions = Pick<CompileOptions, "jsx" | "limits">
+
+function inspectJsx(
   source: string,
-  options?: Pick<CompileOptions, "jsx" | "limits">
-): readonly JsxLiteral[] {
+  options?: SourceOptions,
+  literals?: JsxLiteral[]
+) {
   const { limits, jsx } = readCompileInputs(source, options)
   const scanned = scan(source, limits, jsx)
-  const literals: JsxLiteral[] = []
+  const snapshot = { source, maxSourceLength: limits.maxSourceLength, count: 0 }
+  const elements: JsxElement[] = []
   let previous = 0
   let line = 1
   let column = 1
-  parse(source, scanned, limits, jsx, (name, offset) => {
-    // Opening tags arrive in source order. Visit each intervening character once.
+  // Opening and exclusive end offsets arrive in order, even for nested tags.
+  function advance(offset: number) {
     const delta = computeSpan(source.slice(previous, offset), offset - previous)
     line += delta.line - 1
     column = delta.column + (delta.line === 1 ? column - 1 : 0)
     previous = offset
-    const element = Object.freeze({ name, line, column })
-    return (value, start, end, key) => {
-      const position =
-        key === undefined
-          ? { kind: "child" as const }
-          : { kind: "prop" as const, key }
-      const literal = Object.freeze({ element, ...position, value, start, end })
-      literalSources.set(literal, source)
-      literals.push(literal)
+  }
+  parse(source, scanned, limits, jsx, (name, start, nameEnd) => {
+    advance(start)
+    const element = {
+      name,
+      line,
+      column,
+      start,
+      end: 0,
+      endLine: 0,
+      endColumn: 0,
+    }
+    const info: ElementSource = {
+      snapshot,
+      attributes: new Map(),
+      insert: nameEnd,
+      ambiguous: false,
+    }
+    elements.push(element)
+    elementSources.set(element, info)
+    let pending: Attribute["literal"]
+    return {
+      literal(value, start, end, key) {
+        if (key !== undefined) {
+          pending = { value, start }
+        }
+        if (literals !== undefined) {
+          const position =
+            key === undefined
+              ? { kind: "child" as const }
+              : { kind: "prop" as const, key }
+          const literal = Object.freeze({
+            element,
+            ...position,
+            value,
+            start,
+            end,
+          })
+          literalSources.set(literal, source)
+          literals.push(literal)
+        }
+      },
+      attribute(key, start, end) {
+        info.insert = end
+        if (key === undefined || info.attributes.has(key)) {
+          info.ambiguous = true
+        } else {
+          // A bare attribute has an implicit true value and no value token.
+          const literal =
+            start + key.length === end ? { start: end, value: true } : pending
+          info.attributes.set(key, { start, end, literal })
+        }
+        pending = undefined
+      },
+      close(end) {
+        advance(end)
+        Object.assign(element, { end, endLine: line, endColumn: column })
+        Object.freeze(element)
+      },
     }
   })
+  snapshot.count = elements.length
+  return Object.freeze(elements)
+}
+
+/** Named JSX elements in opening-tag order. End offsets and coordinates are exclusive. */
+function jsxElements(
+  source: string,
+  options?: SourceOptions
+): readonly JsxElement[] {
+  return inspectJsx(source, options)
+}
+
+/** Collects literal JSX positions from a complete source, without binding it. Pass `{ jsx: true }` for TSX. */
+function jsxLiterals(
+  source: string,
+  options?: SourceOptions
+): readonly JsxLiteral[] {
+  const literals: JsxLiteral[] = []
+  inspectJsx(source, options, literals)
   return Object.freeze(literals)
 }
 
@@ -180,5 +272,99 @@ function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string {
   return result
 }
 
-export { compilePreview, declarationPrefixLength, jsxLiterals, replaceLiteral }
-export type { JsxLiteral, PreviewOptions }
+/** Set a literal attribute on its original source snapshot. Pass undefined to remove it. */
+function setLiteralProp(
+  element: JsxElement,
+  key: string,
+  value: LiteralValue | undefined
+): string {
+  const info = elementSources.get(element)
+  if (info === undefined) {
+    throw makeError(
+      "INVALID_INPUT",
+      "Pass an element returned by JSX source inspection."
+    )
+  }
+  const { source, maxSourceLength, count } = info.snapshot
+  assertString(key, "key")
+  if (
+    key.length > maxSourceLength ||
+    !isJsxName(key) ||
+    key === "__proto__" ||
+    key === "children"
+  ) {
+    throw makeError("INVALID_INPUT", "Expected an editable JSX attribute name.")
+  }
+  const attr = info.attributes.get(key)
+  if (info.ambiguous || (attr !== undefined && attr.literal === undefined)) {
+    throw makeError(
+      "INVALID_INPUT",
+      "A literal prop edit requires an unambiguous literal or absent attribute."
+    )
+  }
+  if (arguments.length < 3) {
+    throw makeError(
+      "INVALID_INPUT",
+      "Pass a primitive value or undefined to remove the prop."
+    )
+  }
+  let start = attr?.start ?? info.insert
+  const end = attr?.end ?? info.insert
+  let replacement = ""
+  if (value === undefined) {
+    if (attr === undefined) {
+      return source
+    }
+    // Keep a separator when the following attribute abuts this one.
+    if (!isJsxName(source.charAt(end))) {
+      while (start > 0 && /\s/.test(source[start - 1]!)) {
+        start--
+      }
+    }
+  } else {
+    const written = readLiteralValue(value)
+    if (typeof written === "string" && written.length > maxSourceLength) {
+      throw makeError(
+        "SOURCE_LIMIT",
+        "The replacement exceeds the source length limit."
+      )
+    }
+    start = attr?.literal?.start ?? info.insert
+    replacement = writeLiteral(source.slice(start, end), "prop", written)
+    if (attr === undefined) {
+      replacement = " " + key + "=" + replacement
+    } else if (start === end) {
+      replacement = "=" + replacement
+    }
+  }
+  const result = source.slice(0, start) + replacement + source.slice(end)
+  const elements = inspectJsx(result, {
+    jsx: true,
+    limits: { maxSourceLength },
+  })
+  const target = elements.find((candidate) => candidate.start === element.start)
+  const updated = target && elementSources.get(target)!.attributes.get(key)
+  if (
+    elements.length !== count ||
+    target?.name !== element.name ||
+    (value === undefined
+      ? updated !== undefined
+      : !Object.is(updated?.literal?.value, value))
+  ) {
+    throw makeError(
+      "INVALID_INPUT",
+      "The JSX attribute edit did not round-trip."
+    )
+  }
+  return result
+}
+
+export {
+  compilePreview,
+  declarationPrefixLength,
+  jsxElements,
+  jsxLiterals,
+  replaceLiteral,
+  setLiteralProp,
+}
+export type { JsxElement, JsxLiteral, PreviewOptions }

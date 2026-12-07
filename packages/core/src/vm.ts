@@ -84,6 +84,7 @@ type CallFnImpl = (
 ) => VMValue
 
 type Ctx = {
+  jsxCall?: number
   readonly source: string
   readonly mod: BoundModule
   readonly readConst: (slot: number) => VMValue
@@ -91,7 +92,7 @@ type Ctx = {
   readonly budget: Budget
   readonly allowCalls: boolean
   readonly invoke: InvokeFn
-  readonly callFn: CallFnImpl
+  callFn: CallFnImpl
 }
 
 type Frame = {
@@ -336,6 +337,20 @@ function createCtx(
             "Module constants cannot call functions.",
             offset
           ),
+  }
+  const calls = mod.jsxCalls
+  if (allowCalls && calls !== undefined) {
+    const run = ctx.callFn
+    // All guest call paths enter here with their arguments already evaluated.
+    ctx.callFn = (id, args, captures, offset) => {
+      const previous = ctx.jsxCall
+      ctx.jsxCall = calls.get(offset) ?? previous
+      try {
+        return run(id, args, captures, offset)
+      } finally {
+        ctx.jsxCall = previous
+      }
+    }
   }
   return ctx
 }
@@ -938,8 +953,12 @@ function evalObject(
     }
   }
   const { offset, jsx } = expr
+  const site =
+    jsx !== undefined && ctx.jsxCall !== undefined
+      ? { ...jsx, call: ctx.jsxCall }
+      : jsx
   if (jsx?.type === undefined) {
-    return finalizeRecord(builder, budget, source, offset, jsx)
+    return finalizeRecord(builder, budget, source, offset, site)
   }
   const child = builder.values.get("children")
   builder.values.delete("children")
@@ -952,7 +971,7 @@ function evalObject(
   addRecordEntry(descriptor, "type", jsx.type, budget, source, offset)
   addRecordEntry(descriptor, "props", props, budget, source, offset)
   addRecordEntry(descriptor, "children", children, budget, source, offset)
-  return finalizeRecord(descriptor, budget, source, offset, jsx)
+  return finalizeRecord(descriptor, budget, source, offset, site)
 }
 
 function evalTemplate(

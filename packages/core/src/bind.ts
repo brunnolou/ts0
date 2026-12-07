@@ -108,6 +108,7 @@ type ImportUse = {
 }
 
 class Binder {
+  private jsxCalls?: Map<number, number>
   private readonly src: string
   protected readonly parsed: ParsedModule
   private readonly granted: ReadonlyMap<string, ReadonlySet<string>>
@@ -190,6 +191,7 @@ class Binder {
       imports,
       exports,
       exportFnIds,
+      jsxCalls: this.jsxCalls,
       constSlotCount,
       consts,
       functions,
@@ -957,7 +959,7 @@ class Binder {
       case "fn":
         return { kind: "slot", loc: { kind: "fn", fnId: r.fnId }, offset }
       case "import":
-        if (this.jsx?.get(r.module)?.has(r.imported)) {
+        if (this.jsx?.types.get(r.module)?.has(r.imported)) {
           return this.failJsxOnly(name, offset)
         }
         return this.fail(
@@ -1032,10 +1034,25 @@ class Binder {
     const base = e.base
     if (base.kind === "ident") {
       const r = this.resolve(base.name, base.offset, ctx, base.jsxTag)
+      if (
+        base.jsxTag !== undefined &&
+        this.jsx?.callSites &&
+        (r.kind === "fn" ||
+          r.kind === "const" ||
+          r.kind === "local" ||
+          r.kind === "capture")
+      ) {
+        // Direct function calls use the identifier for diagnostics. Local and
+        // member calls use the call link, which JSX places at the opening '<'.
+        const offset =
+          r.kind === "fn" && first.kind === "call" ? base.offset : e.offset
+        this.jsxCalls ??= new Map()
+        this.jsxCalls.set(offset, e.offset)
+      }
       switch (r.kind) {
         case "import": {
           const jsx = this.jsx
-          const type = jsx?.get(r.module)?.get(r.imported)
+          const type = jsx?.types.get(r.module)?.get(r.imported)
           if (jsx !== undefined && type !== undefined) {
             if (base.jsxTag === undefined || first.kind !== "call") {
               return this.failJsxOnly(base.name, base.offset)

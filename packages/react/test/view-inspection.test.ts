@@ -1,4 +1,5 @@
 import { compile } from "@ts0/core"
+import { jsxElements, setLiteralProp } from "@ts0/core/source"
 import { describe, expect, it } from "vitest"
 import {
   compileTsxView,
@@ -168,6 +169,126 @@ describe("view.sourceOf", () => {
     const tree = view.render(undefined, { n: 1 })
     expect(view.sourceOf(child(tree, 0))).toEqual({ line: 4, column: 16 })
     expect(view.sourceOf(child(tree, 1))).toBeUndefined()
+  })
+})
+
+describe("guest JSX call sites", () => {
+  const options = { catalog, jsxCallSites: true }
+
+  it("edits a selected instance independently of its shared definition", () => {
+    const source = [
+      "function Card(p) { return <p>{p.title}</p> }",
+      "export const View = () => <div><Card title='A'/><Card title='B'/></div>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    const elements = jsxElements(source, { jsx: true })
+    const locate = (point: { line: number; column: number }) =>
+      elements.find((e) => e.line === point.line && e.column === point.column)!
+    const a = view.sourceOf(child(tree, 0))!
+    const b = view.sourceOf(child(tree, 1))!
+    expect(locate(a)).toBe(locate(b))
+    expect(source.slice(locate(b).start, locate(b).end)).toBe(
+      "<p>{p.title}</p>"
+    )
+    const instance = locate(b.callSite!)
+    expect(source.slice(instance.start, instance.end)).toBe("<Card title='B'/>")
+    expect(Object.isFrozen(b.callSite)).toBe(true)
+    const edited = setLiteralProp(instance, "title", "C")
+    const updated = compileStatelessView(edited, options).render()
+    expect(child(updated, 0).children).toEqual(["A"])
+    expect(child(updated, 1).children).toEqual(["C"])
+    const plain = compileStatelessView(source, { catalog })
+    expect(plain.sourceOf(child(plain.render(), 0))).toEqual({
+      line: a.line,
+      column: a.column,
+    })
+    expect(plain.sourceOf(child(tree, 0))).toBeUndefined()
+    expect(view.renderWithMetrics().metrics).toEqual(
+      plain.renderWithMetrics().metrics
+    )
+  })
+
+  it("locates mapped, nested, local, captured and member component invocations", () => {
+    const source = [
+      "function Item(p) { return <p>{p.n}</p> }",
+      "function List({ Part }) {",
+      "  const UI = { Cell: Part }",
+      "  return <div><Part n={0}/>{[1,2].map(n => <Part n={n}/>)}<UI.Cell n={3}/></div>",
+      "}",
+      "export const View = () => <List Part={Item}/>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    expect(view.sourceOf(tree)?.callSite).toEqual({
+      line: 6,
+      column: columnOf(source, 6, "<List"),
+    })
+    for (const [i, tag] of [
+      "<Part n={0}",
+      "<Part n={n}",
+      "<Part n={n}",
+      "<UI.Cell",
+    ].entries()) {
+      expect(view.sourceOf(child(tree, i))).toEqual({
+        line: 1,
+        column: columnOf(source, 1, "<p>"),
+        callSite: { line: 4, column: columnOf(source, 4, tag) },
+      })
+    }
+  })
+
+  it("tracks creation through recursive and ordinary calls, including a render callback", () => {
+    const source = [
+      "const shared = <p>module</p>",
+      "function Plain() { return <p>helper</p> }",
+      "function Shell({ children, draw, n }) {",
+      "  if (n) { return <Shell n={0} children={children} draw={draw}/> }",
+      "  const own = Plain()",
+      "  return <div>{children}{draw()}{own}{own}{shared}</div>",
+      "}",
+      "export const View = () => <Shell n={1} draw={() => <p>callback</p>}><p>child</p></Shell>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    const callSite = { line: 4, column: columnOf(source, 4, "<Shell") }
+    expect(view.sourceOf(tree)?.callSite).toEqual(callSite)
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      line: 8,
+      column: columnOf(source, 8, "<p>child"),
+    })
+    expect(view.sourceOf(child(tree, 1))).toEqual({
+      line: 8,
+      column: columnOf(source, 8, "<p>callback"),
+      callSite,
+    })
+    for (const i of [2, 3]) {
+      expect(view.sourceOf(child(tree, i))).toEqual({
+        line: 2,
+        column: columnOf(source, 2, "<p>"),
+        callSite,
+      })
+    }
+    expect(view.sourceOf(child(tree, 4))).toEqual({
+      line: 1,
+      column: columnOf(source, 1, "<p>"),
+    })
+  })
+
+  it("retains a point diagnostic for an imported catalog element inside a guest call", () => {
+    const source =
+      'function Card() { return <BigNumber count="bad"/> }\nexport const View = () => <Card/>'
+    const view = compileStatelessView(source, options)
+    try {
+      view.render()
+      expect.unreachable("expected a catalog error")
+    } catch (error) {
+      expect(error).toMatchObject({ code: "INVALID_PROP" })
+      expect((error as { span: unknown }).span).toEqual({
+        line: 1,
+        column: columnOf(source, 1, "<BigNumber"),
+      })
+    }
   })
 })
 

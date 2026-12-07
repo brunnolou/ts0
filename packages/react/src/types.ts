@@ -5,6 +5,7 @@ import type {
   Data,
   ImportRef,
   Limits,
+  Program,
   SourceSpan,
   Ts0Error,
   Ts0ErrorCategory,
@@ -316,6 +317,7 @@ type CompileTsxOptions<C extends CatalogConfig = CatalogConfig> = {
   readonly catalog: Catalog<C>
   readonly exportName?: string
   readonly limits?: Limits
+  readonly jsxCallSites?: boolean
   readonly autoImport?: boolean
   readonly extraImports?: CompileOptions["imports"]
 }
@@ -325,7 +327,7 @@ type ViewExports = {
   readonly imports: readonly ImportRef[]
   readonly exportName: string
   /** Opening-tag position of an element this view's program created. */
-  sourceOf(node: ValidatedTreeNode): SourceSpan | undefined
+  sourceOf(node: ValidatedTreeNode): ReturnType<Program["jsxElementSpan"]>
 }
 
 /** A validated tree and the cost of the guest call that produced it. */

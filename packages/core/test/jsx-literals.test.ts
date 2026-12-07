@@ -133,7 +133,11 @@ describe("replaceLiteral", () => {
         const result = replaceLiteral(original, value)
         const current = jsxLiterals(result, tsx)[1]!
         expect(current).toMatchObject({
-          element: original.element,
+          element: {
+            name: original.element.name,
+            line: original.element.line,
+            column: original.element.column,
+          },
           kind: original.kind,
           value,
         })

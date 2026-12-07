@@ -636,6 +636,7 @@ type BoundFn = {
 
 /** Complete bound module ready for VM execution and host boundary wiring. */
 type BoundModule = {
+  readonly jsxCalls?: ReadonlyMap<number, number>
   readonly imports: readonly ImportRef[]
   readonly exports: readonly string[]
   readonly exportFnIds: ReadonlyMap<string, number>

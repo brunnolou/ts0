@@ -186,7 +186,17 @@ type RecordLiteral = (
   key?: string
 ) => void
 
-type CollectElement = (name: string, offset: number) => RecordLiteral
+type ElementObserver = {
+  literal: RecordLiteral
+  attribute(key: string | undefined, start: number, end: number): void
+  close(end: number): void
+}
+
+type CollectElement = (
+  name: string,
+  offset: number,
+  nameEnd: number
+) => ElementObserver
 
 class Parser {
   private readonly src: string
@@ -2452,7 +2462,7 @@ class Parser {
     return value
   }
 
-  private jsxAttributes(record?: RecordLiteral): ParsedObjProp[] {
+  private jsxAttributes(observer?: ElementObserver): ParsedObjProp[] {
     const props: ParsedObjProp[] = []
     while (this.cur().kind !== "jsxTagEnd" && this.cur().kind !== "jsxEnd") {
       const tok = this.cur()
@@ -2470,6 +2480,7 @@ class Parser {
         const arg = this.withColonCtx(0, () => this.parseAssign())
         this.expect("}")
         this.count(tok)
+        observer?.attribute(undefined, tok.start, this.toks[this.pos - 1]!.end)
         props.push({ kind: "spread", arg, offset: tok.start })
         continue
       }
@@ -2487,11 +2498,11 @@ class Parser {
         if (next.kind === "str") {
           this.pos += 1
           value = this.jsxLiteral(next, next.value as string)
-          record?.(next.value as string, next.start, next.end, key)
+          observer?.literal(next.value as string, next.start, next.end, key)
         } else if (next.kind === "jsxOpen") {
           value = this.parseJsxElement()
         } else if (next.kind === "{") {
-          const expr = this.jsxContainer(record, key)
+          const expr = this.jsxContainer(observer?.literal, key)
           if (expr === undefined) {
             this.fail("SYNTAX_ERROR", "A JSX attribute requires a value.", next)
           }
@@ -2500,6 +2511,7 @@ class Parser {
           this.unexpected(next)
         }
       }
+      observer?.attribute(key, tok.start, this.toks[this.pos - 1]!.end)
       props.push(this.jsxProp(tok, key, value))
     }
     return props
@@ -2552,15 +2564,24 @@ class Parser {
       const fragment = this.cur().kind === "jsxTagEnd"
       const parts = fragment ? [] : this.jsxName()
       const name = fragment ? null : parts.map((part) => part.value).join(".")
-      const record =
-        name === null ? parent : this.collectElement?.(name, open.start)
-      const props = fragment ? [] : this.jsxAttributes(record)
+      const observer =
+        name === null
+          ? undefined
+          : this.collectElement?.(
+              name,
+              open.start,
+              parts[parts.length - 1]!.end
+            )
+      const record = fragment ? parent : observer?.literal
+      const props = fragment ? [] : this.jsxAttributes(observer)
       let children: ParsedExpr[] = []
       if (this.cur().kind === "jsxEnd") {
         this.pos += 1
       } else {
         children = this.jsxChildren(open, name, record)
       }
+
+      observer?.close(this.toks[this.pos - 1]!.end)
 
       const root = parts[0]
       if (root !== undefined && /^[A-Z]/.test(String(root.value))) {

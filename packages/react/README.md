@@ -74,6 +74,41 @@ nodes from another view. `Ts0View` memoizes evaluation by view, data and any loc
 Replace the data reference when it changes. Updating components or callbacks
 rebuilds the React elements from the evaluated tree.
 
+### Inspect and edit a rendered element
+
+Compile an editor view with `jsxCallSites: true` to capture the nearest guest
+JSX invocation active when each element was created. For a `<Card/>` that
+returns a `<p>`, the outer point from `sourceOf` locates the paragraph.
+Its optional `callSite` locates the written `<Card/>`. Children created
+before the call retain their own origin. A render callback runs inside its
+caller and inherits that caller's active site.
+
+```ts
+import { jsxElements, setLiteralProp } from "@ts0/core/source"
+
+const view = compileTsxView(source, { catalog, jsxCallSites: true })
+const tree = view.initialState
+  ? view.render(data, view.initialState(data))
+  : view.render(data)
+const location = view.sourceOf(tree) // or pass a selected descendant
+if (location) {
+  const point = location.callSite ?? location
+  const elements = jsxElements(source, { jsx: true })
+  const element = elements.find(
+    (tag) => tag.line === point.line && tag.column === point.column
+  )
+  if (element) {
+    const snippet = source.slice(element.start, element.end)
+    const edited = setLiteralProp(element, "title", "New title")
+  }
+}
+```
+
+Use the snippet and offsets as context for a model, or use the edited source
+for a synchronous inspector change. Apply either result against the same
+source revision, then recompile and render to validate the new view. A call
+site inside `map` is shared by every row created at that site.
+
 Compiled views and resolver output go through catalog validation before React
 renders them. Hydration validates serialized slot trees before admission.
 `renderTree(tree, components, { onAction, onCommand })` takes a tree already

@@ -71,7 +71,13 @@ function isReusableData(
   )
 }
 
-const COMPILE_OPTION_KEYS = ["jsx", "limits", "implicitImports", "imports"]
+const COMPILE_OPTION_KEYS = [
+  "jsx",
+  "jsxCallSites",
+  "limits",
+  "implicitImports",
+  "imports",
+]
 const LIMIT_KEYS = ["maxSourceLength", "maxFuel", "maxMemory"]
 const ENTRIES_PER_FUEL = 16
 
@@ -177,6 +183,12 @@ function rejectUnknownKey(
   )
 }
 
+function assertString(value: unknown, label: string): asserts value is string {
+  if (typeof value !== "string") {
+    throw new Ts0Error("INVALID_INPUT", label + " must be a string.")
+  }
+}
+
 /**
  * Validates and snapshots untrusted `compile()` source and options.
  */
@@ -190,11 +202,10 @@ function readCompileInputs(
   readonly implicit: ReadonlyMap<string, ImportBinding> | undefined
   readonly jsx: boolean
 } {
-  if (typeof source !== "string") {
-    throw new Ts0Error("INVALID_INPUT", "source must be a string.")
-  }
+  assertString(source, "source")
 
   let rawLimits: unknown
+  let rawJsxCallSites: unknown
   let rawJsx: unknown
   let rawImplicit: unknown
   let rawImports: CompileOptions["imports"]
@@ -206,6 +217,7 @@ function readCompileInputs(
       COMPILE_OPTION_KEYS
     )
     rawJsx = readOwnEnumerableValue(options, "jsx")
+    rawJsxCallSites = readOwnEnumerableValue(options, "jsxCallSites")
     rawLimits = readOwnEnumerableValue(options, "limits")
     rawImplicit = readOwnEnumerableValue(options, "implicitImports")
     rawImports = readOwnEnumerableValue(
@@ -215,6 +227,16 @@ function readCompileInputs(
   }
   if (rawJsx !== undefined && typeof rawJsx !== "boolean") {
     throw new Ts0Error("INVALID_INPUT", "options.jsx must be a boolean.")
+  }
+
+  if (rawJsxCallSites !== undefined && typeof rawJsxCallSites !== "boolean") {
+    throw new Ts0Error(
+      "INVALID_INPUT",
+      "options.jsxCallSites must be a boolean."
+    )
+  }
+  if (rawJsxCallSites === true && rawJsx !== true) {
+    throw new Ts0Error("INVALID_INPUT", "options.jsxCallSites requires JSX.")
   }
 
   let cleanLimits: Limits | undefined
@@ -238,7 +260,11 @@ function readCompileInputs(
     )
   }
 
-  const imports = snapshotImports<HostFn>(rawImports, rawJsx === true)
+  const imports = snapshotImports<HostFn>(
+    rawImports,
+    rawJsx === true,
+    rawJsxCallSites === true
+  )
   const implicit = snapshotImplicitImports(rawImplicit, imports.allowed)
   return { source, limits, imports, implicit, jsx: rawJsx === true }
 }
@@ -316,7 +342,8 @@ function isPromiseLike(val: unknown): boolean {
  */
 function snapshotImports<F>(
   rawImports?: Readonly<Record<string, Readonly<Record<string, F | string>>>>,
-  jsx?: boolean
+  jsx?: boolean,
+  callSites = false
 ): ImportSnapshot<F> {
   const allowed = new Map<string, Set<string>>()
   const fnMap = new Map<string, Map<string, F>>()
@@ -424,7 +451,7 @@ function snapshotImports<F>(
 
   return Object.freeze({
     allowed,
-    jsx: jsx ? jsxTypes : undefined,
+    jsx: jsx ? { types: jsxTypes, callSites } : undefined,
     resolve(refs: readonly ImportRef[]): readonly (F | undefined)[] {
       return refs.map((ref) => fnMap.get(ref.module)?.get(ref.name))
     },
@@ -1174,13 +1201,18 @@ function createProgram(
   return Object.freeze({
     exports: exportsList,
     imports: importsList,
-    jsxElementSpan(value: object): SourceSpan | undefined {
+    jsxElementSpan(value: object) {
       const vm = syncCache.hostToVm.get(value)
       const site = isVMRecord(vm) ? vm.jsxSite : jsxSites.get(value)
       if (site === undefined || site.jsx !== jsxIdentity) {
         return undefined
       }
-      return Object.freeze(computeSpan(source, site.offset))
+      const span = computeSpan(source, site.offset)
+      return Object.freeze(
+        site.call === undefined
+          ? span
+          : { ...span, callSite: Object.freeze(computeSpan(source, site.call)) }
+      )
     },
     call(exportName: string, args?: readonly Arg[]): Arg {
       return invoke(exportName, args, (value) => value)
@@ -1328,6 +1360,7 @@ function observeReply<T>(
 }
 
 export {
+  assertString,
   applyHost,
   assertNotActiveGuest,
   createProgram,
