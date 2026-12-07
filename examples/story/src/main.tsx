@@ -152,6 +152,14 @@ function Studio({
           selection={selection}
           onSelectionClear={() => setPicked(undefined)}
           onRestore={(index) => void apply(story.restore(index))}
+          onViewPreview={
+            chatVisible || tab !== "preview"
+              ? () => {
+                  setTab("preview")
+                  setChatVisible(false)
+                }
+              : undefined
+          }
         />
         <main className="story-workspace">
           <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
@@ -161,9 +169,11 @@ function Studio({
                 <TabsTab value="source">Source</TabsTab>
               </TabsList>
               <div className="workspace-actions">
-                {draft?.streaming ? (
+                {draft ? (
                   <span className="render-status stream-status" role="status">
-                    Writing the report…
+                    {draft.streaming
+                      ? "Writing the report…"
+                      : "Proposed changes"}
                   </span>
                 ) : (
                   <span className="render-status">

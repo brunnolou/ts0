@@ -18,8 +18,17 @@ type StoryError = {
 }
 // `kept` reports state carried across an edit. `skipped` counts revisions that
 // no longer admit and were passed over by undo or redo.
-type StoryResult =
-  { ok: true; kept?: true; skipped?: number } | { ok: false; error: StoryError }
+type StoryFailure = { ok: false; error: StoryError }
+type StoryResult = { ok: true; kept?: true; skipped?: number } | StoryFailure
+type StoryChange = { source: string } | { find: string; replace: string }
+type StoryFrame = { readonly tree: StoryTree; readonly css: string }
+type StoryProposal = {
+  ok: true
+  frame: StoryFrame
+  current: () => boolean
+  apply: () => Promise<StoryResult>
+}
+type StoryEdit = { assistant?: { message?: string } }
 // A revision's state is admitted again whenever the revision is applied.
 type Revision = {
   readonly source: string
@@ -179,8 +188,15 @@ function errorText({ code, message, line, column }: StoryError) {
     : `${code} · ${line}:${column} · ${message}`
 }
 
-function storyFailure(code: string, message: string): StoryResult {
+function storyFailure(code: string, message: string): StoryFailure {
   return { ok: false, error: { code, message, line: null, column: null } }
+}
+
+function staleStorySource() {
+  return storyFailure(
+    "STALE_SOURCE",
+    "This change is based on an older version of the story. Call read_story and adapt the requested change to the current source, preserving newer edits."
+  )
 }
 
 async function createStory(
@@ -261,40 +277,31 @@ async function createStory(
     }
   }
 
-  function staleFailure() {
-    return storyFailure(
-      "STALE_SOURCE",
-      "The source changed since you last read it, because the user edited text or changed versions. Call read_story, then apply the change to the current source."
-    )
-  }
-
-  // An edit keeps compatible state and marks its changes. An assistant edit
-  // also records its message and makes the source current for the model.
-  async function replace(
-    nextSource: string,
-    edit?: { assistant?: { message?: string } }
-  ): Promise<StoryResult> {
+  // Review uses the same admitted view and state that a commit publishes.
+  async function prepare(nextSource: string, edit?: StoryEdit) {
+    const base = snapshot
     try {
       const nextView = compileStory(nextSource)
       const fresh = initialize(nextView)
-      const revision = snapshot.revision + 1
-      let next: Awaited<ReturnType<typeof evaluate>> | undefined
+      const revision = base.revision + 1
+      let mergedView: Awaited<ReturnType<typeof evaluate>> | undefined
       if (edit && nextView.initialState && view.initialState) {
         try {
           const merged = admitGuestState(
-            nextView.restoreState(mergeState(snapshot.state, fresh))
+            nextView.restoreState(mergeState(base.state, fresh))
           )
           if (JSON.stringify(merged) !== JSON.stringify(fresh)) {
-            next = await evaluate(nextSource, merged, nextView, revision)
+            mergedView = await evaluate(nextSource, merged, nextView, revision)
           }
         } catch {
           // The merged state does not admit or render. Start fresh instead.
         }
       }
-      const kept = next !== undefined
-      next ??= await evaluate(nextSource, fresh, nextView, revision)
+      const kept = mergedView !== undefined
+      const next =
+        mergedView ?? (await evaluate(nextSource, fresh, nextView, revision))
       // Kept state is compared on screen, fresh state against default views.
-      let baseline = kept ? snapshot.tree : initialTree
+      let baseline = kept ? base.tree : initialTree
       if (edit && baseline === undefined) {
         try {
           // A restored report may have saved filters. Compare the default views.
@@ -310,31 +317,70 @@ async function createStory(
         edit && baseline !== undefined
           ? storyChanges(baseline, next.tree)
           : undefined
-      const { revisions, at } = snapshot.history
-      view = nextView
-      initialTree = kept ? undefined : next.tree
-      if (edit?.assistant) {
-        seen = nextSource
+      const current = () => snapshot === base
+      return {
+        ok: true as const,
+        frame: { tree: next.tree, css: next.css },
+        current,
+        commit(): StoryResult {
+          if (!current()) {
+            return staleStorySource()
+          }
+          const { revisions, at } = base.history
+          const history = trimHistory(
+            [
+              ...revisions.slice(0, at + 1),
+              { source: nextSource, state: next.state, ...edit?.assistant },
+            ],
+            at + 1
+          )
+          view = nextView
+          initialTree = kept ? undefined : next.tree
+          if (edit?.assistant) {
+            seen = nextSource
+          }
+          publish({ ...next, changes, history })
+          return kept ? { ok: true, kept } : { ok: true }
+        },
       }
-      publish({
-        ...next,
-        changes,
-        history: trimHistory(
-          [
-            ...revisions.slice(0, at + 1),
-            {
-              source: nextSource,
-              state: next.state,
-              ...edit?.assistant,
-            },
-          ],
-          at + 1
-        ),
-      })
-      return kept ? { ok: true, kept } : { ok: true }
     } catch (error) {
-      return { ok: false, error: describeError(error, snapshot.metrics) }
+      return { ok: false as const, error: describeError(error, base.metrics) }
     }
+  }
+
+  async function replace(nextSource: string, edit?: StoryEdit) {
+    const prepared = await prepare(nextSource, edit)
+    return prepared.ok ? prepared.commit() : prepared
+  }
+
+  function prepareAssistant(change: StoryChange, message?: string) {
+    const { source } = snapshot
+    if (seen !== source) {
+      return staleStorySource()
+    }
+    const edit = { assistant: { message } }
+    if ("source" in change) {
+      return prepare(change.source, edit)
+    }
+    const { find, replace } = change
+    const index = source.indexOf(find)
+    if (!find || index < 0 || source.indexOf(find, index + 1) >= 0) {
+      return storyFailure(
+        "EDIT_MATCH",
+        "Find must match one exact, nonempty span in the current source."
+      )
+    }
+    return prepare(
+      source.slice(0, index) + replace + source.slice(index + find.length),
+      edit
+    )
+  }
+
+  function applyAssistant(change: StoryChange, message?: string) {
+    return enqueue(async () => {
+      const prepared = await prepareAssistant(change, message)
+      return prepared.ok ? prepared.commit() : prepared
+    })
   }
 
   // Applies a revision through normal admission, with fresh state if its own
@@ -393,28 +439,6 @@ async function createStory(
 
   function write(nextSource: string) {
     return enqueue(() => replace(nextSource))
-  }
-
-  function edit(find: string, replacement: string, message?: string) {
-    return enqueue(() => {
-      const source = snapshot.source
-      if (seen !== source) {
-        return staleFailure()
-      }
-      const index = source.indexOf(find)
-      if (!find || index < 0 || source.indexOf(find, index + 1) >= 0) {
-        return storyFailure(
-          "EDIT_MATCH",
-          "Find must match one exact, nonempty span in the current source."
-        )
-      }
-      return replace(
-        source.slice(0, index) +
-          replacement +
-          source.slice(index + find.length),
-        { assistant: { message } }
-      )
-    })
   }
 
   function dispatch(revision: number, action: Action) {
@@ -498,13 +522,25 @@ async function createStory(
       })
     },
     writeFromAssistant(nextSource: string, message?: string) {
-      return enqueue(() =>
-        seen === snapshot.source
-          ? replace(nextSource, { assistant: { message } })
-          : staleFailure()
-      )
+      return applyAssistant({ source: nextSource }, message)
     },
-    edit,
+    edit(find: string, replace: string, message?: string) {
+      return applyAssistant({ find, replace }, message)
+    },
+    propose(change: StoryChange, message: string) {
+      return enqueue<StoryProposal | StoryFailure>(async () => {
+        const prepared = await prepareAssistant(change, message)
+        if (!prepared.ok) {
+          return prepared
+        }
+        return {
+          ok: true,
+          frame: prepared.frame,
+          current: prepared.current,
+          apply: () => enqueue(prepared.commit),
+        }
+      })
+    },
     dispatch,
     undo: () => go(-1),
     redo: () => go(1),
@@ -521,7 +557,7 @@ async function createStory(
 
 type Story = Awaited<ReturnType<typeof createStory>>
 type StorySnapshot = ReturnType<Story["read"]>
-type StoryTree = ReturnType<Story["read"]>["tree"]
+type StoryTree = ReturnType<ReturnType<typeof compileStory>["render"]>
 
 export {
   createStory,
@@ -530,6 +566,16 @@ export {
   maxHistoryBytes,
   maxRevisions,
   seedSource,
+  staleStorySource,
   storyFailure,
 }
-export type { Story, StoryError, StoryResult, StorySnapshot, StoryTree }
+export type {
+  Story,
+  StoryChange,
+  StoryError,
+  StoryFrame,
+  StoryProposal,
+  StoryResult,
+  StorySnapshot,
+  StoryTree,
+}

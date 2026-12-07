@@ -106,8 +106,9 @@ keeps the previous preview and displays the diagnostic.
 - `list_datasets` and `describe_dataset(name)` report fields, types, units, row counts, and sample rows.
 - `list_components` generates a usage line per host primitive from the view catalog, with notes on composing them in guest components.
 
-Rejected writes return the diagnostic and keep the last accepted source, state
-and preview. The tools execute in the browser.
+Rejected writes return the diagnostic to the assistant and keep the last
+accepted source, state and preview. The assistant uses class diagnostics to
+repair the proposal and retry. The tools execute in the browser.
 
 ## Edits keep your place
 
@@ -150,7 +151,8 @@ A share link carries only the current version.
 The model has no undo tool. If the source changed since the model last read or
 wrote it, because of an undo, redo, restore or reset, `write_story` and
 `edit_story` return `STALE_SOURCE` and change nothing. The model then reads the
-source again. Reload remembers whether the model's view is stale.
+source again and adapts the proposed change to preserve newer edits. Reload
+remembers whether the model's view is stale.
 
 ## Streaming writes
 
@@ -164,11 +166,15 @@ block. The toolbar says **Writing the report…** until the source is complete.
 
 A frame is only a preview. It is inert, it renders with the source's initial
 state, and it never changes the accepted source, state, storage or change
-marks. When the input is complete, the tool runs `write_story` as before, with
-the same compile, state, class and change checks. An accepted write replaces
-the preview. A rejected write, a declined change or a stopped response brings
-back the last accepted report. After web research, the last frame stays on
-screen while you review the change.
+marks. When the input is complete, the browser checks the full proposal. An
+accepted write replaces the draft. A rejected write, a declined change or a
+stopped response brings back the last accepted report.
+
+If the current request used web research, the browser shows the validated
+preview with **Apply change** and **Decline change**. Applying it commits the
+previewed version with its validated interaction state. If the story changes
+while you are reviewing it, the assistant reads the current source and
+prepares a new proposal for review.
 
 The seed follows the order that gives early frames: types, the
 `initialState` and `reducer` exports, constants and the helpers the view calls,
@@ -176,8 +182,8 @@ The seed follows the order that gives early frames: types, the
 component tag draws a placeholder, but a call to a missing function fails the
 frame, so helpers come before their callers. The prompt asks the model to write
 in this order and to split a large view into named section components.
-`edit_story` replaces one span and is applied when its input is complete,
-without a preview.
+`edit_story` replaces one span. Its preview appears when the full proposal
+passes validation and needs review.
 
 Classes are checked for the state being rendered. A class used only after a
 filter change is checked when that state renders. An invalid class rejects the

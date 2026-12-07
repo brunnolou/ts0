@@ -28,16 +28,23 @@ import { imageTypes, maxImageFileBytes, prepareChatImage } from "./chat-images"
 import { chatRequest, hostedChatBodyBytes } from "./chat-request"
 import { selectionLabel, userParts } from "./chat-selection"
 import type { StorySelection } from "./chat-selection"
-import { errorText } from "./story"
-import type { Story, StoryError, StorySnapshot } from "./story"
+import { errorText, staleStorySource } from "./story"
+import type { Story, StoryError, StoryProposal, StorySnapshot } from "./story"
 import { streamedWrite } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
-import { executeTool } from "./story-tools"
+import {
+  executeTool,
+  isWriteTool,
+  proposeToolWrite,
+  reportEdit,
+} from "./story-tools"
+import type { WriteTool } from "./story-tools"
 import { persist } from "./storage"
 
 const api = import.meta.env.DEV ? "/api/chat" : "/api/chat/"
 const repository = "https://github.com/brunnolou/ts0"
-const writeTools = new Set(["edit_story", "write_story"])
+
+type WriteReview = { id: string; tool: WriteTool; proposal: StoryProposal }
 
 class ChatLimitError extends Error {
   constructor(readonly daily: boolean) {
@@ -101,6 +108,54 @@ function toolFailure(output: unknown) {
         : null
   }
   return null
+}
+
+function currentTurn(messages: UIMessage[]) {
+  return messages.slice(
+    messages.findLastIndex(({ role }) => role === "user") + 1
+  )
+}
+
+// Keep diagnostics in the model's history while it repairs the proposal.
+function hiddenWriteFailures(messages: UIMessage[], working: boolean) {
+  const hidden = new Set<string>()
+  let failures: string[] = []
+  for (const { role, parts } of messages) {
+    if (role === "user") {
+      failures = []
+    }
+    for (const part of parts) {
+      if (
+        !isToolUIPart(part) ||
+        part.state !== "output-available" ||
+        !isWriteTool(getToolName(part))
+      ) {
+        continue
+      }
+      const { output } = part
+      if (!output || typeof output !== "object") {
+        continue
+      }
+      if (
+        ("ok" in output && output.ok === true) ||
+        ("declined" in output && output.declined === true)
+      ) {
+        failures.forEach((id) => hidden.add(id))
+        failures = []
+      } else if (
+        "error" in output &&
+        isStoryError(output.error) &&
+        (output.error.code === "INVALID_CLASS" ||
+          output.error.code === "STALE_SOURCE")
+      ) {
+        failures.push(part.toolCallId)
+      }
+    }
+  }
+  if (working) {
+    failures.forEach((id) => hidden.add(id))
+  }
+  return hidden
 }
 
 function completeMessages(messages: UIMessage[]) {
@@ -211,11 +266,13 @@ function Version({
 function Messages({
   messages,
   streaming,
+  working,
   history,
   onRestore,
 }: {
   messages: UIMessage[]
   streaming: boolean
+  working: boolean
   history: StorySnapshot["history"]
   onRestore: (index: number) => void
 }) {
@@ -225,6 +282,7 @@ function Messages({
       message === undefined ? [] : [[message, index] as const]
     )
   )
+  const hidden = hiddenWriteFailures(messages, working)
   return messages.map((message) => (
     <div key={message.id} className={`message message-${message.role}`}>
       <p className="message-author">
@@ -279,7 +337,7 @@ function Messages({
             </p>
           )
         }
-        if (!isToolUIPart(part)) {
+        if (!isToolUIPart(part) || hidden.has(part.toolCallId)) {
           return null
         }
         const error =
@@ -318,6 +376,7 @@ function Chat({
   selection,
   onSelectionClear,
   onRestore,
+  onViewPreview,
 }: {
   story: Story
   preview: StoryPreview
@@ -326,6 +385,7 @@ function Chat({
   selection?: StorySelection
   onSelectionClear: () => void
   onRestore: (index: number) => void
+  onViewPreview?: () => void
 }) {
   const { history } = useSyncExternalStore(story.subscribe, story.read)
   const [text, setText] = useState("")
@@ -334,6 +394,7 @@ function Chat({
   const [attachmentError, setAttachmentError] = useState("")
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [unreachable, setUnreachable] = useState(false)
+  const [review, setReview] = useState<WriteReview>()
   const scroll = useRef<HTMLDivElement>(null)
   const persisted = useRef(initial)
   const { messages, sendMessage, addToolOutput, status, stop, error } = useChat(
@@ -341,11 +402,7 @@ function Chat({
       transport,
       messages: initial,
       sendAutomaticallyWhen({ messages }) {
-        const lastUser = messages.findLastIndex(
-          (message) => message.role === "user"
-        )
-        const steps = messages
-          .slice(lastUser + 1)
+        const steps = currentTurn(messages)
           .flatMap(({ parts }) => parts)
           .filter((part) => isToolUIPart(part) && !part.providerExecuted)
         return (
@@ -357,7 +414,7 @@ function Chat({
         if (
           !toolCall.dynamic &&
           !toolCall.providerExecuted &&
-          !writeTools.has(toolCall.toolName)
+          !isWriteTool(toolCall.toolName)
         ) {
           void addToolOutput({
             tool: toolCall.toolName,
@@ -377,50 +434,90 @@ function Chat({
       (part) =>
         !part.providerExecuted &&
         part.state === "input-available" &&
-        writeTools.has(getToolName(part))
+        isWriteTool(getToolName(part))
     )
   const hasWebContext =
     !!pendingWrite &&
-    messages.some(({ parts }) =>
+    currentTurn(messages).some(({ parts }) =>
       parts.some(
         (part) => part.type === "source-url" || part.type === "tool-web_search"
       )
     )
-  const decidedWrites = useRef(new Set<string>())
-  const decideWrite = useCallback(
-    async (approve: boolean) => {
-      if (!pendingWrite || decidedWrites.current.has(pendingWrite.toolCallId)) {
+  const startedWrites = useRef(new Set<string>())
+  const decidedReview = useRef<string>(undefined)
+  const pendingReview =
+    pendingWrite?.toolCallId === review?.id ? review : undefined
+  const staleReview =
+    pendingReview !== undefined && !pendingReview.proposal.current()
+  const readyReview =
+    status === "ready" && !staleReview ? pendingReview : undefined
+  const settleReview = useCallback(
+    async (resolve: (proposal: StoryProposal) => unknown) => {
+      if (!pendingReview || decidedReview.current === pendingReview.id) {
         return
       }
-      decidedWrites.current.add(pendingWrite.toolCallId)
-      const name = getToolName(pendingWrite)
-      // Settle the write first, so the accepted story replaces the preview.
-      const output = approve
-        ? await executeTool(story, name, pendingWrite.input, lastMessage!.id)
-        : { error: "The user declined this change. Do not retry it." }
-      void addToolOutput({
-        tool: name,
-        toolCallId: pendingWrite.toolCallId,
-        output,
+      const { id, tool, proposal } = pendingReview
+      decidedReview.current = id
+      await addToolOutput({
+        tool,
+        toolCallId: id,
+        output: await resolve(proposal),
       })
+      setReview((current) => (current?.id === id ? undefined : current))
     },
-    [addToolOutput, lastMessage, pendingWrite, story]
+    [addToolOutput, pendingReview]
   )
 
   useEffect(() => {
-    if (status === "ready" && pendingWrite && !hasWebContext) {
-      void decideWrite(true)
+    if (status !== "ready" || !pendingWrite || !lastMessage) {
+      return
     }
-  }, [status, pendingWrite, hasWebContext, decideWrite])
+    const { toolCallId, input } = pendingWrite
+    const tool = getToolName(pendingWrite)
+    if (!isWriteTool(tool) || startedWrites.current.has(toolCallId)) {
+      return
+    }
+    startedWrites.current.add(toolCallId)
+    async function settleWrite(name: WriteTool, message: string) {
+      if (hasWebContext) {
+        const proposal = await proposeToolWrite(story, name, input, message)
+        if (proposal.ok) {
+          setReview({ id: toolCallId, tool: name, proposal })
+          return
+        }
+        await addToolOutput({ tool: name, toolCallId, output: proposal })
+      } else {
+        const output = await executeTool(story, name, input, message)
+        await addToolOutput({ tool: name, toolCallId, output })
+      }
+    }
+    void settleWrite(tool, lastMessage.id)
+  }, [status, lastMessage, pendingWrite, hasWebContext, story, addToolOutput])
+
+  useEffect(() => {
+    if (staleReview) {
+      void settleReview(staleStorySource)
+    }
+  }, [staleReview, settleReview])
 
   const write = streamedWrite(messages.at(-1), busy)
   useEffect(() => {
-    if (write && status !== "error") {
+    if (readyReview) {
+      preview.review(readyReview.proposal.frame)
+    } else if (!pendingReview && write && status !== "error") {
       preview.show(write.id, write.source, write.complete)
     } else {
       preview.clear()
     }
-  }, [preview, status, write?.id, write?.source, write?.complete])
+  }, [
+    preview,
+    status,
+    pendingReview,
+    readyReview,
+    write?.id,
+    write?.source,
+    write?.complete,
+  ])
 
   const file = files[0]
   const attachment = file && image?.file === file ? image.part : null
@@ -540,6 +637,7 @@ function Chat({
           <Messages
             messages={messages}
             streaming={status === "streaming"}
+            working={busy || (pendingWrite !== undefined && status === "ready")}
             history={history}
             onRestore={onRestore}
           />
@@ -556,19 +654,32 @@ function Chat({
             ))}
           </div>
         )}
-        {status === "ready" && pendingWrite && hasWebContext && (
+        {readyReview && (
           <div className="tool-call">
             <p>
-              Review the proposed change. This conversation used web sources.
+              Review the preview before applying the change from web research.
             </p>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-              {JSON.stringify(pendingWrite.input, null, 2)}
-            </pre>
             <div className="composer-actions">
-              <Button onClick={() => void decideWrite(false)}>
+              {onViewPreview && (
+                <Button onClick={onViewPreview}>View preview</Button>
+              )}
+              <Button
+                onClick={() =>
+                  void settleReview(() => ({
+                    declined: true,
+                    error: "The user declined this change. Do not retry it.",
+                  }))
+                }
+              >
                 Decline change
               </Button>
-              <Button onClick={() => void decideWrite(true)}>
+              <Button
+                onClick={() =>
+                  void settleReview(async (proposal) =>
+                    reportEdit(await proposal.apply())
+                  )
+                }
+              >
                 Apply change
               </Button>
             </div>

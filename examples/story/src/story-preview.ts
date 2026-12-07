@@ -1,10 +1,10 @@
 import { getToolName, isToolUIPart } from "ai"
 import type { UIMessage } from "ai"
-import type { Story, StoryTree } from "./story"
+import type { Story, StoryFrame } from "./story"
 
 type StoryDraft = {
   // The latest frame. Absent until the first one arrives.
-  readonly frame?: { readonly tree: StoryTree; readonly css: string }
+  readonly frame?: StoryFrame
   // True until the whole source has arrived and its last frame is drawn.
   readonly streaming: boolean
 }
@@ -137,10 +137,14 @@ function createStoryPreview(story: Story) {
         publish(undefined)
       }
     },
+    review(frame: StoryFrame) {
+      stop()
+      publish({ frame, streaming: false })
+    },
   }
 }
 
-// The write_story call whose source is still arriving or awaits approval.
+// The write_story call whose source is arriving or awaiting admission.
 function streamedWrite(message: UIMessage | undefined, busy: boolean) {
   for (const part of message?.parts ?? []) {
     if (
