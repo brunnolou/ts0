@@ -6,21 +6,8 @@ import {
   isReusableData,
   readCompileInputs,
 } from "./boundary.js"
-import {
-  Ts0Error,
-  type Arg,
-  type CallMetrics,
-  type CallResult,
-  type CompileOptions,
-  type Data,
-  type HostFn,
-  type ImportRef,
-  type Limits,
-  type Program,
-  type SourceSpan,
-  type Ts0ErrorCategory,
-  type Ts0ErrorCode,
-} from "./errors.js"
+import { Ts0Error } from "./errors.js"
+import type { CompileOptions, Program } from "./errors.js"
 
 /**
  * Compiles ts0 source code into an isolated, deterministic, fuel- and
@@ -43,9 +30,10 @@ export type {
   Data,
   HostFn,
   ImportRef,
+  JsxElementSpan,
   Limits,
   Program,
   SourceSpan,
   Ts0ErrorCategory,
   Ts0ErrorCode,
-}
+} from "./errors.js"

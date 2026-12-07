@@ -5,7 +5,7 @@ import type {
   Data,
   ImportRef,
   Limits,
-  Program,
+  JsxElementSpan,
   SourceSpan,
   Ts0Error,
   Ts0ErrorCategory,
@@ -328,8 +328,8 @@ type ViewExports = {
   readonly exports: readonly string[]
   readonly imports: readonly ImportRef[]
   readonly exportName: string
-  /** Opening-tag position of an element this view's program created. */
-  sourceOf(node: ValidatedTreeNode): ReturnType<Program["jsxElementSpan"]>
+  /** Opening tag and guest JSX invocations active at creation, nearest caller first. */
+  sourceOf(node: ValidatedTreeNode): JsxElementSpan | undefined
 }
 
 /** A validated tree and the cost of the guest call that produced it. */
@@ -582,6 +582,7 @@ export {
   withAbort,
 }
 export type {
+  JsxElementSpan,
   AcceptedSlot,
   Action,
   ActionDescriptor,

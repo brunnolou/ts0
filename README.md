@@ -107,16 +107,12 @@ Pass updated `data` to `<Ts0View>` to reuse the compiled view without recompilin
 
 ### Shared guest modules and direct editing
 
-Compose malleable UI in three layers — rigid host catalog primitives, shared malleable guest libraries via `modules`, and each page’s local view — and let users edit literal props or static JSX structure directly without an LLM round-trip. With `jsxCallSites: true`, `view.sourceOf(node)` returns both the component definition and the enclosing `callSites` chain; `@ts0/core/source` exposes handle-checked `jsxElements()`, `jsxElementCapabilities()`, `setLiteralProp()`, `replaceLiteral()`, `renameElement()`, `removeElement()`, and `replaceElement()` (kept out of the `@ts0/core` root bundle).
+Compose malleable UI in three layers — rigid host catalog primitives, shared malleable guest libraries via `modules`, and each page’s local view — and let users edit literal props or static JSX structure directly without an LLM round-trip. With `jsxCallSites: true`, `view.sourceOf(node)` returns both the component definition and the enclosing `callSites` chain. `@ts0/core/source` exposes `jsxElements()`, `setLiteralProp()`, `replaceLiteral()`, `renameElement()`, `removeElement()`, and `replaceElement()` (kept out of the `@ts0/core` root bundle).
 
 <!-- consumer: root-hybrid-edit.ts -->
 
 ```ts
-import {
-  jsxElementCapabilities,
-  jsxElements,
-  setLiteralProp,
-} from "@ts0/core/source"
+import { jsxElements, setLiteralProp } from "@ts0/core/source"
 import { compileTsxView, defineCatalog, prop } from "@ts0/react"
 
 const catalog = defineCatalog({
@@ -146,10 +142,9 @@ const caller = span?.callSites?.[0]
 const usage = jsxElements(pageSource, { jsx: true }).find(
   (el) => el.line === caller?.line && el.column === caller?.column
 )
-const updatedPage =
-  usage && jsxElementCapabilities(usage).canSetLiteralProp("threshold", 20)
-    ? setLiteralProp(usage, "threshold", 20)
-    : pageSource
+const updatedPage = usage
+  ? setLiteralProp(usage, "threshold", 20).source
+  : pageSource
 
 export { updatedPage }
 ```
@@ -224,7 +219,7 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; a
 | [`@ts0/core`](packages/core/README.md)                        |           38,061 B |         38,061 B |
 | [`@ts0/core/async (call)`](packages/core/README.md)           |           39,107 B |         39,181 B |
 | [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,310 B |         42,298 B |
-| [`@ts0/react`](packages/react/README.md)                      |           15,199 B |         56,078 B |
+| [`@ts0/react`](packages/react/README.md)                      |           15,197 B |         56,079 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |
 

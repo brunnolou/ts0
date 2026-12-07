@@ -33,6 +33,7 @@ export type {
   DashboardResolveResult,
   DashboardSlotSpec,
   InferShape,
+  JsxElementSpan,
   OptionalPropSchema,
   ParseTsxSectionsOptions,
   PropSchema,

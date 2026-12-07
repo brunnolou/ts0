@@ -1603,4 +1603,4 @@ function scanInto(
   push("eof", n, n)
 }
 
-export { isJsxName, scan, scanPrefix }
+export { cookJsxText, isJsxName, scan, scanPrefix }

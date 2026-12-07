@@ -81,4 +81,4 @@ export const View = data => <Text>Total {data.count}</Text>
 
 Tell the model the slot IDs, the fence format, and that each section is a complete, stateless program.
 
-For in-place edits, `jsxLiterals` finds direct JSX literals and `replaceLiteral` rewrites one of them in the source it came from.
+For in-place edits, `jsxElements` exposes typed attributes and `literalChildren`. Use `setLiteralProp` for a prop or `replaceLiteral` for a child, then admit the returned `source`.

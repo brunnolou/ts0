@@ -4,8 +4,9 @@ import {
   CatalogError,
   compile,
   compileTsxView,
-  jsxLiterals,
+  jsxElements,
   replaceLiteral,
+  setLiteralProp,
   Ts0Error,
 } from "./built-ts0.mjs"
 
@@ -82,13 +83,16 @@ function checkLiteralEdit(task, { source, view, cases }) {
     line,
     "Keep the selected tag on the selected line."
   )
-  const literals = jsxLiterals(source, { jsx: true }).filter(
-    (literal) =>
-      literal.element.line === position.line &&
-      literal.element.column === position.column &&
-      literal.kind === edit.kind &&
-      literal.key === edit.key
+  const element = jsxElements(source, { jsx: true }).find(
+    (tag) => tag.line === position.line && tag.column === position.column
   )
+  ok(element, "The selected opening tag must exist in the source.")
+  const propEdit = edit.kind === "prop"
+  const literals = propEdit
+    ? element.attributes.filter(
+        (attr) => attr.kind === "literal" && attr.key === edit.key
+      )
+    : element.literalChildren
   deepStrictEqual(
     literals.length,
     1,
@@ -99,10 +103,10 @@ function checkLiteralEdit(task, { source, view, cases }) {
     edit.expected,
     "The literal must contain the requested value."
   )
-
-  const updated = compileTsxView(replaceLiteral(literals[0], edit.probe), {
-    catalog,
-  })
+  const change = propEdit
+    ? setLiteralProp(element, edit.key, edit.probe)
+    : replaceLiteral(literals[0], edit.probe)
+  const updated = compileTsxView(change.source, { catalog })
   for (const data of task.data) {
     const selected = only(updated.render(data), edit.component)
     const actual =

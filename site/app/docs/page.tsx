@@ -88,8 +88,8 @@ view.modules // ["lib:kpi"]`,
   {
     name: "source-edit",
     title: "Inspect usage vs. component source and edit directly",
-    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when guest JSX invocations rendered it, the enclosing `callSites` chain (nearest caller first, across nested modules). Match those coordinates to a handle from `jsxElements()`. Use `jsxElementCapabilities(handle)` to enable Delete or check a proposed prop change, rename, or replacement. For an unavailable edit, pass `source.slice(handle.start, handle.end)` to Edit with AI. For inline literal text, use `jsxLiterals()` and `replaceLiteral()`.",
-    code: `import { jsxElementCapabilities, jsxElements, setLiteralProp } from "@ts0/core/source"
+    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when guest JSX invocations rendered it, the enclosing `callSites` chain (nearest caller first, across nested modules). Match those coordinates to a handle from `jsxElements()`. The handle lists typed attributes, literal children and the structural reason for a blocked deletion. For an unavailable edit, pass `source.slice(handle.start, handle.end)` to Edit with AI. For inline literal text, pass a handle from `literalChildren` to `replaceLiteral()`.",
+    code: `import { jsxElements, setLiteralProp } from "@ts0/core/source"
 
 // Continue with the view compiled above.
 if (view.initialState !== undefined) {
@@ -107,9 +107,7 @@ const usage = jsxElements(pageSource, { jsx: true }).find(
     callSite !== undefined && callSite.module === undefined &&
     el.line === callSite.line && el.column === callSite.column
 )
-const updatedPage = usage && jsxElementCapabilities(usage).canSetLiteralProp("threshold", 20)
-  ? setLiteralProp(usage, "threshold", 20)
-  : pageSource
+const updatedPage = usage ? setLiteralProp(usage, "threshold", 20).source : pageSource
 // Pass undefined to remove a prop, or use renameElement / removeElement / replaceElement.`,
   },
   {

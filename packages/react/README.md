@@ -71,7 +71,7 @@ take precedence. Set `autoImport: false` to require explicit imports.
 `view.render(data)` reuses the compiled program and validates its output for
 stateless views. `view.renderWithMetrics(data)` returns `{ tree, metrics }`,
 with the fuel and peak memory of the same guest call. `view.sourceOf(node)`
-returns the `{ line, column }` of the JSX opening tag that created an element
+returns a `JsxElementSpan` for the JSX opening tag that created an element
 of a tree this view returned, including elements built inside a guest
 component. A library position also carries its exact key in `module`. It returns `undefined` for text, fragments, copied records and
 nodes from another view. `Ts0View` memoizes evaluation by view, data and any local state.
@@ -106,7 +106,7 @@ if (location) {
   )
   if (element) {
     const snippet = snapshot.slice(element.start, element.end)
-    const edited = setLiteralProp(element, "title", "New title")
+    const edited = setLiteralProp(element, "title", "New title").source
   }
 }
 ```
@@ -115,8 +115,7 @@ Use the snippet and offsets as context for a model, or use the edited source
 for a synchronous inspector change. Apply either result against the same
 source revision, then recompile and render to validate the new view. A call
 site inside `map` is shared by every row created at that site. To edit text
-forwarded through a prop, inspect `jsxLiterals` in the caller’s module and
-match the literal’s element to that call point. Computed props require a
+forwarded through a prop, inspect the caller’s element at that point and read its typed `attributes`. Computed props require a
 source or input-data edit.
 
 Compiled views and resolver output go through catalog validation before React

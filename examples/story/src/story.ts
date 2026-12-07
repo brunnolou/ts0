@@ -1,11 +1,13 @@
 import type { CallMetrics, Data } from "@ts0/core"
 import { compileTsxView, formatRenderError, streamTsxView } from "@ts0/react"
+import type { JsxEdit } from "@ts0/core/source"
 import type { Action, TsxChunkSource, ValidatedTreeNode } from "@ts0/react"
 import { catalog } from "./catalog"
 import { datasets } from "./datasets"
 import { createGuestCss, InvalidClass } from "./guest-css"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
+import { carryInspections } from "./story-elements"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
 
@@ -35,7 +37,10 @@ type StoryProposal = {
   current: () => boolean
   apply: () => Promise<StoryResult>
 }
-type StoryEdit = { assistant?: { message?: string } }
+type StoryEdit = {
+  direct?: { module?: string; edit: JsxEdit }
+  assistant?: { message?: string }
+}
 // A revision's state is admitted again whenever the revision is applied.
 type Revision = {
   readonly source: string
@@ -322,7 +327,10 @@ async function createStory(
     return result
   }
 
-  function publish(next: typeof snapshot) {
+  function publish(next: typeof snapshot, direct?: StoryEdit["direct"]) {
+    if (direct || next.revision === snapshot.revision) {
+      carryInspections(snapshot, next, direct)
+    }
     snapshot = next
     for (const listener of listeners) {
       listener()
@@ -409,7 +417,7 @@ async function createStory(
           if (edit?.assistant) {
             seen = { source: next.source, moduleSources: next.moduleSources }
           }
-          publish({ ...next, changes, history })
+          publish({ ...next, changes, history }, edit?.direct)
           return kept ? { ok: true, kept } : { ok: true }
         },
       }
@@ -554,26 +562,32 @@ async function createStory(
   function editSource(
     revision: number,
     module: string | undefined,
-    update: (source: string) => string | undefined
+    update: () => JsxEdit | undefined
   ) {
-    return enqueue<StoryResult | undefined>(async () => {
+    return enqueue<StoryDirectResult | undefined>(async () => {
       const current = sourceAt(snapshot, module)
       if (snapshot.revision !== revision || current === undefined) {
         return
       }
       try {
-        const source = update(current)
-        if (source === undefined) {
+        const edit = update()
+        if (edit === undefined) {
           return storyFailure(
             "TEXT_NOT_LITERAL",
             "This text is not written literally in the source. Ask the assistant to change it."
           )
         }
-        if (source === current) {
+        if (edit.source === current) {
           return
         }
-        const prepared = await prepareFile(source, module, {})
-        return prepared.ok ? prepared.commit() : prepared
+        const prepared = await prepareFile(edit.source, module, {
+          direct: { module, edit },
+        })
+        const result = prepared.ok ? prepared.commit() : prepared
+        if (!result.ok) {
+          return result
+        }
+        return { ...result, edit }
       } catch (error) {
         return { ok: false, error: describeError(error, snapshot.metrics) }
       }
@@ -647,8 +661,8 @@ async function createStory(
       if (!edit.after || edit.after === edit.before) {
         return Promise.resolve(undefined)
       }
-      return editSource(edit.revision, edit.module, (source) =>
-        replaceText(source, edit)
+      return editSource(edit.revision, edit.module, () =>
+        replaceText(snapshot, edit)
       )
     },
     writeFromAssistant(nextSource: string, message?: string) {
@@ -688,7 +702,8 @@ async function createStory(
 type Story = Awaited<ReturnType<typeof createStory>>
 type StorySnapshot = ReturnType<Story["read"]>
 type StoryTree = ReturnType<ReturnType<typeof compileStory>["render"]>
-type StoryPosition = NonNullable<ReturnType<StorySnapshot["sourceOf"]>>
+type StoryDirectResult =
+  (Extract<StoryResult, { ok: true }> & { edit: JsxEdit }) | StoryFailure
 
 export {
   createStory,
@@ -706,7 +721,8 @@ export type {
   StoryChange,
   StoryError,
   StoryFrame,
-  StoryPosition,
+  StoryDirectResult,
+  StoryFiles,
   StoryProposal,
   StoryResult,
   StorySnapshot,

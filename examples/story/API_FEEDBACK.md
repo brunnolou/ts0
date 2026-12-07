@@ -176,47 +176,10 @@ the same compile, catalog, CSS and history path as a Chat edit.
 
 ### Editor integration costs
 
-- **From a rendered node to a writable handle.** `sourceOf` gives a point.
-  The UI needs the tag name, exact snippet range and original opaque edit
-  handle. Story holds provenance in a render-local map, reverses the
-  nearest-first `callSites` for the breadcrumbs and joins every point to a
-  handle by module, line and column. The base `SourceSpan` type omits
-  `callSites`, so Story infers the full type from `sourceOf` to avoid erasing
-  the trail in a callback. Source navigation and Chat also have to count the
-  same Unicode and CRLF line breaks as the compiler. Repeated mapped rows can share the same source
-  position and chain. A source edit there applies to the expression that
-  creates every matching row. The chain describes creation, so a child
-  written by a caller can render inside a component without gaining its frame.
-- **Two parses to build one editor.** `jsxElements` finds elements including
-  ones with zero literals. `jsxLiterals` parses the same file again and gives
-  distinct element handles. Story joins them by position and passes the
-  original handle back to each edit API. `capabilities.props` classifies
-  attributes but leaves their typed values in `jsxLiterals`. A bare attribute
-  is classified as literal and has no literal handle, so Story supplies
-  `true`. Explicit `null` needs its own case. A spread or duplicate returns
-  `props: null`, which also hides the list of known dynamic props. Fragment
-  child literals are attributed to the enclosing named element. The host
-  stays responsible for defining what qualifies as an inline text editor.
-- **Capability checks are syntax preflights.** The public method is named
-  `canRenameElement`. `canSetLiteralProp` checks a concrete value, and
-  `canRemove` gives a boolean with no reason when removal would change
-  adjoining text or the tag appears in an expression. The checks run the
-  corresponding source edits, so opening a tag switcher reparses the full
-  file for each candidate and clicking one repeats that check. Catalog
-  requirements, guest component logic, render budgets and allowed CSS are
-  checked during Story admission. For example, syntax allows deleting a
-  required catalog attribute. Story consults its catalog metadata for known
-  props and reports other admission failures without publishing the change.
-  A guest component's untyped required prop can still disappear when its
-  resulting view admits. The seed's `Section` title can become empty this way.
-- **Handles and edits belong to one file snapshot.** The edit methods return
-  the full changed file. They provide no changed range, handle for the
-  rewritten element or revision token. Story guards writes with its own
-  revision and reparses the changed file to keep the breadcrumb on the same
-  opening-tag ordinal after a literal edit or rename. It clears the selection
-  on removal. This is safe for those narrowly scoped operations. A general
-  rewrite needs a fresh pick. The source edit errors can locate text in the
-  inspected file, while the named module comes from Story's file selection.
+- **From a rendered node to a writable handle.** Story stores the `JsxElementSpan` from `sourceOf` in a render-local map. It displays the nearest-first call chain in reverse for breadcrumbs and finds each opening tag in its module. Mapped rows can share a creation site. A child created by its caller retains that origin when another component renders it.
+- **One inspection per file revision.** `jsxElements` supplies typed named attributes, including bare booleans and explicit nulls, and each element’s literal children. Spreads and duplicates block prop writes while leaving dynamic names visible. Story chooses which text qualifies for inline editing.
+- **Menu cost and admission.** The inspector reads structural eligibility from the handle. `removeBlocked` distinguishes expression positions from changes to adjacent text. The tag menu performs the selected rewrite on click. Story compiles and renders each submission and checks its catalog, CSS and budgets before publishing it.
+- **Keeping a selection.** A successful edit supplies the changed source, its inspected elements and `elementOf` for following each selected opening tag across the change. Story retains its own revision guard and module registry. Removal clears a selection whose target disappeared.
 - **Modules link cleanly but widen the host transaction.** The view's
   `modules` lists the transitively loaded keys. The editor needs the supplied
   registry, including sources that are currently unused. Story carries it
@@ -230,10 +193,6 @@ the same compile, catalog, CSS and history path as a Chat edit.
 
 ### Possible upstream changes
 
-| Change                                                                                                                                                                      |   Source |    Tests |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------: | -------: |
-| Export a named JSX provenance type and document caller order and creation semantics on `sourceOf`.                                                                          | 15 lines | 15 lines |
-| Expose one parse result with named elements, their owned literals and typed attribute classifications, including bare booleans.                                             | 75 lines | 70 lines |
-| Expose a reason for blocked construction edits and allow an edit prepared by a capability check to be committed as source. Keep catalog and render admission with the host. | 70 lines | 65 lines |
-| Return the changed range and the rewritten opening point alongside the updated file so an inspector can keep its selection.                                                 | 45 lines | 55 lines |
-| Expose a provenance-capable view on stream frames if hosts need to inspect drafts.                                                                                          | 30 lines | 35 lines |
+| Change                                                                             |   Source |    Tests |
+| ---------------------------------------------------------------------------------- | -------: | -------: |
+| Expose a provenance-capable view on stream frames if hosts need to inspect drafts. | 30 lines | 35 lines |

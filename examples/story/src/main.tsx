@@ -1,4 +1,5 @@
 import "./configure-zod"
+import type { JsxElementSpan } from "@ts0/react"
 import { Button } from "@ui-sdk/react/button"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import {
@@ -18,7 +19,7 @@ import { ElementInspector } from "./element-inspector"
 import { ShareStory } from "./share-story"
 import { SourceView } from "./source-view"
 import { errorText, sourceAt } from "./story"
-import type { Story, StoryError, StoryPosition, StoryResult } from "./story"
+import type { Story, StoryError, StoryDirectResult, StoryResult } from "./story"
 import { changedSourceLines } from "./story-changes"
 import { inspectElement, rebaseInspection } from "./story-elements"
 import { createStoryPreview } from "./story-preview"
@@ -60,11 +61,11 @@ function Studio({
     return () => narrow.removeEventListener("change", leave)
   }, [])
   const [hovered, setHovered] = useState<{
-    position: StoryPosition
+    position: JsxElementSpan
     revision: number
   }>()
   const [picked, setPicked] = useState<{
-    position: StoryPosition
+    position: JsxElementSpan
     revision: number
     layer?: number
   }>()
@@ -126,9 +127,8 @@ function Studio({
   }
 
   async function applyDirect(
-    position: StoryPosition,
-    edit: () => Promise<StoryResult | undefined>,
-    removesTarget = false
+    position: JsxElementSpan,
+    edit: () => Promise<StoryDirectResult | undefined>
   ) {
     const start = performance.now()
     const result = await edit()
@@ -144,11 +144,9 @@ function Studio({
       return
     }
     const ms = performance.now() - start
-    const source = sourceAt(next, position.module)
     const origin =
-      !removesTarget && inspection && source !== undefined
-        ? rebaseInspection(inspection.targets, position.module, source)
-        : undefined
+      inspection &&
+      rebaseInspection(inspection.targets, position.module, result.edit)
     setPicked((current) => {
       if (
         current?.revision !== revision ||
@@ -344,16 +342,13 @@ function Studio({
                         setHovered(undefined)
                         setPicked((current) => current && { ...current, layer })
                       }}
-                      onEdit={(update, removesTarget) =>
-                        void applyDirect(
-                          active.position,
-                          () =>
-                            story.editSource(
-                              revision,
-                              active.position.module,
-                              update
-                            ),
-                          removesTarget
+                      onEdit={(update) =>
+                        void applyDirect(active.position, () =>
+                          story.editSource(
+                            revision,
+                            active.position.module,
+                            update
+                          )
                         )
                       }
                       onAsk={() => {

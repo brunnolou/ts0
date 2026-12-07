@@ -8,12 +8,13 @@ import {
   replaceLiteral,
   setLiteralProp,
 } from "@ts0/core/source"
-import { useId, useMemo, useState } from "react"
+import type { JsxEdit } from "@ts0/core/source"
+import { useId, useState } from "react"
 import { canOmitCatalogProp } from "./catalog"
 import type { InspectionTarget } from "./story-elements"
 import { entryName, inspectionRole } from "./story-elements"
 
-type Edit = (update: () => string, removesTarget?: boolean) => void
+type Edit = (update: () => JsxEdit) => void
 type LiteralProp = InspectionTarget["literalProps"][number]
 
 const proseTags = ["h1", "h2", "h3", "p"]
@@ -68,26 +69,10 @@ function PropEditor({
   prop: LiteralProp
   onEdit: Edit
 }) {
-  const { element, capabilities, usage } = target
+  const { element, usage } = target
   const { key, value } = prop
-  const { editable, removable, canDecrease, canIncrease } = useMemo(
-    () => ({
-      editable: capabilities.canSetLiteralProp(
-        key,
-        typeof value === "boolean" ? !value : value
-      ),
-      removable:
-        (usage || canOmitCatalogProp(element.name, key)) &&
-        capabilities.canSetLiteralProp(key, undefined),
-      canDecrease:
-        typeof value === "number" &&
-        capabilities.canSetLiteralProp(key, value - 1),
-      canIncrease:
-        typeof value === "number" &&
-        capabilities.canSetLiteralProp(key, value + 1),
-    }),
-    [capabilities, element.name, key, usage, value]
-  )
+  const editable = !element.propEditsBlocked
+  const removable = editable && (usage || canOmitCatalogProp(element.name, key))
   const set = (next: LiteralProp["value"] | undefined) =>
     onEdit(() => setLiteralProp(element, key, next))
   return (
@@ -104,7 +89,6 @@ function PropEditor({
           <>
             <Button
               aria-label={`Decrease ${key}`}
-              disabled={!canDecrease}
               onClick={() => set(value - 1)}
             >
               −
@@ -117,7 +101,6 @@ function PropEditor({
             />
             <Button
               aria-label={`Increase ${key}`}
-              disabled={!canIncrease}
               onClick={() => set(value + 1)}
             >
               +
@@ -149,23 +132,19 @@ function ElementInspector({
   onEdit: Edit
   onAsk: () => void
 }) {
-  const { element, capabilities, text, literalProps, position } = active
+  const { element, text, literalProps, position } = active
   const removeHint = useId()
-  const canRemove = capabilities.canRemove
-  const dynamicProps = Object.entries(capabilities.props ?? {})
-    .filter(([, kind]) => kind === "dynamic")
-    .map(([key]) => key)
+  const dynamicProps = [
+    ...new Set(
+      element.attributes
+        .filter((attr) => attr.kind === "dynamic")
+        .map((attr) => attr.key)
+    ),
+  ]
   const style = literalProps.find(({ key }) => key === "className")
-  const tags = useMemo(
-    () =>
-      [...proseTags, "blockquote"].includes(element.name)
-        ? proseTags.map((tag) => ({
-            tag,
-            enabled: capabilities.canRenameElement(tag),
-          }))
-        : [],
-    [capabilities, element.name]
-  )
+  const tags = [...proseTags, "blockquote"].includes(element.name)
+    ? proseTags
+    : []
   return (
     <section className="element-inspector" aria-label="Selected element">
       <nav className="inspector-trail" aria-label="Element provenance">
@@ -210,9 +189,11 @@ function ElementInspector({
             />
           </Field>
         )}
-        {capabilities.props === null && (
+        {element.propEditsBlocked && (
           <p className="inspector-note">
-            Props with spreads or duplicate names require a source edit.
+            {element.propEditsBlocked === "spread"
+              ? "A spread prevents individual prop edits."
+              : "Duplicate attribute names prevent individual prop edits."}
           </p>
         )}
         {(literalProps.length > 0 || dynamicProps.length > 0) && (
@@ -220,9 +201,9 @@ function ElementInspector({
             <h3>Props</h3>
             {literalProps
               .filter(({ key }) => key !== "className")
-              .map((prop) => (
+              .map((prop, index) => (
                 <PropEditor
-                  key={prop.key}
+                  key={index}
                   target={active}
                   prop={prop}
                   onEdit={onEdit}
@@ -250,11 +231,10 @@ function ElementInspector({
         <div className="inspector-structure">
           {tags.length > 0 && (
             <div className="inspector-tags" role="group" aria-label="Text tag">
-              {tags.map(({ tag, enabled }) => (
+              {tags.map((tag) => (
                 <Button
                   key={tag}
                   aria-pressed={element.name === tag}
-                  disabled={!enabled}
                   onClick={() => onEdit(() => renameElement(element, tag))}
                 >
                   {tag.toUpperCase()}
@@ -263,15 +243,17 @@ function ElementInspector({
             </div>
           )}
           <Button
-            disabled={!canRemove}
-            aria-describedby={canRemove ? undefined : removeHint}
-            onClick={() => onEdit(() => removeElement(element), true)}
+            disabled={!!element.removeBlocked}
+            aria-describedby={element.removeBlocked ? removeHint : undefined}
+            onClick={() => onEdit(() => removeElement(element))}
           >
             Remove block
           </Button>
-          {!canRemove && (
+          {element.removeBlocked && (
             <p className="inspector-note" id={removeHint}>
-              Dynamic or required element — ask AI to change
+              {element.removeBlocked === "adjacent-text"
+                ? "Removing this block would change adjacent text."
+                : "Only direct JSX children can be removed."}
             </p>
           )}
         </div>

@@ -1,7 +1,8 @@
+import type { JsxElementSpan } from "@ts0/react"
 import { cloneElement, isValidElement } from "react"
 import type { ReactNode } from "react"
 import { intrinsicTags } from "./intrinsic-tags"
-import type { StoryPosition, StoryTree } from "./story"
+import type { StoryTree } from "./story"
 
 type Node = Exclude<StoryTree, string | null>
 type MarkProps = {
@@ -10,8 +11,8 @@ type MarkProps = {
   "data-story-column"?: number
   "data-story-site"?: string
 }
-type SourceOf = (node: Node) => StoryPosition | undefined
-type StorySites = Map<string, StoryPosition>
+type SourceOf = (node: Node) => JsxElementSpan | undefined
+type StorySites = Map<string, JsxElementSpan>
 
 const catalogBlocks = new Set([
   "DataTable",

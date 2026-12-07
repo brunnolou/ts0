@@ -1,3 +1,4 @@
+import type { JsxElementSpan } from "@ts0/react"
 import { renderTree } from "@ts0/react"
 import {
   Fragment,
@@ -14,19 +15,19 @@ import type {
   MouseEvent,
 } from "react"
 import { components } from "./components"
-import { errorText, sourceAt } from "./story"
-import type { Story, StoryError, StoryPosition, StorySnapshot } from "./story"
+import { errorText } from "./story"
+import type { Story, StoryError, StorySnapshot } from "./story"
 import { markStoryTree } from "./story-changes"
 import type { StorySites } from "./story-changes"
-import { literalTextAt } from "./story-elements"
+import { elementAt, literalText } from "./story-elements"
 import type { StoryDraft } from "./story-preview"
 import type { TextEdit } from "./text-edit"
 
 type Inspector = {
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
-  onHover: (position: StoryPosition | undefined) => void
-  onPick: (position: StoryPosition) => void
+  onHover: (position: JsxElementSpan | undefined) => void
+  onPick: (position: JsxElementSpan) => void
 }
 
 function markedElement(event: MouseEvent) {
@@ -39,7 +40,7 @@ function markedElement(event: MouseEvent) {
 // Keep React's original text nodes intact while the browser owns the edit.
 function startTextEdit(
   element: HTMLElement,
-  position: StoryPosition,
+  position: JsxElementSpan,
   revision: number,
   onEdit: Inspector["onEdit"]
 ) {
@@ -227,10 +228,9 @@ function useStoryReport(
         element.textContent &&
         !editing.current
       ) {
-        const source = sourceAt(snapshot, position.module)
         if (
-          source === undefined ||
-          literalTextAt(source, position)?.value !== element.textContent
+          literalText(elementAt(snapshot, position))?.value !==
+          element.textContent
         ) {
           return
         }

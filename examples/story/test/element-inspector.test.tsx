@@ -1,3 +1,4 @@
+import type { JsxEdit } from "@ts0/core/source"
 import { renderToStaticMarkup } from "react-dom/server"
 import { renderTree } from "@ts0/react"
 import {
@@ -44,7 +45,7 @@ function trace(story: Story, tag: string, index = 0) {
   )!
 }
 
-function apply(story: Story, target: InspectionTarget, update: () => string) {
+function apply(story: Story, target: InspectionTarget, update: () => JsxEdit) {
   return story.editSource(story.read().revision, target.position.module, update)
 }
 
@@ -104,7 +105,7 @@ describe("Story Studio element inspection", () => {
     ])
     expect(active).toBe(1)
     expect(targets[active].literalProps).toEqual([
-      { key: "title", value: "The hours after sunset" },
+      { key: "title", kind: "literal", value: "The hours after sunset" },
     ])
 
     const render = (index: number) =>
@@ -133,19 +134,15 @@ describe("Story Studio element inspection", () => {
     const old = story.read()
     const { targets, active } = trace(story, "h2")
     const usage = targets[active]
-    expect(
-      await apply(story, usage, () =>
-        setLiteralProp(usage.element, "title", "After")
-      )
-    ).toEqual({ ok: true })
+    const edit = setLiteralProp(usage.element, "title", "After")
+    expect(await apply(story, usage, () => edit)).toMatchObject({ ok: true })
     expect(findAll(story.read().tree, "h2")[0].children).toEqual(["After"])
 
-    const rebased = rebaseInspection(targets, undefined, story.read().source)!
-    expect(inspectElement(story.read(), rebased)?.targets[1].element.name).toBe(
-      "h2"
+    const rebased = rebaseInspection(targets, undefined, edit)!
+    expect(inspectElement(story.read(), rebased)?.targets[1].element).toBe(
+      edit.elementOf(targets[1].element)
     )
     const heading = trace(story, "h2").targets[1]
-    expect(heading.capabilities.canRenameElement("h3")).toBe(true)
     await apply(story, heading, () => renameElement(heading.element, "h3"))
     expect(findAll(story.read().tree, "h3")[0].children).toEqual(["After"])
 
@@ -153,7 +150,7 @@ describe("Story Studio element inspection", () => {
     await apply(story, text, () => replaceLiteral(text.text!, 'a < b & "c"'))
     expect(findAll(story.read().tree, "p")[0].children).toEqual(['a < b & "c"'])
     const removable = trace(story, "p").targets[0]
-    expect(removable.capabilities.canRemove).toBe(true)
+    expect(removable.element.removeBlocked).toBeUndefined()
     await apply(story, removable, () => removeElement(removable.element))
     expect(findAll(story.read().tree, "p")).toEqual([])
 
@@ -168,7 +165,7 @@ describe("Story Studio element inspection", () => {
     await story.redo()
     expect(findAll(story.read().tree, "h2")[0].children).toEqual(["After"])
     expect(
-      await story.editSource(old.revision, undefined, () => old.source)
+      await story.editSource(old.revision, undefined, () => edit)
     ).toBeUndefined()
   })
 
@@ -178,8 +175,11 @@ describe("Story Studio element inspection", () => {
     )
     const { targets, active } = trace(story, "p")
     const target = targets[active]
-    expect(target.capabilities.props?.className).toBe("dynamic")
-    expect(target.capabilities.canRemove).toBe(false)
+    expect(target.element.attributes).toContainEqual({
+      key: "className",
+      kind: "dynamic",
+    })
+    expect(target.element.removeBlocked).toBe("not-direct-child")
     const html = renderToStaticMarkup(
       <ElementInspector
         targets={targets}
@@ -192,7 +192,7 @@ describe("Story Studio element inspection", () => {
     expect(html).toContain("className={…}")
     expect(html).not.toContain('aria-label="className"')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Remove block<\/button>/)
-    expect(html).toContain("Dynamic or required element")
+    expect(html).toContain("Only direct JSX children can be removed.")
     expect(
       await apply(story, target, () => removeElement(target.element))
     ).toMatchObject({
@@ -202,14 +202,32 @@ describe("Story Studio element inspection", () => {
     expect(story.read().history.revisions).toHaveLength(1)
   })
 
+  it("shows a known dynamic prop alongside a spread and explains adjacent text", async () => {
+    const story = await createStory(
+      'export const View = () => <article>before<p {...{}} className={["italic"][0]}>Copy</p>after</article>'
+    )
+    const { targets, active } = trace(story, "p")
+    const target = targets[active]
+    expect(target.element.propEditsBlocked).toBe("spread")
+    const html = renderToStaticMarkup(
+      <ElementInspector
+        targets={targets}
+        active={target}
+        onSelect={noop}
+        onEdit={noop}
+        onAsk={noop}
+      />
+    )
+    expect(html).toContain("className={…}")
+    expect(html).toContain("Removing this block would change adjacent text.")
+  })
+
   it("removes optional literal props and leaves a rejected style edit out of history", async () => {
     const story = await createStory(
       'export const View = () => <article><p className="italic">Copy</p></article>'
     )
     const target = trace(story, "p").targets[0]
-    expect(target.capabilities.canSetLiteralProp("className", undefined)).toBe(
-      true
-    )
+    expect(target.element.propEditsBlocked).toBeUndefined()
     expect(
       await apply(story, target, () =>
         setLiteralProp(target.element, "className", "studio-header")
@@ -220,7 +238,7 @@ describe("Story Studio element inspection", () => {
       await apply(story, target, () =>
         setLiteralProp(target.element, "className", undefined)
       )
-    ).toEqual({ ok: true })
+    ).toMatchObject({ ok: true })
     expect(story.read().source).toContain("<p>Copy</p>")
     await story.undo()
     expect(story.read().source).toContain('<p className="italic">Copy</p>')
@@ -259,12 +277,15 @@ describe("Story Studio element inspection", () => {
       ["h2", "lib:heading"],
     ])
     expect(active).toBe(2)
-    expect(targets[1].capabilities.props?.title).toBe("dynamic")
+    expect(targets[1].element.attributes).toContainEqual({
+      key: "title",
+      kind: "dynamic",
+    })
     const [page, , leaf] = targets
     expect(page.literalProps).toEqual([
-      { key: "title", value: "First" },
-      { key: "count", value: 1 },
-      { key: "visible", value: true },
+      { key: "title", kind: "literal", value: "First" },
+      { key: "count", kind: "literal", value: 1 },
+      { key: "visible", kind: "literal", value: true },
     ])
 
     const source = sourceAt(story.read(), leaf.position.module)!
