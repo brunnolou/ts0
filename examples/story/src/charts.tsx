@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
+import type { ReactNode } from "react"
 import {
   Bar,
   CartesianGrid,
@@ -13,6 +14,8 @@ import {
 } from "recharts"
 import type { Props, Row } from "./catalog"
 import type { MarkProps } from "./story-changes"
+
+type PlotProps = Props<"ScatterChart"> & { bars?: boolean }
 
 const palette = [
   "var(--chart-1)",
@@ -78,6 +81,66 @@ function measure(key: string) {
   return (row: Row) => (typeof row[key] === "number" ? row[key] : null)
 }
 
+function sameArray<T>(
+  previous: readonly T[] | undefined,
+  next: readonly T[] | undefined,
+  equal: (a: T, b: T) => boolean
+) {
+  return (
+    previous === next ||
+    (previous !== undefined &&
+      next !== undefined &&
+      previous.length === next.length &&
+      previous.every((item, index) => equal(item, next[index])))
+  )
+}
+
+function sameRow(previous: Row, next: Row) {
+  const keys = Object.keys(previous)
+  return (
+    keys.length === Object.keys(next).length &&
+    keys.every((key) => Object.is(previous[key], next[key]))
+  )
+}
+
+function samePlotProps(previous: PlotProps, next: PlotProps) {
+  return (
+    previous.bars === next.bars &&
+    previous.x === next.x &&
+    previous.y === next.y &&
+    previous.highlight === next.highlight &&
+    previous.xLabel === next.xLabel &&
+    previous.yLabel === next.yLabel &&
+    previous.yMax === next.yMax &&
+    previous.pointLabel === next.pointLabel &&
+    sameArray(previous.series, next.series, Object.is) &&
+    sameArray(previous.rows, next.rows, sameRow)
+  )
+}
+
+function chart(Plot: (props: PlotProps) => ReactNode) {
+  const MemoizedPlot = memo(Plot, samePlotProps)
+  return function Chart({
+    "data-story-line": line,
+    "data-story-column": column,
+    "data-story-site": site,
+    "data-story-change": change,
+    ...props
+  }: PlotProps & MarkProps) {
+    return (
+      <div
+        className="chart"
+        data-story-line={line}
+        data-story-column={column}
+        data-story-site={site}
+        data-story-change={change}
+      >
+        <MemoizedPlot {...props} />
+      </div>
+    )
+  }
+}
+
 function CartesianPlot({
   rows,
   x,
@@ -88,12 +151,11 @@ function CartesianPlot({
   yLabel,
   yMax,
   bars,
-  ...marks
-}: Props<"BarChart"> & MarkProps & { bars?: boolean }) {
+}: PlotProps) {
   const animate = useAnimate()
   const fields = [...new Set(series?.length ? series : [y])]
   return (
-    <div className="chart" {...marks}>
+    <>
       <div className="chart-meta">
         <span>{yLabel}</span>
         <ChartKey names={fields} />
@@ -177,19 +239,17 @@ function CartesianPlot({
         </ResponsiveContainer>
       </div>
       {xLabel && <p className="axis-label">{xLabel}</p>}
-    </div>
+    </>
   )
 }
 
+const CartesianChart = chart(CartesianPlot)
+
 function BarChart(props: Props<"BarChart"> & MarkProps) {
-  return <CartesianPlot {...props} bars />
+  return <CartesianChart {...props} bars />
 }
 
-function LineChart(props: Props<"LineChart"> & MarkProps) {
-  return <CartesianPlot {...props} />
-}
-
-function ScatterChart({
+function ScatterPlot({
   rows,
   x,
   y,
@@ -199,12 +259,11 @@ function ScatterChart({
   yLabel,
   yMax,
   pointLabel,
-  ...marks
-}: Props<"ScatterChart"> & MarkProps) {
+}: PlotProps) {
   const animate = useAnimate()
   const fields = [...new Set(series?.length ? series : [y])]
   return (
-    <div className="chart" {...marks}>
+    <>
       <div className="chart-meta">
         <span>{yLabel}</span>
         <ChartKey names={fields} />
@@ -285,8 +344,10 @@ function ScatterChart({
         </ResponsiveContainer>
       </div>
       {xLabel && <p className="axis-label">{xLabel}</p>}
-    </div>
+    </>
   )
 }
 
-export { BarChart, LineChart, ScatterChart }
+const ScatterChart = chart(ScatterPlot)
+
+export { BarChart, CartesianChart as LineChart, ScatterChart }

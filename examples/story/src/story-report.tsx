@@ -2,7 +2,6 @@ import type { SourceSpan } from "@ts0/core"
 import type { JsxElementSpan } from "@ts0/react"
 import { renderTree } from "@ts0/react"
 import {
-  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -146,11 +145,22 @@ function useStoryReport(
   const drafting = frame !== undefined
   const hovered = useRef<HTMLElement | SVGElement | null>(null)
   const previewNode = useRef<HTMLDivElement | null>(null)
-  // Runs again when the report replaces a draft, so its marks are observed.
+  const markedRevision = useRef<number>(undefined)
   const observeChanges = useCallback(
     (preview: HTMLDivElement | null) => {
       previewNode.current = preview
-      if (!preview || drafting || !changes?.size) {
+      if (!preview) {
+        return
+      }
+      if (drafting || markedRevision.current !== revision) {
+        for (const target of preview.querySelectorAll(
+          "[data-story-change-active]"
+        )) {
+          target.removeAttribute("data-story-change-active")
+        }
+        markedRevision.current = drafting ? undefined : revision
+      }
+      if (drafting || !changes?.size) {
         return
       }
       const observer = new IntersectionObserver((entries) => {
@@ -168,7 +178,7 @@ function useStoryReport(
       }
       return () => observer.disconnect()
     },
-    [tree, changes, drafting]
+    [tree, changes, drafting, revision]
   )
   const error = failure?.revision === revision ? failure.error : null
   const [sheet] = useState(() => new CSSStyleSheet())
@@ -430,7 +440,7 @@ function useStoryReport(
         data-draft={frame ? "" : undefined}
         {...inspection}
       >
-        {frame ? preview : <Fragment key={revision}>{preview}</Fragment>}
+        {preview}
       </div>
     </>
   )

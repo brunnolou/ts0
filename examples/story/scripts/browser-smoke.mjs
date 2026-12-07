@@ -284,10 +284,15 @@ async function exercise(page) {
   const heading = page.locator(".story-preview h1")
   const original = await heading.textContent()
   const title = "The city after dark"
+  const charts = await page.locator(".chart .recharts-surface").elementHandles()
+  assert.equal(charts.length, 3)
   await heading.dblclick()
   await page.keyboard.insertText(title)
   await page.keyboard.press("Enter")
   await page.getByRole("heading", { name: title, exact: true }).waitFor()
+  for (const chart of charts) {
+    assert.equal(await chart.evaluate((node) => node.isConnected), true)
+  }
   assert.equal(await heading.getAttribute("contenteditable"), null)
   assert.ok((await savedSource(page)).includes(title))
   await page.getByRole("button", { name: "Undo", exact: true }).click()
@@ -868,6 +873,11 @@ async function exerciseChat(page) {
   )
   assert.equal(attachment.mediaType, "image/jpeg")
   assert.match(attachment.url, /^data:image\/jpeg;base64,/)
+  const chart = await page
+    .locator("figure")
+    .filter({ hasText: "Average hot nights per district" })
+    .locator(".recharts-surface")
+    .elementHandle()
   await page.evaluate(() => window.editStory())
   const changedFigure = page.locator("figure h3[data-story-change]")
   await page.evaluate(() => window.finishChat())
@@ -890,6 +900,7 @@ async function exerciseChat(page) {
     .locator("figure h3")
     .getByText("Hot nights by district")
     .waitFor()
+  assert.equal(await chart.evaluate((node) => node.isConnected), true)
   assert.equal(await savedSource(page), seedSource)
   assert.equal(
     await page.getByRole("button", { name: "edit_story Rejected" }).count(),
@@ -898,6 +909,7 @@ async function exerciseChat(page) {
   assert.equal(await changedFigure.count(), 0)
   await apply.click()
   await changedFigure.getByText("Hot nights by district").waitFor()
+  assert.equal(await chart.evaluate((node) => node.isConnected), true)
   const tool = page.getByRole("button", { name: "edit_story Done" })
   await tool.press("Enter")
   await page.getByText("Tool finished.", { exact: true }).waitFor()
@@ -1317,7 +1329,10 @@ async function exerciseObserver(page) {
           <Button onPress={{ type: "resetStep" }}>Reset step</Button>
           <Button onPress={{ type: "allowThird" }} disabled={state.allowThird}>Enable third step</Button>
           <Scrolly value={state.step} onStep={{ type: state.seen.length ? "later" : "first" }}>
-            <figure><h3>{state.seen.join(",")}</h3></figure>
+            <figure>
+              <h3>{state.seen.join(",")}</h3>
+              <BarChart rows={[{ step: "Current", visits: 1 + state.seen.length }]} x="step" y="visits" yMax={5} />
+            </figure>
             <Step id="one" title="One" label="One" />
             <Step id="two" title="Two" label="Two" />
             <Step id="three" title="Three" label="Three" />
@@ -1360,9 +1375,17 @@ async function exerciseObserver(page) {
   const alert = page.getByRole("alert")
   const activeStep = (id) =>
     page.locator(`[data-step="${id}"][aria-current="step"]`)
+  const barSelector = ".recharts-bar-rectangle rect"
+  const bar = page.locator(barSelector)
+  const initialHeight = await bar.getAttribute("height")
   await page.evaluate(() => window.observeSteps("two"))
   await activeStep("two").waitFor()
   await page.getByRole("heading", { name: "first", exact: true }).waitFor()
+  await page.waitForFunction(
+    ({ selector, height }) =>
+      Number(document.querySelector(selector)?.getAttribute("height")) > height,
+    { selector: barSelector, height: Number(initialHeight) }
+  )
 
   await page.evaluate(() => window.observeSteps("two"))
   await page.getByRole("button", { name: "Reset step" }).click()
@@ -1642,7 +1665,7 @@ try {
           limitedChat.setDefaultTimeout(7_500)
           await exerciseChatLimit(limitedChat)
           await limitedChat.close()
-          const observer = await browser.newPage()
+          const observer = await browser.newPage({ reducedMotion: "reduce" })
           observer.setDefaultTimeout(7_500)
           await exerciseObserver(observer)
           await observer.close()
