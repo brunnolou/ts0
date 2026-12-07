@@ -1051,7 +1051,7 @@ async function exerciseGuestCss(page) {
   const edited = seedSource
     .replace(
       find,
-      `className={(state.history.length > 0 ? "studio-header bg-[var(--host)]" : "${added}") + " max-w-[740px]`
+      `className={(state.history.length > 0 ? "studio-header p-[env(safe-area-inset-top)]" : "${added}") + " max-w-[740px]`
     )
     .replace(close, 'tracking-[-0.04em]"}>')
     .replace("When the city can’t cool down", "A new headline after dark")
@@ -1136,7 +1136,7 @@ async function exerciseGuestCss(page) {
   const diagnostic = await error.textContent()
   assert.match(diagnostic, /INVALID_CLASS/)
   assert.match(diagnostic, /studio-header/)
-  assert.match(diagnostic, /bg-\[var\(--host\)\]/)
+  assert.match(diagnostic, /p-\[env\(safe-area-inset-top\)\]/)
   await page.getByRole("switch", { name: "Canal", checked: false }).waitFor()
   await changed.waitFor()
   assert.deepEqual(await sheet.evaluate(readSheet), acceptedCss)
