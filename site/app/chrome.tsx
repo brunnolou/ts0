@@ -1,13 +1,13 @@
 import { Logo } from "./brand"
 import { ThemeToggle } from "./controls"
-import { Icon } from "./icons"
+import { GitHubIcon, Icon } from "./icons"
 
 const logoClass =
   "shrink-0 [--logo-border:#272a30] [--logo-lettering:var(--brand)] dark:[--logo-border:#7b808b]"
 
 function Header() {
   return (
-    <header className="relative z-10 flex min-h-18 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-rule bg-paper px-(--shell-gutter) py-3">
+    <header className="relative z-10 flex min-h-18 items-center gap-2 border-b border-rule bg-paper px-(--shell-gutter) py-3">
       <a
         href="/"
         aria-label="ts0 home"
@@ -20,7 +20,7 @@ function Header() {
       </a>
       <nav
         aria-label="Main navigation"
-        className="flex max-w-full flex-wrap items-center gap-2 text-xs font-medium min-[420px]:gap-4 sm:gap-8 sm:text-[13px]"
+        className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs font-medium min-[420px]:gap-4 sm:gap-8 sm:text-[13px]"
       >
         <a className="hover:text-accent" href="/#examples">
           Examples
@@ -44,7 +44,17 @@ function Header() {
           Docs
           <Icon name="arrow" className="hidden size-3.5 min-[420px]:block" />
         </a>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <a
+            href="https://github.com/brunnolou/ts0"
+            aria-label="GitHub repository"
+            title="GitHub repository"
+            className="grid size-10 place-items-center border border-rule bg-paper text-ink transition-colors hover:bg-shade"
+          >
+            <GitHubIcon />
+          </a>
+          <ThemeToggle />
+        </div>
       </nav>
     </header>
   )
