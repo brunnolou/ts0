@@ -314,8 +314,28 @@ async function exercise(page) {
   await table.locator("tbody td").first().click()
   assert.match(await active.first().textContent(), /<DataTable/)
   assert.ok(
-    await pane.locator(".source-body").evaluate((node) => node.scrollTop > 0)
+    await pane.locator(".source-input").evaluate((node) => {
+      const lines = node.parentElement?.querySelector(".source-lines")
+      return node.scrollTop > 0 && lines?.scrollTop === node.scrollTop
+    })
   )
+  // Caret navigation scrolls the native textarea and keeps the highlight synced.
+  await pane.locator(".source-input").evaluate((node) => {
+    node.scrollTop = 0
+    node.focus()
+    node.setSelectionRange(node.value.length, node.value.length)
+  })
+  await page.keyboard.press("ArrowDown")
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#story-inspector .source-input")
+    const lines = document.querySelector("#story-inspector .source-lines")
+    return (
+      input instanceof HTMLTextAreaElement &&
+      lines instanceof HTMLElement &&
+      input.scrollTop > 0 &&
+      Math.abs(lines.scrollTop - input.scrollTop) <= 1
+    )
+  })
   assert.deepEqual(
     await page.evaluate(() =>
       ((saved) => saved.history[saved.at].state.zones)(
@@ -602,12 +622,25 @@ async function exerciseHybridInspector(page) {
 
   await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
   assert.equal(await activeFile.textContent(), "lib:heading")
+  const headingInput = sourcePane.getByRole("textbox", {
+    name: "Edit lib:heading",
+  })
+  assert.match(await headingInput.inputValue(), /export const Heading/)
+  // An invalid draft and its diagnostic survive switching module tabs and preview hovers.
+  await headingInput.fill("export const Heading = (")
+  await headingInput.blur()
+  await sourcePane.getByRole("alert").waitFor()
+  await sourcePane.getByRole("tab", { name: "View.ts0.tsx" }).click()
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
+  assert.equal(await headingInput.inputValue(), "export const Heading = (")
+  await sourcePane.getByRole("alert").waitFor()
+  await sourcePane.getByRole("button", { name: "Revert", exact: true }).click()
   assert.match(
-    await sourcePane
-      .getByRole("textbox", { name: "Edit lib:heading" })
-      .inputValue(),
-    /export const Heading/
+    await headingInput.inputValue(),
+    /export const Heading = \(\{ title \}\)/
   )
+  await sourcePane.getByRole("alert").waitFor({ state: "detached" })
 
   const charts = page.locator(".story-preview .chart")
   const y = panel.getByRole("combobox", { name: "y", exact: true })

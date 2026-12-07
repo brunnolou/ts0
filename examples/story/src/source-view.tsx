@@ -28,13 +28,29 @@ type SourceWrite = (
   next: string
 ) => Promise<StoryResult | undefined>
 
+type ModuleDraft = {
+  readonly base: string
+  readonly value: string
+  readonly error?: { readonly value: string; readonly detail: StoryError }
+}
+
+type PendingCommit = {
+  readonly base: string
+  readonly sent: string
+}
+
 type SourceCodeProps = {
   source: string
   changed: ReadonlySet<number>
   active?: { readonly start: number; readonly end: number }
   // A new object scrolls to its line again.
   follow?: { readonly line: number }
-  onWrite?: (base: string, next: string) => Promise<StoryResult | undefined>
+  draft?: ModuleDraft
+  pending?: PendingCommit
+  commitCount: number
+  onDraftChange?: (next: ModuleDraft | undefined) => void
+  onCommit?: (base: string, next: string) => Promise<void>
+  editable: boolean
   disabled?: boolean
 }
 const unchanged: ReadonlySet<number> = new Set()
@@ -101,60 +117,72 @@ const SourceLines = memo(function SourceLines({
   ))
 })
 
+function resolveDraft(
+  source: string,
+  draft?: ModuleDraft,
+  pending?: PendingCommit
+) {
+  if (!draft) {
+    return undefined
+  }
+  if (draft.base === source) {
+    return draft
+  }
+  // Keep in-flight edits while our own write finishes publishing.
+  if (pending && pending.base === draft.base && pending.sent === source) {
+    return { ...draft, base: source }
+  }
+  return undefined
+}
+
 function SourceCode({
   name,
   source,
   changed,
   active,
   follow,
-  onWrite,
+  draft,
+  pending,
+  commitCount,
+  onDraftChange,
+  onCommit,
+  editable,
   disabled,
 }: SourceCodeProps & { name: string }) {
   const body = useRef<HTMLDivElement>(null)
-  const [draft, setDraft] = useState<{ base: string; value: string }>()
-  const [error, setError] = useState<{
-    base: string
-    value: string
-    detail: StoryError
-  }>()
-  const value = draft?.base === source ? draft.value : source
+  const linesRef = useRef<HTMLPreElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const current = resolveDraft(source, draft, pending)
+  const value = current ? current.value : source
   const dirty = value !== source
   const activeError =
-    error && error.base === source && error.value === value
-      ? error.detail
+    current?.error && current.error.value === value
+      ? current.error.detail
       : undefined
   const lines = useMemo(() => highlightSource(value), [value])
-  const commit = useCallback(
-    async (next: string) => {
-      if (!onWrite || disabled || next === source) {
-        return
-      }
-      const result = await onWrite(source, next)
-      if (!result) {
-        return
-      }
-      if (!result.ok) {
-        setError({ base: source, value: next, detail: result.error })
-      } else {
-        setError(undefined)
-      }
-    },
-    [disabled, onWrite, source]
-  )
+
+  const syncScroll = useCallback(() => {
+    const input = inputRef.current
+    const preview = linesRef.current
+    if (input && preview) {
+      preview.scrollTop = input.scrollTop
+      preview.scrollLeft = input.scrollLeft
+    }
+  }, [])
 
   useEffect(() => {
-    if (!onWrite || disabled || !dirty) {
+    if (!editable || !onCommit || disabled || !dirty || pending) {
       return
     }
     const timer = setTimeout(() => {
-      void commit(value)
+      void onCommit(source, value)
     }, 220)
     return () => clearTimeout(timer)
-  }, [commit, dirty, disabled, onWrite, value])
+  }, [commitCount, dirty, disabled, editable, onCommit, pending, source, value])
 
   // Toggle the active range without re-rendering every line on hover or selection.
   useLayoutEffect(() => {
-    const pane = body.current
+    const pane = linesRef.current ?? body.current
     if (!pane || !active) {
       return
     }
@@ -176,15 +204,20 @@ function SourceCode({
   }, [active?.start, active?.end, value])
 
   useLayoutEffect(() => {
-    const pane = body.current
-    if (!pane || !follow || dirty) {
+    const scroller = editable ? inputRef.current : body.current
+    const container = linesRef.current ?? body.current
+    if (!scroller || !container || !follow || dirty) {
       return
     }
-    const line = pane.querySelector<HTMLElement>(`[data-line="${follow.line}"]`)
+    const line = container.querySelector<HTMLElement>(
+      `[data-line="${follow.line}"]`
+    )
     if (line) {
-      pane.scrollTop = line.offsetTop - pane.clientHeight / 3
+      const top = Math.max(0, line.offsetTop - scroller.clientHeight / 3)
+      scroller.scrollTop = top
+      syncScroll()
     }
-  }, [dirty, follow, source])
+  }, [dirty, editable, follow, source, syncScroll])
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Tab" && !event.shiftKey && !event.altKey) {
@@ -193,7 +226,7 @@ function SourceCode({
       const start = input.selectionStart
       const end = input.selectionEnd
       const next = value.slice(0, start) + "  " + value.slice(end)
-      setDraft({ base: source, value: next })
+      onDraftChange?.({ base: source, value: next })
       requestAnimationFrame(() => {
         input.selectionStart = start + 2
         input.selectionEnd = start + 2
@@ -202,11 +235,12 @@ function SourceCode({
     }
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
-      void commit(value)
+      if (onCommit && dirty) {
+        void onCommit(source, value)
+      }
     }
   }
 
-  const editable = onWrite !== undefined
   return (
     <>
       <div className="editor-header">
@@ -227,49 +261,48 @@ function SourceCode({
       {activeError && (
         <div className="source-error" role="alert">
           <span>{errorText(activeError)}</span>
-          <Button
-            onClick={() => {
-              setDraft(undefined)
-              setError(undefined)
-            }}
-          >
-            Revert
-          </Button>
+          <Button onClick={() => onDraftChange?.(undefined)}>Revert</Button>
         </div>
       )}
       <div
         ref={body}
         className="source-body"
+        data-editable={editable ? "" : undefined}
         tabIndex={editable ? undefined : 0}
       >
-        <div className="source-canvas">
-          <pre className="source-lines" aria-hidden={editable || undefined}>
+        <pre
+          ref={linesRef}
+          className="source-lines"
+          aria-hidden={editable || undefined}
+        >
+          <span className="source-lines-inner">
             <SourceLines lines={lines} changed={changed} />
-          </pre>
-          {editable && (
-            <textarea
-              className="source-input"
-              aria-label={`Edit ${name}`}
-              value={value}
-              disabled={disabled}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoComplete="off"
-              wrap="off"
-              onChange={(event) => {
-                setDraft({ base: source, value: event.target.value })
-                setError(undefined)
-              }}
-              onBlur={() => {
-                if (dirty) {
-                  void commit(value)
-                }
-              }}
-              onKeyDown={onKeyDown}
-            />
-          )}
-        </div>
+          </span>
+        </pre>
+        {editable && (
+          <textarea
+            ref={inputRef}
+            className="source-input"
+            aria-label={`Edit ${name}`}
+            value={value}
+            disabled={disabled}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            wrap="off"
+            onScroll={syncScroll}
+            onChange={(event) => {
+              onDraftChange?.({ base: source, value: event.target.value })
+            }}
+            onBlur={() => {
+              if (onCommit && dirty) {
+                void onCommit(source, value)
+              }
+            }}
+            onKeyDown={onKeyDown}
+          />
+        )}
       </div>
     </>
   )
@@ -294,31 +327,123 @@ function SourceView({
     module?: string
     follow?: SourceRange
   }>()
+  const [drafts, setDrafts] = useState<Readonly<Record<string, ModuleDraft>>>(
+    {}
+  )
+  const [commitCount, setCommitCount] = useState(0)
+  const pendingCommits = useRef(new Map<string, PendingCommit>())
   const selected =
     navigation?.follow === follow ? navigation?.module : follow?.module
   const active =
     sourceAt(snapshot, selected) === undefined ? undefined : selected
   const module = hover ? hover.module : active
-  function code(module?: string) {
+
+  const updateDraft = useCallback(
+    (key: string, next: ModuleDraft | undefined) => {
+      setDrafts((previous) => {
+        if (next === undefined) {
+          if (!(key in previous)) {
+            return previous
+          }
+          const copy = { ...previous }
+          delete copy[key]
+          return copy
+        }
+        return { ...previous, [key]: next }
+      })
+    },
+    []
+  )
+
+  const commitModule = useCallback(
+    async (
+      target: string | undefined,
+      base: string,
+      next: string
+    ): Promise<void> => {
+      const key = target ?? ""
+      if (
+        !onWrite ||
+        disabled ||
+        next === base ||
+        pendingCommits.current.has(key)
+      ) {
+        return
+      }
+      const pending: PendingCommit = { base, sent: next }
+      pendingCommits.current.set(key, pending)
+      try {
+        const result = await onWrite(target, base, next)
+        if (!result) {
+          return
+        }
+        if (!result.ok) {
+          setDrafts((previous) => {
+            const current = previous[key]
+            if (!current || current.value !== next) {
+              return previous
+            }
+            return {
+              ...previous,
+              [key]: {
+                ...current,
+                error: { value: next, detail: result.error },
+              },
+            }
+          })
+          return
+        }
+        setDrafts((previous) => {
+          const current = previous[key]
+          if (!current) {
+            return previous
+          }
+          if (current.value === next) {
+            const copy = { ...previous }
+            delete copy[key]
+            return copy
+          }
+          // Preserve keystrokes typed while writeFile was in flight by rebasing
+          // the draft onto the newly committed source.
+          return {
+            ...previous,
+            [key]: { base: next, value: current.value },
+          }
+        })
+      } finally {
+        if (pendingCommits.current.get(key) === pending) {
+          pendingCommits.current.delete(key)
+        }
+        setCommitCount((count) => count + 1)
+      }
+    },
+    [disabled, onWrite]
+  )
+
+  function code(target?: string) {
+    const key = target ?? ""
     const activeLine = hover ?? follow
     return (
       <SourceCode
-        key={module ?? ""}
-        name={module ?? entryName}
-        source={sourceAt(snapshot, module) ?? snapshot.source}
-        changed={changed.get(module) ?? unchanged}
+        key={key}
+        name={target ?? entryName}
+        source={sourceAt(snapshot, target) ?? snapshot.source}
+        changed={changed.get(target) ?? unchanged}
         active={
-          activeLine && activeLine.module === module
+          activeLine && activeLine.module === target
             ? {
                 start: activeLine.line,
                 end: activeLine.endLine ?? activeLine.line,
               }
             : undefined
         }
-        follow={follow?.module === module ? follow : undefined}
-        onWrite={
-          onWrite ? (base, next) => onWrite(module, base, next) : undefined
-        }
+        follow={follow?.module === target ? follow : undefined}
+        draft={drafts[key]}
+        pending={pendingCommits.current.get(key)}
+        commitCount={commitCount}
+        onDraftChange={(next) => updateDraft(key, next)}
+        onCommit={(base, next) => commitModule(target, base, next)}
+        editable={onWrite !== undefined}
         disabled={disabled}
       />
     )
@@ -358,5 +483,5 @@ function SourceView({
   )
 }
 
-export { SourceView }
-export type { SourceRange, SourceWrite }
+export { resolveDraft, SourceView }
+export type { ModuleDraft, PendingCommit, SourceRange, SourceWrite }
