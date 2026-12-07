@@ -290,6 +290,39 @@ describe("guest JSX call sites", () => {
       })
     }
   })
+
+  it("tracks module and callSite across imported guest modules", () => {
+    const badge = "export function Badge({ label }) { return <p>{label}</p> }"
+    const card = [
+      'import { Badge } from "lib:badge"',
+      "export function Card({ label }) { return <div><Badge label={label}/></div> }",
+    ].join("\n")
+    const entry = [
+      'import { Card } from "lib:card"',
+      'export const View = () => <Card label="ok"/>',
+    ].join("\n")
+    const view = compileStatelessView(entry, {
+      ...options,
+      modules: { "lib:badge": badge, "lib:card": card },
+    })
+    const tree = view.render()
+    expect(view.sourceOf(tree)).toEqual({
+      module: "lib:card",
+      line: 2,
+      column: columnOf(card, 2, "<div>"),
+      callSite: { line: 2, column: columnOf(entry, 2, "<Card") },
+    })
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      module: "lib:badge",
+      line: 1,
+      column: columnOf(badge, 1, "<p>"),
+      callSite: {
+        module: "lib:card",
+        line: 2,
+        column: columnOf(card, 2, "<Badge"),
+      },
+    })
+  })
 })
 
 describe("view.renderWithMetrics", () => {

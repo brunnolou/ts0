@@ -4,14 +4,24 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import { connect, maxOutputTokens, providers } from "./providers.mjs"
 
+const defaultLunaModel = "gpt-6-luna"
+const defaultCodexModel = "gpt-6.2-sol"
+const reasoningEfforts = new Set(["low", "medium", "high", "xhigh"])
 const systemPrompt =
   "Write synchronous guest TypeScript or TSX for ts0. Follow the task's exports and host contract. Return the complete source only, without prose."
-const usage = `Usage: node spikes/llm-eval/run.mjs --provider <anthropic|openai|gemini> --model <id>
-  --with-reference  Include the guest reference (default)
-  --no-reference    Use only the task and system instructions
-  --max-repairs     0 or 1 (default 1)
-  --out             Output directory (default spikes/llm-eval/results)
-  --help            Show this help`
+const usage = `Usage: node spikes/llm-eval/run.mjs [options]
+  --preset            luna | codex | luna-and-codex (default: luna-and-codex when --model is omitted)
+  --provider          openai | anthropic | gemini (default: openai)
+  --model             Explicit model ID (overrides --preset)
+  --luna-model        Luna model ID for presets (default: ${defaultLunaModel} or OPENAI_LUNA_MODEL)
+  --codex-model       Codex model ID for presets (default: ${defaultCodexModel} or OPENAI_CODEX_MODEL)
+  --reasoning-effort  OpenAI reasoning effort: low | medium | high | xhigh
+  --env-file          Optional .env file to load missing API keys from
+  --with-reference    Include the guest reference (default)
+  --no-reference      Use only the task and system instructions
+  --max-repairs       0 or 1 (default 1)
+  --out               Output directory (default spikes/llm-eval/results)
+  --help              Show this help`
 
 function candidateSource(text) {
   const fence =
@@ -151,11 +161,146 @@ function scorecard({ provider, model, referenceIncluded, summary, results }) {
   ].join("\n")
 }
 
+function parseEnvKey(text, keyName) {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith("#")) {
+      continue
+    }
+    const prefix = `${keyName}=`
+    if (!line.startsWith(prefix)) {
+      continue
+    }
+    const raw = line.slice(prefix.length).trim()
+    if (
+      (raw.startsWith('"') && raw.endsWith('"')) ||
+      (raw.startsWith("'") && raw.endsWith("'"))
+    ) {
+      return raw.slice(1, -1).trim()
+    }
+    return raw
+  }
+  return undefined
+}
+
+async function resolveApiKey(keyName, envFile) {
+  const fromEnv = process.env[keyName]?.trim()
+  if (fromEnv) {
+    return fromEnv
+  }
+  const candidates = envFile
+    ? [resolve(envFile)]
+    : [
+        fileURLToPath(new URL("../../.env.local", import.meta.url)),
+        fileURLToPath(
+          new URL("../../examples/story/.env.local", import.meta.url)
+        ),
+      ]
+  for (const file of candidates) {
+    try {
+      const found = parseEnvKey(await readFile(file, "utf8"), keyName)
+      if (found) {
+        return found
+      }
+    } catch {
+      // Ignore missing optional env files.
+    }
+  }
+  return undefined
+}
+
+function resolveTargets(values, env = process.env) {
+  const effort = values["reasoning-effort"]?.trim()
+  if (effort && !reasoningEfforts.has(effort)) {
+    throw new Error("--reasoning-effort must be low, medium, high, or xhigh.")
+  }
+  if (values.model?.trim()) {
+    const provider = values.provider ?? "openai"
+    if (!Object.hasOwn(providers, provider)) {
+      throw new Error("Specify a supported provider. Use --help for usage.")
+    }
+    const model = values.model.trim()
+    if (provider === "gemini" && !/^[\w.-]+$/.test(model)) {
+      throw new Error("Pass the bare Gemini model ID without a models/ prefix.")
+    }
+    return [{ name: null, provider, model, reasoningEffort: effort }]
+  }
+  const preset = values.preset ?? "luna-and-codex"
+  const lunaModel =
+    values["luna-model"]?.trim() ||
+    env.OPENAI_LUNA_MODEL?.trim() ||
+    defaultLunaModel
+  const codexModel =
+    values["codex-model"]?.trim() ||
+    env.OPENAI_CODEX_MODEL?.trim() ||
+    defaultCodexModel
+  if (preset === "luna") {
+    return [
+      {
+        name: "luna",
+        provider: "openai",
+        model: lunaModel,
+        reasoningEffort: effort ?? "low",
+      },
+    ]
+  }
+  if (preset === "codex") {
+    return [
+      {
+        name: "codex",
+        provider: "openai",
+        model: codexModel,
+        reasoningEffort: effort ?? "high",
+      },
+    ]
+  }
+  if (preset === "luna-and-codex") {
+    return [
+      {
+        name: "luna",
+        provider: "openai",
+        model: lunaModel,
+        reasoningEffort: effort ?? "low",
+      },
+      {
+        name: "codex",
+        provider: "openai",
+        model: codexModel,
+        reasoningEffort: effort ?? "high",
+      },
+    ]
+  }
+  throw new Error("--preset must be luna, codex, or luna-and-codex.")
+}
+
+function comparisonScorecard(reports) {
+  const rate = (count, total) =>
+    count === null
+      ? "Disabled"
+      : `${count}/${total} (${((100 * count) / total).toFixed(1)}%)`
+  return [
+    "# ts0 first-try validity comparison",
+    "",
+    "| Run | Model | Reasoning | Compile 1st try | Pass@0-repair | Pass@1-repair |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...reports.map(
+      ({ label, model, reasoningEffort, summary }) =>
+        `| ${label} | ${model} | ${reasoningEffort ?? "default"} | ${rate(summary.compiledFirstTry, summary.tasks)} | ${rate(summary.passedFirstTry, summary.tasks)} | ${rate(summary.passedWithRepair, summary.tasks)} |`
+    ),
+    "",
+  ].join("\n")
+}
+
 async function runCli() {
   const { values } = parseArgs({
     options: {
+      preset: { type: "string" },
       provider: { type: "string" },
       model: { type: "string" },
+      "luna-model": { type: "string" },
+      "codex-model": { type: "string" },
+      "reasoning-effort": { type: "string" },
+      "env-file": { type: "string" },
       "with-reference": { type: "boolean" },
       "no-reference": { type: "boolean" },
       "max-repairs": { type: "string", default: "1" },
@@ -170,25 +315,25 @@ async function runCli() {
     console.log(usage)
     return
   }
-  const { provider, model } = values
-  if (!Object.hasOwn(providers, provider) || !model?.trim()) {
-    throw new Error(
-      "Specify a supported provider and a model ID. Use --help for usage."
-    )
-  }
-  if (provider === "gemini" && !/^[\w.-]+$/.test(model)) {
-    throw new Error("Pass the bare Gemini model ID without a models/ prefix.")
-  }
   if (values["with-reference"] && values["no-reference"]) {
     throw new Error("Choose one reference mode.")
   }
   if (!["0", "1"].includes(values["max-repairs"])) {
     throw new Error("--max-repairs must be 0 or 1.")
   }
-  const keyName = providers[provider].key
-  const key = process.env[keyName]
-  if (!key) {
-    throw new Error(`Set ${keyName} for ${provider}.`)
+  const targets = resolveTargets(values)
+  const keys = new Map()
+  for (const target of targets) {
+    const keyName = providers[target.provider].key
+    if (!keys.has(keyName)) {
+      const key = await resolveApiKey(keyName, values["env-file"])
+      if (!key) {
+        throw new Error(
+          `Set ${keyName} (or pass --env-file) for ${target.provider}.`
+        )
+      }
+      keys.set(keyName, key)
+    }
   }
   const maxRepairs = Number(values["max-repairs"])
   const referenceIncluded = !values["no-reference"]
@@ -218,49 +363,74 @@ async function runCli() {
       })
     )
   )
-  const startedAt = new Date().toISOString()
-  const generate = connect(provider, model, key)
-  const results = []
-  for (const task of tasks) {
-    let result
-    try {
-      result = await runTask(task, {
-        generate,
-        system,
-        maxRepairs,
-        evaluate,
-        taskPrompt,
-      })
-    } catch (error) {
-      throw new Error(`Task ${task.id}: ${error.message}`, { cause: error })
-    }
-    results.push(result)
+  const reports = []
+  for (const target of targets) {
+    const key = keys.get(providers[target.provider].key)
+    const startedAt = new Date().toISOString()
+    const generate = connect(target.provider, target.model, key, fetch, {
+      reasoningEffort: target.reasoningEffort,
+    })
+    const results = []
+    const label = target.name ?? target.model
     console.error(
-      `${task.id}: ${result.first.grade.errorCode ?? "pass"}${result.repair ? " → " + (result.repair.grade.errorCode ?? "pass") : ""}`
+      `Running ${label} (${target.provider}/${target.model}${target.reasoningEffort ? `, reasoning=${target.reasoningEffort}` : ""})...`
     )
+    for (const task of tasks) {
+      let result
+      try {
+        result = await runTask(task, {
+          generate,
+          system,
+          maxRepairs,
+          evaluate,
+          taskPrompt,
+        })
+      } catch (error) {
+        throw new Error(`Task ${task.id}: ${error.message}`, { cause: error })
+      }
+      results.push(result)
+      console.error(
+        `[${label}] ${task.id}: ${result.first.grade.errorCode ?? "pass"}${result.repair ? " → " + (result.repair.grade.errorCode ?? "pass") : ""}`
+      )
+    }
+    const report = {
+      label,
+      provider: target.provider,
+      model: target.model,
+      reasoningEffort: target.reasoningEffort ?? null,
+      referenceIncluded,
+      maxRepairs,
+      maxOutputTokens,
+      startedAt,
+      node: process.version,
+      engine,
+      system,
+      summary: summarize(results, maxRepairs),
+      results,
+    }
+    const outDir =
+      targets.length > 1 && target.name
+        ? resolve(values.out, target.name)
+        : resolve(values.out)
+    await mkdir(outDir, { recursive: true })
+    await Promise.all([
+      writeFile(
+        resolve(outDir, "results.json"),
+        JSON.stringify(report, null, 2) + "\n"
+      ),
+      writeFile(resolve(outDir, "scorecard.md"), scorecard(report)),
+    ])
+    console.log(`Wrote results.json and scorecard.md to ${outDir}`)
+    reports.push(report)
   }
-  const report = {
-    provider,
-    model,
-    referenceIncluded,
-    maxRepairs,
-    maxOutputTokens,
-    startedAt,
-    node: process.version,
-    engine,
-    system,
-    summary: summarize(results, maxRepairs),
-    results,
+  if (reports.length > 1) {
+    await mkdir(values.out, { recursive: true })
+    await writeFile(
+      resolve(values.out, "comparison.md"),
+      comparisonScorecard(reports)
+    )
+    console.log(`Wrote comparison.md to ${resolve(values.out)}`)
   }
-  await mkdir(values.out, { recursive: true })
-  await Promise.all([
-    writeFile(
-      resolve(values.out, "results.json"),
-      JSON.stringify(report, null, 2) + "\n"
-    ),
-    writeFile(resolve(values.out, "scorecard.md"), scorecard(report)),
-  ])
-  console.log(`Wrote results.json and scorecard.md to ${resolve(values.out)}`)
 }
 
 if (
@@ -275,4 +445,4 @@ if (
   }
 }
 
-export { runTask, scorecard, summarize }
+export { comparisonScorecard, resolveTargets, runTask, scorecard, summarize }

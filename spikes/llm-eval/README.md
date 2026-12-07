@@ -24,23 +24,31 @@ code, message, and source position when present. The edit tasks use
 checks diagnostic repair and scorecard accounting with mocked responses from
 all three providers.
 
-## Run a model
+## Run Luna & Codex (default, using `OPENAI_API_KEY`)
 
-Set the API key for the selected provider in your environment. Use the
-provider's exact model ID in place of the appropriate shell variable below.
-The Anthropic, OpenAI, and Gemini runners use their respective native APIs.
-[Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create),
-[OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
-[Gemini generateContent](https://ai.google.dev/api/generate-content).
+By default, `run.mjs` runs both **Luna** (`gpt-6-luna`, low reasoning) and
+**Codex** (`gpt-6.2-sol`, high reasoning) through the
+[OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+using `OPENAI_API_KEY` (read from the environment, `--env-file`, or
+`examples/story/.env.local`):
+
+```sh
+# Run both Luna and Codex back-to-back and write comparison.md
+OPENAI_API_KEY=sk-... node spikes/llm-eval/run.mjs \
+  --preset luna-and-codex --with-reference --max-repairs 1
+
+# Run only Luna or only Codex (override model IDs if desired)
+OPENAI_API_KEY=sk-... node spikes/llm-eval/run.mjs --preset luna
+OPENAI_API_KEY=sk-... node spikes/llm-eval/run.mjs --preset codex --codex-model gpt-6.2-astra
+```
+
+Other providers (`anthropic`, `gemini`) remain supported via `--provider` and
+`--model`:
 
 ```sh
 # ANTHROPIC_API_KEY
 node spikes/llm-eval/run.mjs --provider anthropic --model "$ANTHROPIC_MODEL" \
   --with-reference --max-repairs 1 --out /tmp/ts0-anthropic-reference
-
-# OPENAI_API_KEY
-node spikes/llm-eval/run.mjs --provider openai --model "$OPENAI_MODEL" \
-  --with-reference --max-repairs 1 --out /tmp/ts0-openai-reference
 
 # GEMINI_API_KEY
 node spikes/llm-eval/run.mjs --provider gemini --model "$GEMINI_MODEL" \

@@ -1,7 +1,13 @@
 import { deepStrictEqual, ok } from "node:assert/strict"
 import { evaluate, taskPrompt } from "./evaluate.mjs"
 import { connect } from "./providers.mjs"
-import { runTask, scorecard, summarize } from "./run.mjs"
+import {
+  comparisonScorecard,
+  resolveTargets,
+  runTask,
+  scorecard,
+  summarize,
+} from "./run.mjs"
 import { tasks } from "./tasks.mjs"
 
 let goldens = 0
@@ -217,6 +223,49 @@ for (const [text, maxRepairs, errorCode] of [
   )
 }
 
+// Verify Luna + Codex preset resolution and OpenAI reasoning effort forwarding.
+deepStrictEqual(resolveTargets({}, {}), [
+  {
+    name: "luna",
+    provider: "openai",
+    model: "gpt-6-luna",
+    reasoningEffort: "low",
+  },
+  {
+    name: "codex",
+    provider: "openai",
+    model: "gpt-6.2-sol",
+    reasoningEffort: "high",
+  },
+])
+let capturedReasoning = null
+await connect(
+  "openai",
+  "gpt-6-luna",
+  "mock-key",
+  async (_url, init) => {
+    capturedReasoning = JSON.parse(init.body).reasoning
+    return Response.json(providerFixtures.openai.respond(valid))
+  },
+  { reasoningEffort: "low" }
+)(system, [{ role: "user", content: "hi" }])
+deepStrictEqual(capturedReasoning, { effort: "low" })
+ok(
+  comparisonScorecard([
+    {
+      label: "luna",
+      model: "gpt-6-luna",
+      reasoningEffort: "low",
+      summary: {
+        tasks: 14,
+        compiledFirstTry: 13,
+        passedFirstTry: 12,
+        passedWithRepair: 14,
+      },
+    },
+  ]).includes("| luna | gpt-6-luna | low |")
+)
+
 console.log(
-  "Verified diagnostic repair and scorecard accounting with 3 mocked providers."
+  "Verified diagnostic repair, Luna/Codex presets, and scorecard accounting with 3 mocked providers."
 )

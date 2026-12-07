@@ -24,12 +24,15 @@ const providers = {
     key: "OPENAI_API_KEY",
     url: () => "https://api.openai.com/v1/responses",
     headers: (key) => ({ Authorization: `Bearer ${key}` }),
-    body: (model, system, messages) => ({
+    body: (model, system, messages, options) => ({
       model,
       instructions: system,
       input: messages,
       max_output_tokens: maxOutputTokens,
       store: false,
+      ...(options?.reasoningEffort
+        ? { reasoning: { effort: options.reasoningEffort } }
+        : {}),
     }),
     response: (data) => ({
       text: data.output
@@ -67,13 +70,13 @@ const providers = {
   },
 }
 
-function connect(provider, model, key, fetchImpl = fetch) {
+function connect(provider, model, key, fetchImpl = fetch, options = {}) {
   const api = providers[provider]
   return async (system, messages) => {
     const response = await fetchImpl(api.url(model), {
       method: "POST",
       headers: { "content-type": "application/json", ...api.headers(key) },
-      body: JSON.stringify(api.body(model, system, messages)),
+      body: JSON.stringify(api.body(model, system, messages, options)),
       signal: AbortSignal.timeout(180_000),
     })
     if (!response.ok) {
