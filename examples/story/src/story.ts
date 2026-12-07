@@ -557,6 +557,25 @@ async function createStory(
     return enqueue(() => replace(nextSource))
   }
 
+  function writeFile(
+    module: string | undefined,
+    baseSource: string,
+    nextSource: string
+  ) {
+    return enqueue<StoryResult | undefined>(async () => {
+      const current = sourceAt(snapshot, module)
+      if (
+        current === undefined ||
+        current !== baseSource ||
+        nextSource === current
+      ) {
+        return
+      }
+      const prepared = await prepareFile(nextSource, module, {})
+      return prepared.ok ? prepared.commit() : prepared
+    })
+  }
+
   // The editor holds source handles from this revision. A later source change
   // invalidates those handles, even if the same coordinates still exist.
   function editSource(
@@ -656,6 +675,7 @@ async function createStory(
     // Whether the source changed since the model last read or wrote it.
     stale,
     write,
+    writeFile,
     editSource,
     editText(edit: TextEdit) {
       if (!edit.after || edit.after === edit.before) {

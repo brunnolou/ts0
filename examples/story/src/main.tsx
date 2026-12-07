@@ -352,7 +352,14 @@ function Studio({
                   {report}
                 </TabsPanel>
                 <TabsPanel className="source-panel" value="source">
-                  <SourceView snapshot={snapshot} changed={changed} />
+                  <SourceView
+                    snapshot={snapshot}
+                    changed={changed}
+                    onWrite={(module, base, next) =>
+                      story.writeFile(module, base, next)
+                    }
+                    disabled={visibleDraft !== undefined}
+                  />
                 </TabsPanel>
               </div>
               {showInspector && (
@@ -412,6 +419,10 @@ function Studio({
                     changed={changed}
                     hover={hoverRange}
                     follow={follow}
+                    onWrite={(module, base, next) =>
+                      story.writeFile(module, base, next)
+                    }
+                    disabled={visibleDraft !== undefined}
                   />
                 </aside>
               )}

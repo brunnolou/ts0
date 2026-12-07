@@ -198,12 +198,24 @@ async function exercise(page) {
 
   await page.getByRole("tab", { name: "Source" }).click()
   const sourceView = page.getByRole("region", { name: "Story source" })
-  await sourceView.getByText("function Figure(", { exact: false }).waitFor()
-  assert.equal(
-    await page.getByRole("textbox", { name: "Story source" }).count(),
-    0
+  const sourceInput = sourceView.getByRole("textbox", {
+    name: "Edit View.ts0.tsx",
+  })
+  await sourceInput.waitFor()
+  const initialSource = await sourceInput.inputValue()
+  assert.ok(initialSource.includes("function Figure("))
+  await sourceInput.fill(
+    initialSource.replace("The hours after sunset", "After sunset, edited")
   )
+  await sourceInput.blur()
   await page.getByRole("tab", { name: "Preview" }).click()
+  await page
+    .getByRole("heading", { name: "After sunset, edited", exact: true })
+    .waitFor()
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page
+    .getByRole("heading", { name: "The hours after sunset", exact: true })
+    .waitFor()
 
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
@@ -436,7 +448,12 @@ async function exerciseHybridInspector(page) {
   await page.getByText("Remove me", { exact: true }).waitFor()
   await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
   assert.equal(await activeFile.textContent(), "lib:heading")
-  await sourcePane.getByText(/export const Heading/).waitFor()
+  assert.match(
+    await sourcePane
+      .getByRole("textbox", { name: "Edit lib:heading" })
+      .inputValue(),
+    /export const Heading/
+  )
 }
 
 // Answers POST /api/chat with the UI message stream parts that the page's

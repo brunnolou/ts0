@@ -414,4 +414,27 @@ describe("Story Studio element inspection", () => {
       findAll(story.read().tree, "h1").map((node) => node.children[0])
     ).toEqual(["Shared copy", "Shared copy"])
   })
+
+  it("writes direct source edits for entry and shared modules with undo and stale-base guard", async () => {
+    const story = await createModularStory()
+    const baseHeading = sourceAt(story.read(), "lib:heading")!
+    const nextHeading = baseHeading
+      .replace("<h2", "<h3")
+      .replace("</h2>", "</h3>")
+    expect(
+      await story.writeFile("lib:heading", baseHeading, nextHeading)
+    ).toMatchObject({ ok: true })
+    expect(findAll(story.read().tree, "h3")).toHaveLength(2)
+    // A write against a superseded base snapshot is safely ignored.
+    expect(
+      await story.writeFile(
+        "lib:heading",
+        baseHeading,
+        baseHeading.replace("<h2", "<h1").replace("</h2>", "</h1>")
+      )
+    ).toBeUndefined()
+    expect(findAll(story.read().tree, "h3")).toHaveLength(2)
+    await story.undo()
+    expect(findAll(story.read().tree, "h2")).toHaveLength(2)
+  })
 })
