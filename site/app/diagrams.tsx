@@ -297,242 +297,489 @@ function PackagePlan() {
   )
 }
 
-type SafetyLayer = {
-  title: string
-  detail: string
-  delay: string
-  row: string
-  height: number
-  gapBelow?: number
-  focal?: boolean
-  face: ReactNode
+type PlanBox = {
+  id: string
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  z: number
+  h: number
+  tone?: "accent" | "wall"
+  face?: ReactNode
 }
 
-const safetyLayers: readonly SafetyLayer[] = [
+function sortBoxes(boxes: readonly PlanBox[]) {
+  const n = boxes.length
+  const deps: number[][] = Array.from({ length: n }, () => [])
+  const indeg = Array<number>(n).fill(0)
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) {
+        continue
+      }
+      const a = boxes[i]
+      const b = boxes[j]
+      const behindX = a.x1 <= b.x0
+      const behindY = a.y1 <= b.y0
+      const frontX = b.x1 <= a.x0
+      const frontY = b.y1 <= a.y0
+      if ((behindX && !frontY) || (behindY && !frontX)) {
+        deps[i].push(j)
+        indeg[j] += 1
+      }
+    }
+  }
+  const ready: number[] = []
+  for (let i = 0; i < n; i++) {
+    if (indeg[i] === 0) {
+      ready.push(i)
+    }
+  }
+  const ordered: PlanBox[] = []
+  while (ready.length > 0) {
+    ready.sort(
+      (i, j) =>
+        boxes[i].x0 + boxes[i].y0 - (boxes[j].x0 + boxes[j].y0) ||
+        boxes[i].z - boxes[j].z
+    )
+    const idx = ready.shift()!
+    ordered.push(boxes[idx])
+    for (const next of deps[idx]) {
+      indeg[next] -= 1
+      if (indeg[next] === 0) {
+        ready.push(next)
+      }
+    }
+  }
+  return ordered.length === n ? ordered : [...boxes]
+}
+
+const slabW = 236
+const slabD = 200
+const slabH = 8
+const wallH = 20
+
+const planBoxes: readonly PlanBox[] = sortBoxes([
+  // Four enclosing walls around the guest room (x: 12..120, y: 12..172)
   {
-    title: "Host app",
-    detail: "Secrets, network, DOM & state",
-    delay: "[--step:0ms]",
-    row: "[--layer-row:82]",
-    height: 8,
+    id: "wall-top",
+    x0: 12,
+    y0: 12,
+    x1: 120,
+    y1: 19,
+    z: slabH,
+    h: wallH,
+    tone: "wall",
+  },
+  {
+    id: "wall-left",
+    x0: 12,
+    y0: 19,
+    x1: 19,
+    y1: 165,
+    z: slabH,
+    h: wallH,
+    tone: "wall",
+  },
+  {
+    id: "wall-mid-top",
+    x0: 113,
+    y0: 19,
+    x1: 120,
+    y1: 72,
+    z: slabH,
+    h: wallH,
+    tone: "wall",
+  },
+  {
+    id: "gate-top",
+    x0: 112,
+    y0: 72,
+    x1: 121,
+    y1: 77,
+    z: slabH,
+    h: 22,
+    tone: "accent",
+  },
+  {
+    id: "gate-bot",
+    x0: 112,
+    y0: 111,
+    x1: 121,
+    y1: 116,
+    z: slabH,
+    h: 22,
+    tone: "accent",
+  },
+  {
+    id: "wall-mid-bot",
+    x0: 113,
+    y0: 116,
+    x1: 120,
+    y1: 165,
+    z: slabH,
+    h: wallH,
+    tone: "wall",
+  },
+  {
+    id: "wall-bot",
+    x0: 12,
+    y0: 165,
+    x1: 120,
+    y1: 172,
+    z: slabH,
+    h: wallH,
+    tone: "wall",
+  },
+  // Bounded VM standing inside the walled guest enclosure (h=13 < wallH=20)
+  {
+    id: "guest-vm",
+    x0: 34,
+    y0: 50,
+    x1: 88,
+    y1: 138,
+    z: slabH,
+    h: 13,
     face: (
       <g fill="none">
-        <rect x="16" y="16" width="124" height="112" rx="2" />
+        <rect x="5" y="5" width="44" height="78" rx="1" />
+        <path d="M12 18h30M12 27h20M12 36h25" />
+        <rect x="12" y="48" width="30" height="5" rx="1" />
         <rect
-          x="26"
-          y="28"
-          width="46"
-          height="88"
+          x="13"
+          y="49"
+          width="20"
+          height="3"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+        <rect x="12" y="58" width="30" height="5" rx="1" />
+        <rect
+          x="13"
+          y="59"
+          width="15"
+          height="3"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+        <rect x="12" y="68" width="30" height="5" rx="1" />
+        <rect
+          x="13"
+          y="69"
+          width="10"
+          height="3"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+      </g>
+    ),
+  },
+  // Host-side blocks outside the containment wall
+  {
+    id: "host-secrets",
+    x0: 162,
+    y0: 14,
+    x1: 222,
+    y1: 56,
+    z: slabH,
+    h: 24,
+    face: (
+      <g fill="none">
+        <rect
+          x="5"
+          y="5"
+          width="50"
+          height="32"
           rx="1"
           fill="url(#safety-dots)"
         />
-        <path d="M34 44h30M34 54h22M34 64h28M34 94h24M34 104h18" />
-        <rect x="82" y="28" width="48" height="40" rx="1" />
-        <path d="M90 42h32M90 52h20" />
-        <rect x="82" y="76" width="48" height="40" rx="1" />
-        <path d="M90 90h28M90 100h18" />
+        <path d="M13 17h26M13 25h16" />
       </g>
     ),
   },
   {
-    title: "Trust boundary",
-    detail: "Frozen copies, grants & catalogs",
-    delay: "[--step:160ms]",
-    row: "[--layer-row:60]",
-    gapBelow: 110,
-    height: 5,
+    id: "host-grants",
+    x0: 166,
+    y0: 74,
+    x1: 222,
+    y1: 114,
+    z: slabH,
+    h: 15,
+    face: (
+      <g fill="none">
+        <rect x="5" y="5" width="46" height="30" rx="1" />
+        <path d="M13 16h26M13 24h18" />
+      </g>
+    ),
+  },
+  {
+    id: "host-dom",
+    x0: 160,
+    y0: 132,
+    x1: 220,
+    y1: 172,
+    z: slabH,
+    h: 20,
+    face: (
+      <g fill="none">
+        <rect x="5" y="5" width="50" height="30" rx="1" />
+        <path d="M5 14h50M22 14v21" />
+      </g>
+    ),
+  },
+])
+
+function PlanPrism({ box, ox, oy }: { box: PlanBox; ox: number; oy: number }) {
+  const { x0, y0, x1, y1, z, h, tone, face } = box
+  const w = x1 - x0
+  const d = y1 - y0
+  const px = ox + x0 - y0
+  const py = oy + (x0 + y0) / 2 - z
+  const corner = (a: number, b: number, dz = 0) =>
+    `${px + a - b},${py + (a + b) / 2 - dz}`
+  const a = corner(0, 0, h)
+  const b = corner(w, 0, h)
+  const c = corner(w, d, h)
+  const e = corner(0, d, h)
+  const [left, right, top] =
+    tone === "accent"
+      ? ["fill-brand-shade", "fill-brand-edge", "fill-brand"]
+      : tone === "wall"
+        ? ["fill-shade", "fill-edge", "fill-paper"]
+        : ["fill-shade", "fill-edge", "fill-face"]
+  return (
+    <g
+      strokeLinejoin="round"
+      strokeWidth={tone === "wall" ? "1.15" : "1.2"}
+      className={tone === "accent" ? "stroke-accent" : "stroke-ink"}
+    >
+      <polygon
+        points={[e, c, corner(w, d), corner(0, d)].join(" ")}
+        className={left}
+      />
+      <polygon
+        points={[b, c, corner(w, d), corner(w, 0)].join(" ")}
+        className={right}
+      />
+      <polygon points={[a, b, c, e].join(" ")} className={top} />
+      {face && (
+        <g
+          transform={`matrix(1 .5 -1 .5 ${px} ${py - h})`}
+          strokeWidth="1.15"
+          className={
+            tone === "accent"
+              ? "stroke-brand-ink text-brand-ink"
+              : "stroke-ink text-ink"
+          }
+        >
+          {face}
+        </g>
+      )}
+    </g>
+  )
+}
+
+type PlanCallout = {
+  title: string
+  detail: string
+  anchor: readonly [number, number, number]
+  elbow: readonly [number, number]
+  endX: number
+  align: "left" | "right"
+  focal?: boolean
+}
+
+const planCallouts: readonly PlanCallout[] = [
+  {
+    title: "ts0 guest",
+    detail: "Bounded VM · fuel, memory, stack",
+    anchor: [52, 74, slabH + 13],
+    elbow: [208, 54],
+    endX: 186,
+    align: "right",
     focal: true,
-    face: (
-      <g fill="none">
-        <rect x="14" y="14" width="128" height="116" rx="2" />
-        <rect x="24" y="24" width="108" height="96" rx="1" />
-        <path d="M24 72h14M56 72h13M87 72h13M118 72h14" />
-        <rect x="38" y="63" width="18" height="18" rx="1" />
-        <rect x="69" y="63" width="18" height="18" rx="1" />
-        <rect x="100" y="63" width="18" height="18" rx="1" />
-        <path d="m43 72 3 3 5-6m22 3 3 3 5-6m23 3 3 3 5-6" />
-        <path d="M47 36v20M78 36v20M109 36v20" strokeDasharray="2 3" />
-        <path d="M47 88v20M78 88v20M109 88v20" strokeDasharray="2 3" />
-      </g>
-    ),
   },
   {
-    title: "Bounded VM",
-    detail: "Fuel, memory & stack limits",
-    delay: "[--step:320ms]",
-    row: "[--layer-row:38]",
-    gapBelow: 110,
-    height: 6,
-    face: (
-      <g fill="none">
-        <rect x="16" y="16" width="124" height="112" rx="2" />
-        <rect x="68" y="28" width="20" height="14" rx="1" />
-        <path d="M78 42v10M48 52h60M48 52v8M108 52v8" />
-        <rect x="36" y="60" width="24" height="12" rx="1" />
-        <rect x="96" y="60" width="24" height="12" rx="1" />
-        <rect x="28" y="84" width="100" height="7" rx="1" />
-        <rect
-          x="29"
-          y="85"
-          width="66"
-          height="5"
-          fill="currentColor"
-          fillOpacity=".42"
-          stroke="none"
-        />
-        <rect x="28" y="97" width="100" height="7" rx="1" />
-        <rect
-          x="29"
-          y="98"
-          width="48"
-          height="5"
-          fill="currentColor"
-          fillOpacity=".42"
-          stroke="none"
-        />
-        <rect x="28" y="110" width="100" height="7" rx="1" />
-        <rect
-          x="29"
-          y="111"
-          width="32"
-          height="5"
-          fill="currentColor"
-          fillOpacity=".42"
-          stroke="none"
-        />
-      </g>
-    ),
+    title: "Boundary",
+    detail: "Single gate · frozen data",
+    anchor: [116, 74, slabH + 22],
+    elbow: [392, 54],
+    endX: 416,
+    align: "left",
+    focal: true,
   },
   {
-    title: "Guest source",
-    detail: "Untrusted TypeScript & TSX",
-    delay: "[--step:480ms]",
-    row: "[--layer-row:16]",
-    gapBelow: 110,
-    height: 4,
-    face: (
-      <g fill="none">
-        <rect x="16" y="16" width="124" height="112" rx="2" />
-        <path d="M16 32h124" />
-        <path d="M28 48h42M28 60h66M38 72h54M38 84h36M28 96h60M28 108h28" />
-        <rect x="104" y="42" width="24" height="20" fill="url(#safety-dots)" />
-      </g>
-    ),
+    title: "Secrets",
+    detail: "Blocked by wall",
+    anchor: [204, 34, slabH + 24],
+    elbow: [498, 128],
+    endX: 520,
+    align: "left",
+  },
+  {
+    title: "Grants",
+    detail: "Named host imports",
+    anchor: [212, 94, slabH + 15],
+    elbow: [478, 266],
+    endX: 500,
+    align: "left",
+  },
+  {
+    title: "DOM & Net",
+    detail: "Blocked by wall",
+    anchor: [198, 154, slabH + 20],
+    elbow: [412, 344],
+    endX: 434,
+    align: "left",
   },
 ]
 
 function SafetyDiagram() {
-  const x = 244,
-    w = 156,
-    d = 144
-  const inset = 7
-  const guideCorners = [
-    [inset, inset],
-    [w - inset, inset],
-    [inset, d - inset],
-    [w - inset, d - inset],
-  ]
+  const ox = 286
+  const oy = 96
+  const isoXY = (x: number, y: number, z = slabH) =>
+    [ox + x - y, oy + (x + y) / 2 - z] as const
+
   return (
-    <div className="grid w-full grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-stretch py-2 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-      <svg
-        viewBox="72 0 360 500"
-        role="img"
-        aria-labelledby="safety-diagram-title safety-diagram-desc"
-        className="block h-auto w-full"
-      >
-        <title id="safety-diagram-title">ts0 isolation layers</title>
-        <desc id="safety-diagram-desc">
-          Untrusted guest source compiles into a bounded VM with fuel, memory
-          and call-depth limits, separated from the host app by a single
-          validated trust boundary.
-        </desc>
-        <defs>
-          <pattern
-            id="safety-dots"
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-          >
-            <circle cx="2" cy="2" r=".7" fill="currentColor" stroke="none" />
-          </pattern>
-        </defs>
-        {safetyLayers.map(
-          ({ title, height, delay, face, row, gapBelow, focal }) => {
-            const top = -w / 2
-            return (
-              <g
-                key={title}
-                className={`${delay} ${row} translate-y-[calc(var(--layer-row)*5px)]`}
-              >
-                {gapBelow && (
-                  <g
-                    className="fill-none stroke-muted diagram-motion:animate-guide-grow"
-                    strokeDasharray="1 4"
-                    strokeLinecap="round"
-                  >
-                    {guideCorners.map(([a, b]) => {
-                      const cx = x + a - b
-                      const cy = top + (a + b) / 2
-                      return (
-                        <line
-                          key={`${a}-${b}`}
-                          x1={cx}
-                          x2={cx}
-                          y1={cy + gapBelow}
-                          y2={cy + height}
-                        />
-                      )
-                    })}
-                  </g>
-                )}
-                <g className="diagram-motion:animate-plate-rise">
-                  <Plate
-                    x={x}
-                    y={top + height}
-                    width={w}
-                    depth={d}
-                    height={height}
-                    tone={focal ? "accent" : undefined}
-                  >
-                    {face}
-                  </Plate>
-                  <path
-                    d={`M${x + w} 0H432`}
-                    pathLength="1"
-                    strokeDasharray="1"
-                    className={`diagram-motion:animate-leader-draw ${focal ? "stroke-accent" : "stroke-muted"}`}
-                  />
-                </g>
-              </g>
-            )
-          }
-        )}
-      </svg>
-      <div className="relative">
-        <ol
-          aria-label="Security layers from bottom to top"
-          className="absolute inset-0 m-0 list-none p-0"
+    <svg
+      viewBox="-8 16 668 368"
+      role="img"
+      aria-labelledby="safety-diagram-title safety-diagram-desc"
+      className="block h-auto w-full"
+    >
+      <title id="safety-diagram-title">ts0 in-process containment plan</title>
+      <desc id="safety-diagram-desc">
+        Inside one host process, the ts0 guest VM stands inside four solid
+        walls. Secrets, DOM, and network remain walled off on the host floor.
+        Only one narrow boundary gate allows frozen data and named host grants
+        to cross.
+      </desc>
+      <defs>
+        <pattern
+          id="safety-dots"
+          width="6"
+          height="6"
+          patternUnits="userSpaceOnUse"
         >
-          {safetyLayers.map(({ title, detail, delay, row, focal }) => {
-            return (
-              <li
-                key={title}
-                className={`absolute inset-x-0 top-[calc(var(--layer-row)*1%)] -translate-y-1/2 pr-1 pl-2 sm:pl-3 ${delay} ${row} diagram-motion:animate-layer-label`}
+          <circle cx="2" cy="2" r=".7" fill="currentColor" stroke="none" />
+        </pattern>
+      </defs>
+
+      <Plate x={ox} y={oy} width={slabW} depth={slabD} height={slabH}>
+        <rect
+          x="19"
+          y="19"
+          width="94"
+          height="146"
+          className="fill-brand/35 stroke-none"
+        />
+        <rect
+          x="109"
+          y="77"
+          width="14"
+          height="34"
+          className="fill-brand stroke-accent"
+          strokeWidth="1"
+        />
+        <path
+          d="M138 65h90M138 123h90"
+          fill="none"
+          className="stroke-muted/45"
+          strokeDasharray="3 4"
+          strokeWidth="1"
+        />
+        <path
+          d="M88 94h74"
+          fill="none"
+          className="stroke-accent"
+          strokeWidth="1.8"
+          strokeDasharray="4 3"
+        />
+        <path
+          d="m155 89.5 6 4.5-6 4.5"
+          fill="none"
+          className="stroke-accent"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <g
+          fill="none"
+          className="stroke-muted"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        >
+          <path d="M88 72h12V46h9" strokeDasharray="3 3" />
+          <path d="M109 41v10" strokeWidth="1.8" />
+          <path d="M88 122h12v18h9" strokeDasharray="3 3" />
+          <path d="M109 135v10" strokeWidth="1.8" />
+        </g>
+        <text
+          x="14"
+          y="191"
+          stroke="none"
+          className="fill-muted font-mono text-[8.5px] tracking-[.16em] uppercase"
+        >
+          HOST PROCESS
+        </text>
+      </Plate>
+
+      {planBoxes.map((box) => (
+        <PlanPrism key={box.id} box={box} ox={ox} oy={oy} />
+      ))}
+
+      {planCallouts.map(
+        ({ title, detail, anchor, elbow, endX, align, focal }) => {
+          const [ax, ay] = isoXY(anchor[0], anchor[1], anchor[2])
+          const [ex, ey] = elbow
+          const textX = align === "left" ? endX + 8 : endX - 8
+          const textAnchor = align === "left" ? "start" : "end"
+          return (
+            <g key={title}>
+              <path
+                d={`M${ax} ${ay}L${ex} ${ey}H${endX}`}
+                fill="none"
+                strokeWidth="1"
+                className={focal ? "stroke-accent" : "stroke-muted/75"}
+              />
+              <circle
+                cx={ax}
+                cy={ay}
+                r="2.4"
+                strokeWidth="1.2"
+                className={`fill-paper ${focal ? "stroke-accent" : "stroke-ink"}`}
+              />
+              <text
+                x={textX}
+                y={ey - 2}
+                textAnchor={textAnchor}
+                paintOrder="stroke"
+                strokeWidth="4"
+                strokeLinejoin="round"
+                className="fill-ink stroke-paper text-[12px] font-semibold"
               >
-                <strong className="block w-fit bg-paper text-xs leading-tight sm:text-sm">
-                  <BrandText>{title}</BrandText>
-                </strong>
-                <span
-                  className={`mt-0.5 block w-fit bg-paper text-[11px] leading-tight sm:mt-1 ${focal ? "text-accent" : "text-muted"}`}
-                >
-                  <BrandText>{detail}</BrandText>
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-      </div>
-    </div>
+                <BrandSvgText>{title}</BrandSvgText>
+              </text>
+              <text
+                x={textX}
+                y={ey + 12}
+                textAnchor={textAnchor}
+                paintOrder="stroke"
+                strokeWidth="4"
+                strokeLinejoin="round"
+                className={`stroke-paper text-[10.5px] ${focal ? "fill-accent" : "fill-muted"}`}
+              >
+                {detail}
+              </text>
+            </g>
+          )
+        }
+      )}
+    </svg>
   )
 }
 

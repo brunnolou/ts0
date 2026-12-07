@@ -86,15 +86,15 @@ function Safety() {
           </dl>
         </div>
         <figure
-          aria-label="ts0 isolation layers from host app to guest source"
+          aria-label="ts0 in-process containment plan"
           className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule bg-paper lg:border-t-0 lg:border-l"
         >
-          <div className="flex flex-1 items-center py-2">
+          <div className="flex flex-1 items-center p-4 sm:p-6">
             <SafetyDiagram />
           </div>
           <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs leading-relaxed text-muted">
-            Every call crosses one validated boundary. Grants expose only what
-            your host implementation allows.
+            Guest code runs walled off inside the host process. Only frozen data
+            and explicit grants cross the boundary gate.
           </figcaption>
         </figure>
       </div>
