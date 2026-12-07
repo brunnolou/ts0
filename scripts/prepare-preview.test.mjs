@@ -48,7 +48,13 @@ test("Pages headers and robots policy match both preview projects", (t) => {
   }
   const noindex = "X-Robots-Tag: noindex, nofollow"
   assert.deepEqual(headers("site/dist/"), {
-    "/*": [...lines(site["/(.*)"]), noindex],
+    "/*": [
+      ...lines(site["/(.*)"]),
+      ...lines(site["/((?!story(?:/|$)).*)"]),
+      noindex,
+    ],
+    "/story": lines(site["/story(/.*)?"], true),
+    "/story/*": lines(site["/story(/.*)?"], true),
   })
   assert.deepEqual(headers("examples/url-app/dist/"), {
     "/*": [...lines(app[String.raw`/((?!(?:page|story)\.html$).*)`]), noindex],

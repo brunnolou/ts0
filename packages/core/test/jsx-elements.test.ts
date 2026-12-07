@@ -11,6 +11,8 @@ import {
   type JsxElement,
 } from "../src/source.js"
 
+vi.mock("../src/parse.js", { spy: true })
+
 const tsx = { jsx: true }
 const invalid = expect.objectContaining({ code: "INVALID_INPUT" })
 const prefix = "export const View = () => "
@@ -466,24 +468,21 @@ describe("structural JSX edits", () => {
 
 describe("edit result handles", () => {
   it("inspects once, reads structural hints without parsing, and validates a chosen edit once", () => {
-    const parses = vi.spyOn(parser, "parse")
-    try {
-      const element = first(prefix + "<><p a={null}>hello</p></>")
-      expect(parses).toHaveBeenCalledTimes(1)
-      expect(element.attributes[0]).toMatchObject({
-        kind: "literal",
-        value: null,
-      })
-      expect(element.literalChildren[0]!.value).toBe("hello")
-      expect(element.removeBlocked).toBeUndefined()
-      expect(element.propEditsBlocked).toBeUndefined()
-      expect(parses).toHaveBeenCalledTimes(1)
-      const edit = renameElement(element, "h2")
-      expect(edit.elementOf(element)).toBe(edit.elements[0])
-      expect(parses).toHaveBeenCalledTimes(2)
-    } finally {
-      parses.mockRestore()
-    }
+    const parses = vi.mocked(parser.parse)
+    parses.mockClear()
+    const element = first(prefix + "<><p a={null}>hello</p></>")
+    expect(parses).toHaveBeenCalledTimes(1)
+    expect(element.attributes[0]).toMatchObject({
+      kind: "literal",
+      value: null,
+    })
+    expect(element.literalChildren[0]!.value).toBe("hello")
+    expect(element.removeBlocked).toBeUndefined()
+    expect(element.propEditsBlocked).toBeUndefined()
+    expect(parses).toHaveBeenCalledTimes(1)
+    const edit = renameElement(element, "h2")
+    expect(edit.elementOf(element)).toBe(edit.elements[0])
+    expect(parses).toHaveBeenCalledTimes(2)
   })
 
   it("maps a paired rename across Unicode and CRLF, including nested and later tags", () => {
