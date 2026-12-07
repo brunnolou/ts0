@@ -3,6 +3,14 @@
 @import "@ui-sdk/core/web.css" layer(components);
 @import "../../../site/app/shell.css";
 
+@font-face {
+  font-family: "Geist Pixel Square";
+  src: url("./fonts/GeistPixel-Square.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --paper: var(--shell-paper);

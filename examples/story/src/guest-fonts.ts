@@ -5,7 +5,7 @@ function font<const Id extends string>(
   id: Id,
   label: string,
   family: string,
-  href: string
+  href?: string
 ) {
   return Object.freeze({ id, label, family, href })
 }
@@ -79,9 +79,8 @@ const guestFonts = Object.freeze({
   ),
   pixel: font(
     "pixel",
-    "Pixelify Sans",
-    '"Pixelify Sans", ui-monospace, monospace',
-    "https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap"
+    "Geist Pixel Square",
+    '"Geist Pixel Square", ui-monospace, SFMono-Regular, Consolas, monospace'
   ),
   childlike: font(
     "childlike",
@@ -140,7 +139,10 @@ function loadGuestFonts(fonts: readonly GuestFontId[]): void {
       continue
     }
     const spec = guestFonts[id]
-    if (document.head.querySelector(`link[data-story-font="${spec.id}"]`)) {
+    if (
+      spec.href === undefined ||
+      document.head.querySelector(`link[data-story-font="${spec.id}"]`)
+    ) {
       continue
     }
     const link = document.createElement("link")
