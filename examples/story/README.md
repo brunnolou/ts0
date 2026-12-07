@@ -222,7 +222,7 @@ repeat the same `id` in the page.
 
 ## Inspect
 
-Select **Inspect** to show the source beside the report. Hover an element to
+Select **Inspect** to open the source in the Studio sidebar. Hover an element to
 highlight the line of TSX that created it. Click to scroll the source to that
 line. An element built inside one of the report's components points into that
 component, so every figure points at the same `<figure>` line. SVG shapes

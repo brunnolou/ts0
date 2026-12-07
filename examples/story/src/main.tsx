@@ -34,6 +34,7 @@ function Studio({
   const [chatVisible, setChatVisible] = useState(false)
   const [tab, setTab] = useState("preview")
   const [inspecting, setInspecting] = useState(false)
+  const showInspector = inspecting && tab === "preview"
   const [editingText, setEditingText] = useState(false)
   const visibleDraft = editingText ? undefined : draft
   // Small screens hide Inspect and its source pane, so leave the mode there.
@@ -113,7 +114,7 @@ function Studio({
     story,
     snapshot,
     notice?.revision === revision ? notice.error : undefined,
-    inspecting
+    showInspector
       ? {
           onHover: setHovered,
           onPick: (line) => setPicked({ line, revision }),
@@ -209,9 +210,10 @@ function Studio({
                 </span>
                 <Button
                   className="inspect-button"
-                  aria-pressed={inspecting}
+                  aria-pressed={showInspector}
+                  aria-controls={showInspector ? "story-inspector" : undefined}
                   onClick={() => {
-                    setInspecting(!inspecting)
+                    setInspecting(!showInspector)
                     setHovered(undefined)
                     setTab("preview")
                   }}
@@ -227,25 +229,33 @@ function Studio({
                 </Button>
               </div>
             </div>
-            <TabsPanel className="preview-panel" value="preview">
-              <div
-                className="inspect-layout"
-                data-inspecting={inspecting ? "" : undefined}
-              >
-                <div className="inspect-report">{report}</div>
-                {inspecting && (
+            <div
+              className="workspace-body"
+              data-inspecting={showInspector ? "" : undefined}
+            >
+              <div className="workspace-canvas">
+                <TabsPanel className="preview-panel" value="preview">
+                  {report}
+                </TabsPanel>
+                <TabsPanel className="source-panel" value="source">
+                  <SourceView source={snapshot.source} changed={changed} />
+                </TabsPanel>
+              </div>
+              {showInspector && (
+                <aside
+                  id="story-inspector"
+                  className="workspace-inspector"
+                  aria-label="Inspector"
+                >
                   <SourceView
                     source={snapshot.source}
                     changed={changed}
                     active={hovered ?? selection?.line}
                     follow={selection}
                   />
-                )}
-              </div>
-            </TabsPanel>
-            <TabsPanel className="source-panel" value="source">
-              <SourceView source={snapshot.source} changed={changed} />
-            </TabsPanel>
+                </aside>
+              )}
+            </div>
           </Tabs>
         </main>
       </div>

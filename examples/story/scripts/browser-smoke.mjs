@@ -207,9 +207,20 @@ async function exercise(page) {
 
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
-  const pane = page.locator(".inspect-layout .source-view")
+  const inspector = page.getByRole("complementary", { name: "Inspector" })
+  const pane = inspector.getByRole("region", { name: "Story source" })
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
+  assert.equal(
+    await inspector.evaluate((node) => node.closest(".workspace-canvas")),
+    null
+  )
+  assert.equal(
+    await inspector.evaluate((node) => getComputedStyle(node).backgroundColor),
+    await page
+      .locator(".workspace-toolbar")
+      .evaluate((node) => getComputedStyle(node).backgroundColor)
+  )
   const heading = page.locator(".story-preview h1")
   const original = await heading.textContent()
   const title = "The city after dark"
@@ -259,6 +270,12 @@ async function exercise(page) {
   await inspect.click()
   await pane.waitFor()
   const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 820, height: viewport.height })
+  await pane.waitFor()
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    820
+  )
   await page.setViewportSize({ width: 700, height: viewport.height })
   await page
     .locator(".story-preview[data-inspecting]")
