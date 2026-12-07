@@ -169,6 +169,7 @@ const documentProps = {
   div: [
     "id",
     "slot",
+    "itemRef",
     "aria-actions",
     "aria-activedescendant",
     "aria-controls",
@@ -179,8 +180,10 @@ const documentProps = {
     "aria-labelledby",
     "aria-owns",
   ],
-  a: ["attributionSrc"],
-  img: ["attributionSrc"],
+  table: ["headers"],
+  form: ["target"],
+  a: ["attributionSrc", "target"],
+  img: ["attributionSrc", "useMap"],
 }
 const loadingProps = Object.fromEntries(
   [

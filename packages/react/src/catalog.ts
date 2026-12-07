@@ -93,13 +93,13 @@ const BLOCKED_PROPS = new Set([
   "srcset",
   "children",
 ])
-// These attributes can name or activate elements outside the guest tree.
+// These attributes can name, target, or activate elements outside the guest tree.
 const DOCUMENT_PROPS = new Set(
-  `form formaction formmethod formenctype formtarget formnovalidate
-  popovertarget popovertargetaction commandfor command htmlfor for list
-  id name is slot attributionsrc aria-actions aria-activedescendant aria-controls
-  aria-describedby aria-details aria-errormessage aria-flowto aria-labelledby
-  aria-owns`.split(/\s+/)
+  `form formaction formmethod formenctype formtarget formnovalidate target
+  popovertarget popovertargetaction commandfor command htmlfor for list headers
+  usemap itemref id name is slot attributionsrc aria-actions
+  aria-activedescendant aria-controls aria-describedby aria-details
+  aria-errormessage aria-flowto aria-labelledby aria-owns`.split(/\s+/)
 )
 const URL_PROPS = new Set([
   "href",
