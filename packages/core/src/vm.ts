@@ -250,6 +250,8 @@ function callFunction(
     const frame = bindFnFrame(ctx, fn, args, captures)
     const signal = execStmts(ctx, fn.body, frame)
     return signal === RETURN ? frame.ret : undefined
+  } catch (e) {
+    throw normalizeNativeError(e, ctx.source, fn.offset)
   } finally {
     ctx.budget.leaveStack(height)
   }
@@ -1286,7 +1288,7 @@ function evalChain(
 
 function normalizeNativeError(
   e: unknown,
-  source: string,
+  source: DiagnosticSource,
   offset: number
 ): unknown {
   if (e instanceof RangeError && !(e instanceof Ts0Error)) {
@@ -1328,9 +1330,13 @@ function evalModuleConsts(
     false
   )
   const frame: Frame = { slots: constSlots, captures: [], ret: undefined }
+  let activeOrigin: DiagnosticSource = source
+  let activeOffset = 0
   try {
     for (const c of mod.consts) {
       const origin = c.source ?? source
+      activeOrigin = origin
+      activeOffset = c.offset
       if (ctx.source !== origin) {
         ctx = createCtx(origin, mod, ctx.readConst, hostCall, budget, false)
       }
@@ -1338,7 +1344,7 @@ function evalModuleConsts(
       bindParam(ctx, c.param, evalExpr(ctx, c.init, frame), frame)
     }
   } catch (e) {
-    throw normalizeNativeError(e, source, 0)
+    throw normalizeNativeError(e, activeOrigin, activeOffset)
   }
   return Object.freeze(constSlots.map((c) => c?.value))
 }

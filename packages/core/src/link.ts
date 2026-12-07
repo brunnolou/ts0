@@ -28,23 +28,31 @@ type LinkInputs = {
 
 function unknownModule(
   name: string,
-  modules: ReadonlyMap<string, string>
+  specifier: string | undefined,
+  modules: ReadonlyMap<string, string>,
+  host: ReadonlyMap<string, ReadonlySet<string>>
 ): string {
   let nearest: string | undefined
   let best = 4
-  for (const key of modules.keys()) {
-    const distance = spellingDistance(name, key)
-    if (
-      distance < best ||
-      (distance === best && nearest !== undefined && key < nearest)
-    ) {
-      best = distance
-      nearest = key
+  for (const keys of [modules.keys(), host.keys()]) {
+    for (const key of keys) {
+      const distance = spellingDistance(name, key)
+      if (
+        distance < best ||
+        (distance === best && nearest !== undefined && key < nearest)
+      ) {
+        best = distance
+        nearest = key
+      }
     }
   }
-  const hint =
-    nearest === undefined ? "" : ` Did you mean "${escapeErrorIdent(nearest)}"?`
-  return `Unknown module "${escapeErrorIdent(name)}".${hint}`
+  if (nearest !== undefined) {
+    return `Unknown module "${escapeErrorIdent(name)}". Did you mean "${escapeErrorIdent(nearest)}"?`
+  }
+  if (specifier !== undefined) {
+    return `Ask the host for "${escapeErrorIdent(specifier)}" from "${escapeErrorIdent(name)}" or inline it.`
+  }
+  return `Unknown module "${escapeErrorIdent(name)}".`
 }
 
 /** Parse reachable modules in declaration order and bind each dependency once. */
@@ -83,7 +91,12 @@ function link(inputs: LinkInputs) {
       if (dep === undefined) {
         throw makeError(
           "UNKNOWN_IMPORT",
-          unknownModule(name, registry),
+          unknownModule(
+            name,
+            imp.specifiers[0]?.imported,
+            registry,
+            imports.allowed
+          ),
           origin,
           imp.offset
         )

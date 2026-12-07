@@ -7,6 +7,7 @@ import {
 } from "../src/index.js"
 import { compileAsync } from "../src/async.js"
 import { compilePreview } from "../src/source.js"
+import { normalizeNativeError } from "../src/vm.js"
 
 const entry =
   'import { run } from "lib"; export function main(x) { return run(x) }'
@@ -360,5 +361,39 @@ describe("static guest modules", () => {
         span: { module: "cards", line: 1, column: expect.any(Number) },
       })
     )
+  })
+
+  it("suggests host imports and keeps host-grant wording when modules are supplied", () => {
+    expect(() =>
+      compile(
+        'import { clamp } from "@host/mat"; export const main = () => clamp(1)',
+        {
+          imports: { "@host/math": { clamp: (x: unknown) => Number(x) } },
+          modules: { "lib:ui": identity },
+        }
+      )
+    ).toThrowError(/Did you mean "@host\/math"\?/)
+
+    expect(() =>
+      compile(
+        'import { charge } from "app:billing"; export const main = () => charge()',
+        {
+          imports: { "@host/math": { clamp: (x: unknown) => Number(x) } },
+          modules: { "lib:ui": identity },
+        }
+      )
+    ).toThrowError(/Ask the host for "charge" from "app:billing"/)
+  })
+
+  it("attributes a native RangeError in a library to that library module", () => {
+    const normalized = normalizeNativeError(
+      new RangeError("Maximum call stack size exceeded"),
+      { text: "\nexport function run() { return 1 }", module: "lib" },
+      1
+    )
+    expect(normalized).toMatchObject({
+      code: "STACK_OVERFLOW",
+      span: { module: "lib", line: 2, column: 1 },
+    })
   })
 })
