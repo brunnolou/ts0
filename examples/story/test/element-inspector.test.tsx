@@ -1,0 +1,386 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { renderTree } from "@ts0/react"
+import {
+  removeElement,
+  renameElement,
+  replaceLiteral,
+  setLiteralProp,
+} from "@ts0/core/source"
+import { describe, expect, it } from "vitest"
+import { storySelection, userParts } from "../src/chat-selection"
+import { components } from "../src/components"
+import { ElementInspector } from "../src/element-inspector"
+import { SourceView } from "../src/source-view"
+import { persist, restore } from "../src/storage"
+import { createStory, sourceAt } from "../src/story"
+import type { Story, StoryTree } from "../src/story"
+import { changedSourceLines, markStoryTree } from "../src/story-changes"
+import type { StorySites } from "../src/story-changes"
+import {
+  inspectElement,
+  inspectionRole,
+  rebaseInspection,
+} from "../src/story-elements"
+import type { InspectionTarget } from "../src/story-elements"
+import { makeStoryFragment, readStoryFragment } from "../src/story-share"
+import { executeTool } from "../src/story-tools"
+
+type Node = Exclude<StoryTree, string | null>
+
+function findAll(tree: StoryTree, tag: string): Node[] {
+  return typeof tree === "object" && tree !== null
+    ? [
+        ...(tree.type === tag ? [tree] : []),
+        ...tree.children.flatMap((child) => findAll(child, tag)),
+      ]
+    : []
+}
+
+function trace(story: Story, tag: string, index = 0) {
+  const snapshot = story.read()
+  return inspectElement(
+    snapshot,
+    snapshot.sourceOf(findAll(snapshot.tree, tag)[index])!
+  )!
+}
+
+function apply(story: Story, target: InspectionTarget, update: () => string) {
+  return story.editSource(story.read().revision, target.position.module, update)
+}
+
+const entry = [
+  'import { Card } from "lib:card"',
+  'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /></article>',
+].join("\n")
+const modules = {
+  "lib:card": [
+    'import { Heading } from "lib:heading"',
+    "export const Card = ({ title, count, visible }) => <section><Heading title={title} /><p>Shared note</p><p>{count}</p>{visible && <p>Visible</p>}</section>",
+  ].join("\n"),
+  "lib:heading":
+    'export const Heading = ({ title }) => <h2 className="font-serif">{title}</h2>',
+}
+const createModularStory = () =>
+  createStory(entry, undefined, undefined, modules)
+const noop = () => undefined
+
+describe("Story Studio element inspection", () => {
+  it("keeps a short DOM lookup ID and resolves the full seed breadcrumb", async () => {
+    const story = await createStory()
+    const { tree, sourceOf } = story.read()
+    const heading = findAll(tree, "h2").find(
+      (node) => node.children[0] === "The hours after sunset"
+    )!
+    const origin = sourceOf(heading)!
+    const sites: StorySites = new Map()
+    const html = renderToStaticMarkup(
+      markStoryTree(
+        tree,
+        renderTree(tree, components),
+        undefined,
+        sourceOf,
+        sites
+      )
+    )
+    const id =
+      /<h2 [^>]*data-story-site="([a-z0-9]+)">The hours after sunset/.exec(
+        html
+      )?.[1]
+    expect(id).toBeDefined()
+    expect(id!.length).toBeLessThan(4)
+    expect(sites.get(id!)).toEqual(origin)
+    expect(origin.callSites).toHaveLength(2)
+
+    const { targets, active } = inspectElement(story.read(), sites.get(id!)!)!
+    expect(targets.map(({ element }) => element.name)).toEqual([
+      "AfterSunset",
+      "Section",
+      "h2",
+    ])
+    expect(targets.map(inspectionRole)).toEqual([
+      "Page usage",
+      "Page usage",
+      "Element definition",
+    ])
+    expect(active).toBe(1)
+    expect(targets[active].literalProps).toEqual([
+      { key: "title", value: "The hours after sunset" },
+    ])
+
+    const render = (index: number) =>
+      renderToStaticMarkup(
+        <ElementInspector
+          targets={targets}
+          active={targets[index]}
+          onSelect={noop}
+          onEdit={noop}
+          onAsk={noop}
+        />
+      )
+    expect(render(active)).toContain('aria-label="title"')
+    expect(render(2)).toContain("<summary>Style (className)</summary>")
+    expect(render(2)).not.toContain('aria-label="Text"')
+    expect(render(2)).toMatch(
+      /aria-pressed="true"[^>]*><span>Element definition/
+    )
+  })
+
+  it("edits usage props, literal text and tag names through undoable revisions", async () => {
+    const story = await createStory(
+      "function Heading({ title }) { return <h2>{title}</h2> }\n" +
+        'export const View = () => <article><Heading title="Before"/><p>Copy</p></article>'
+    )
+    const old = story.read()
+    const { targets, active } = trace(story, "h2")
+    const usage = targets[active]
+    expect(
+      await apply(story, usage, () =>
+        setLiteralProp(usage.element, "title", "After")
+      )
+    ).toEqual({ ok: true })
+    expect(findAll(story.read().tree, "h2")[0].children).toEqual(["After"])
+
+    const rebased = rebaseInspection(targets, undefined, story.read().source)!
+    expect(inspectElement(story.read(), rebased)?.targets[1].element.name).toBe(
+      "h2"
+    )
+    const heading = trace(story, "h2").targets[1]
+    expect(heading.capabilities.canRenameElement("h3")).toBe(true)
+    await apply(story, heading, () => renameElement(heading.element, "h3"))
+    expect(findAll(story.read().tree, "h3")[0].children).toEqual(["After"])
+
+    const text = trace(story, "p").targets[0]
+    await apply(story, text, () => replaceLiteral(text.text!, 'a < b & "c"'))
+    expect(findAll(story.read().tree, "p")[0].children).toEqual(['a < b & "c"'])
+    const removable = trace(story, "p").targets[0]
+    expect(removable.capabilities.canRemove).toBe(true)
+    await apply(story, removable, () => removeElement(removable.element))
+    expect(findAll(story.read().tree, "p")).toEqual([])
+
+    await story.undo()
+    expect(findAll(story.read().tree, "p")[0].children).toEqual(['a < b & "c"'])
+    await story.undo()
+    expect(findAll(story.read().tree, "p")[0].children).toEqual(["Copy"])
+    await story.undo()
+    expect(findAll(story.read().tree, "h2")[0].children).toEqual(["After"])
+    await story.undo()
+    expect(story.read().source).toBe(old.source)
+    await story.redo()
+    expect(findAll(story.read().tree, "h2")[0].children).toEqual(["After"])
+    expect(
+      await story.editSource(old.revision, undefined, () => old.source)
+    ).toBeUndefined()
+  })
+
+  it("explains dynamic props and disables removal of a mapped expression", async () => {
+    const story = await createStory(
+      'export const View = () => <article>{["p-2", "p-4"].map(c => <p className={c}>Mapped</p>)}</article>'
+    )
+    const { targets, active } = trace(story, "p")
+    const target = targets[active]
+    expect(target.capabilities.props?.className).toBe("dynamic")
+    expect(target.capabilities.canRemove).toBe(false)
+    const html = renderToStaticMarkup(
+      <ElementInspector
+        targets={targets}
+        active={target}
+        onSelect={noop}
+        onEdit={noop}
+        onAsk={noop}
+      />
+    )
+    expect(html).toContain("className={…}")
+    expect(html).not.toContain('aria-label="className"')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Remove block<\/button>/)
+    expect(html).toContain("Dynamic or required element")
+    expect(
+      await apply(story, target, () => removeElement(target.element))
+    ).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT" },
+    })
+    expect(story.read().history.revisions).toHaveLength(1)
+  })
+
+  it("removes optional literal props and leaves a rejected style edit out of history", async () => {
+    const story = await createStory(
+      'export const View = () => <article><p className="italic">Copy</p></article>'
+    )
+    const target = trace(story, "p").targets[0]
+    expect(target.capabilities.canSetLiteralProp("className", undefined)).toBe(
+      true
+    )
+    expect(
+      await apply(story, target, () =>
+        setLiteralProp(target.element, "className", "studio-header")
+      )
+    ).toMatchObject({ ok: false, error: { code: "INVALID_CLASS" } })
+    expect(story.read().history.revisions).toHaveLength(1)
+    expect(
+      await apply(story, target, () =>
+        setLiteralProp(target.element, "className", undefined)
+      )
+    ).toEqual({ ok: true })
+    expect(story.read().source).toContain("<p>Copy</p>")
+    await story.undo()
+    expect(story.read().source).toContain('<p className="italic">Copy</p>')
+  })
+
+  it("uses the compiler's line breaks in source navigation and Chat context", async () => {
+    const story = await createStory(
+      "function Blurb() {\r  return <p>Copy</p>\u2028}\nexport const View = () => <Blurb/>"
+    )
+    const snapshot = story.read()
+    const target = trace(story, "p").targets.at(-1)!
+    expect(target.position.line).toBe(2)
+    expect(storySelection(snapshot.source, target.position.line)).toEqual({
+      line: 2,
+      declaration: "Blurb",
+      text: "return <p>Copy</p>",
+    })
+    const html = renderToStaticMarkup(
+      <SourceView
+        snapshot={snapshot}
+        changed={new Map()}
+        follow={target.position}
+      />
+    )
+    expect(html).toMatch(/data-line="2"[^>]*>.*return &lt;p&gt;Copy/)
+  })
+
+  it("edits three source tiers and shares, saves and streams the accepted module files", async () => {
+    const story = await createModularStory()
+    const { targets, active } = trace(story, "h2")
+    expect(
+      targets.map(({ element, position }) => [element.name, position.module])
+    ).toEqual([
+      ["Card", undefined],
+      ["Heading", "lib:card"],
+      ["h2", "lib:heading"],
+    ])
+    expect(active).toBe(2)
+    expect(targets[1].capabilities.props?.title).toBe("dynamic")
+    const [page, , leaf] = targets
+    expect(page.literalProps).toEqual([
+      { key: "title", value: "First" },
+      { key: "count", value: 1 },
+      { key: "visible", value: true },
+    ])
+
+    const source = sourceAt(story.read(), leaf.position.module)!
+    const selection = storySelection(
+      source,
+      leaf.position.line,
+      leaf.element,
+      leaf.position.module
+    )
+    expect(selection.text).toBe('<h2 className="font-serif">{title}</h2>')
+    expect(userParts("Change this heading.", null, selection)[1]).toMatchObject(
+      {
+        text: expect.stringContaining(
+          `lib:heading:1 in Heading, offsets ${leaf.element.start}..${leaf.element.end}`
+        ),
+      }
+    )
+
+    await apply(story, page, () =>
+      setLiteralProp(page.element, "title", "Page edit")
+    )
+    expect(
+      findAll(story.read().tree, "h2").map((node) => node.children[0])
+    ).toEqual(["Page edit", "Second"])
+    expect(story.read().moduleSources).toEqual(modules)
+    const note = trace(story, "p").targets.at(-1)!
+    await apply(story, note, () => replaceLiteral(note.text!, "Shared edit"))
+    expect(
+      findAll(story.read().tree, "p").filter(
+        (node) => node.children[0] === "Shared edit"
+      )
+    ).toHaveLength(2)
+    const currentLeaf = trace(story, "h2").targets[2]
+    await apply(story, currentLeaf, () =>
+      renameElement(currentLeaf.element, "h3")
+    )
+    expect(findAll(story.read().tree, "h3")).toHaveLength(2)
+    const snapshot = story.read()
+    expect(snapshot.modules).toEqual(["lib:card", "lib:heading"])
+    const changed = changedSourceLines(
+      snapshot.tree,
+      snapshot.changes,
+      snapshot.sourceOf
+    )
+    expect(changed.get("lib:heading")).toEqual(new Set([1]))
+    const tabs = renderToStaticMarkup(
+      <SourceView
+        snapshot={snapshot}
+        changed={changed}
+        follow={leaf.position}
+      />
+    )
+    expect(tabs).toContain("View.ts0.tsx")
+    expect(tabs).toContain("lib:card")
+    expect(tabs).toContain("lib:heading")
+
+    const memory = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value)
+      },
+    }
+    persist(storage, story, [])
+    const { story: restored } = await restore(storage)
+    expect(restored.read().moduleSources).toEqual(snapshot.moduleSources)
+    restored.readForModel()
+    await restored.undo()
+    expect(restored.stale()).toBe(true)
+    expect(findAll(restored.read().tree, "h2")).toHaveLength(2)
+    await restored.undo()
+    expect(
+      findAll(restored.read().tree, "h2").map((node) => node.children[0])
+    ).toEqual(["Page edit", "Second"])
+    await restored.undo()
+    expect(restored.read().source).toBe(entry)
+    await restored.redo()
+    await restored.redo()
+    await restored.redo()
+    expect(restored.read().moduleSources).toEqual(snapshot.moduleSources)
+    expect(restored.stale()).toBe(false)
+
+    const fragment = await readStoryFragment(await makeStoryFragment(snapshot))
+    expect(fragment.modules).toEqual(snapshot.moduleSources)
+    const frames = restored.preview(
+      [restored.read().source],
+      new AbortController().signal
+    )
+    let streamed: StoryTree | undefined
+    for await (const frame of frames) {
+      streamed = frame.tree
+    }
+    expect(streamed).toEqual(snapshot.tree)
+  })
+
+  it("makes module edits stale for Chat and admits an exact AI edit in the chosen module", async () => {
+    const story = await createModularStory()
+    const leaf = trace(story, "h2").targets[2]
+    await apply(story, leaf, () => renameElement(leaf.element, "h1"))
+    const args = { module: "lib:heading", find: "<h1", replace: "<h1" }
+    expect(await executeTool(story, "edit_story", args)).toMatchObject({
+      error: { code: "STALE_SOURCE" },
+    })
+    expect(executeTool(story, "read_story", {})).toMatchObject({
+      modules: { "lib:heading": expect.stringContaining("<h1") },
+    })
+    const edited = {
+      ...args,
+      find: "{title}</h1>",
+      replace: "Shared copy</h1>",
+    }
+    expect(await executeTool(story, "edit_story", edited)).toMatchObject({
+      ok: true,
+    })
+    expect(
+      findAll(story.read().tree, "h1").map((node) => node.children[0])
+    ).toEqual(["Shared copy", "Shared copy"])
+  })
+})

@@ -3,6 +3,7 @@ import { jsxLiterals, replaceLiteral } from "@ts0/core/source"
 type TextEdit = {
   // The revision the edit started on. A newer revision discards it.
   readonly revision: number
+  readonly module?: string
   // The opening tag of the edited element.
   readonly line: number
   readonly column: number

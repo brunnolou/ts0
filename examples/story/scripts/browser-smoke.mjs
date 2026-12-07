@@ -211,6 +211,21 @@ async function exercise(page) {
   const pane = inspector.getByRole("region", { name: "Story source" })
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
+  await page.getByRole("heading", { name: "The hours after sunset" }).click()
+  const element = inspector.getByRole("region", { name: "Selected element" })
+  const usage = element.getByRole("button", { name: /Page usage.*<Section>/ })
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.match(
+    await active.textContent(),
+    /<Section title="The hours after sunset"/
+  )
+  assert.equal(
+    await element.getByRole("textbox", { name: "title" }).inputValue(),
+    "The hours after sunset"
+  )
+  await page.screenshot({
+    path: fileURLToPath(new URL("seed-inspector.png", output)),
+  })
   assert.equal(
     await inspector.evaluate((node) => node.closest(".workspace-canvas")),
     null
@@ -307,6 +322,102 @@ async function measureSlider(page) {
   console.log(
     `Seed slider reducer, view, metrics and CSS admission: ${elapsed.toFixed(2)} ms`
   )
+}
+
+async function exerciseHybridInspector(page) {
+  const source = [
+    'import { Card } from "lib:card"',
+    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <p className={label ? "italic" : ""}>{label}</p>)}</article>',
+  ].join("\n")
+  const modules = {
+    "lib:card":
+      'import { Heading } from "lib:heading"\n' +
+      'export const Card = ({ title, count, visible }) => <section><Heading title={title} /><p>{"Count " + count}</p>{visible && <p>{"Visible " + title}</p>}</section>',
+    "lib:heading":
+      'export const Heading = ({ title }) => <h2 className="font-serif">{title}</h2>',
+  }
+  await page.addInitScript(
+    ({ source, modules }) =>
+      localStorage.setItem(
+        "ts0-story",
+        JSON.stringify({
+          version: 6,
+          history: [{ source, modules, state: {} }],
+          at: 0,
+          stale: false,
+          messages: [],
+        })
+      ),
+    { source, modules }
+  )
+  await page.goto(url)
+  await page.getByRole("button", { name: "Inspect", exact: true }).click()
+  await page.getByRole("heading", { name: "First", exact: true }).click()
+  const panel = page.getByRole("region", { name: "Selected element" })
+  const trail = panel.getByRole("navigation", { name: "Element provenance" })
+  const definition = trail.getByRole("button", { name: /lib:heading:1 <h2>/ })
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  const sourcePane = page.getByRole("region", { name: "Story source" })
+  const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
+  assert.equal(await activeFile.textContent(), "lib:heading")
+  await trail.getByRole("button", { name: /lib:card:2 <Heading>/ }).click()
+  assert.equal(await activeFile.textContent(), "lib:card")
+  await panel.getByText("title={…}", { exact: true }).waitFor()
+  await trail.getByRole("button", { name: /Page usage.*<Card>/ }).click()
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  assert.equal(
+    await sourcePane.locator("[data-active]").getAttribute("data-line"),
+    "2"
+  )
+
+  const title = panel.getByRole("textbox", { name: "title" })
+  await title.fill("Edited")
+  await title.press("Enter")
+  await page.getByRole("heading", { name: "Edited", exact: true }).waitFor()
+  await page.getByText(/^Updated line 2 in \d+\.\d ms · 0 LLM calls$/).waitFor()
+  await panel.getByRole("button", { name: "Increase count" }).click()
+  await page.getByText("Count 2", { exact: true }).nth(1).waitFor()
+  await panel.getByRole("switch", { name: "visible", checked: true }).click()
+  await page
+    .getByText("Visible Edited", { exact: true })
+    .waitFor({ state: "detached" })
+  await page.getByText("Visible Second", { exact: true }).waitFor()
+  await title.fill("Edited on blur")
+  await definition.click()
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 2 })
+    .waitFor()
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  await panel.getByRole("button", { name: "H3", exact: true }).click()
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 3 })
+    .waitFor()
+  await page.getByRole("heading", { name: "Second", level: 3 }).waitFor()
+  await page.keyboard.press("ControlOrMeta+KeyZ")
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 2 })
+    .waitFor()
+  await page.keyboard.press("ControlOrMeta+Shift+KeyZ")
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 3 })
+    .waitFor()
+
+  await page.getByText("Mapped", { exact: true }).click()
+  assert.equal(
+    await panel.getByRole("button", { name: "Remove block" }).isDisabled(),
+    true
+  )
+  await panel.getByText("className={…}", { exact: true }).waitFor()
+  await page.getByText("Remove me", { exact: true }).click()
+  await panel.getByRole("button", { name: "Remove block" }).click()
+  await page
+    .getByText("Remove me", { exact: true })
+    .waitFor({ state: "detached" })
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByText("Remove me", { exact: true }).waitFor()
+  await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
+  assert.equal(await activeFile.textContent(), "lib:heading")
+  await sourcePane.getByText(/export const Heading/).waitFor()
 }
 
 // Answers POST /api/chat with the UI message stream parts that the page's
@@ -842,17 +953,25 @@ async function exerciseStreaming(page) {
   )
   assert.equal(await page.locator(".inline-error").count(), 0)
 
-  // Point at an element, then ask about it.
+  // Point at an element and attach its exact source to Chat.
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
   const table = page.getByRole("table", { name: "District observations" })
   await table.locator("tbody td").first().click()
+  const ask = page.getByRole("button", { name: /Ask AI to edit <DataTable>/ })
+  await ask.click()
+  assert.equal(
+    await prompt.evaluate((node) => node === document.activeElement),
+    true
+  )
   const chip = page.locator(".chat-selection")
   await chip.getByText(/^Line \d+ in DistrictLookup$/).waitFor()
-  assert.equal(await chip.locator("code").textContent(), "<DataTable")
+  const snippet = await chip.locator("code").textContent()
+  assert.match(snippet, /^<DataTable\b[\s\S]+\/>$/)
+  assert.ok(retitled.includes(snippet))
   await chip.getByRole("button", { name: "Remove selected element" }).click()
   await chip.waitFor({ state: "detached" })
-  await table.locator("tbody td").first().click()
+  await ask.click()
   await chip.waitFor()
   await inspect.click()
   await chip.waitFor()
@@ -863,7 +982,11 @@ async function exerciseStreaming(page) {
     window.chatRequests[2].messages.at(-1).parts.map(({ text }) => text)
   )
   assert.equal(parts[0], "Sort by canopy.")
-  assert.match(parts[1], /Line \d+ in DistrictLookup .*\n<DataTable$/)
+  assert.ok(parts[1].endsWith("\n" + snippet))
+  assert.match(
+    parts[1],
+    /Line \d+ in DistrictLookup of View\.ts0\.tsx, offsets \d+\.\.\d+/
+  )
   await page
     .locator(".message-user .message-context")
     .getByText("DistrictLookup", { exact: false })
@@ -1260,6 +1383,12 @@ try {
           streaming.setDefaultTimeout(7_500)
           await exerciseStreaming(streaming)
           await streaming.close()
+          const hybrid = await browser.newPage({
+            viewport: { width: 1280, height: 900 },
+          })
+          hybrid.setDefaultTimeout(7_500)
+          await exerciseHybridInspector(hybrid)
+          await hybrid.close()
           const limitedChat = await browser.newPage()
           limitedChat.setDefaultTimeout(7_500)
           await exerciseChatLimit(limitedChat)

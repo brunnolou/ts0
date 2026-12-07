@@ -1,5 +1,12 @@
 import { renderTree } from "@ts0/react"
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  Fragment,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type {
   ClipboardEvent,
   FocusEvent,
@@ -7,29 +14,32 @@ import type {
   MouseEvent,
 } from "react"
 import { components } from "./components"
-import { errorText } from "./story"
-import type { Story, StoryError, StorySnapshot } from "./story"
+import { errorText, sourceAt } from "./story"
+import type { Story, StoryError, StoryPosition, StorySnapshot } from "./story"
 import { markStoryTree } from "./story-changes"
+import type { StorySites } from "./story-changes"
+import { literalTextAt } from "./story-elements"
 import type { StoryDraft } from "./story-preview"
 import type { TextEdit } from "./text-edit"
 
 type Inspector = {
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
-  onHover: (line: number | undefined) => void
-  onPick: (line: number) => void
+  onHover: (position: StoryPosition | undefined) => void
+  onPick: (position: StoryPosition) => void
 }
 
 function markedElement(event: MouseEvent) {
   const target = event.target
   return target instanceof Element
-    ? target.closest<HTMLElement | SVGElement>("[data-story-line]")
+    ? target.closest<HTMLElement | SVGElement>("[data-story-site]")
     : null
 }
 
 // Keep React's original text nodes intact while the browser owns the edit.
 function startTextEdit(
   element: HTMLElement,
+  position: StoryPosition,
   revision: number,
   onEdit: Inspector["onEdit"]
 ) {
@@ -58,8 +68,9 @@ function startTextEdit(
       restore()
       onEdit({
         revision,
-        line: Number(element.dataset.storyLine),
-        column: Number(element.dataset.storyColumn),
+        module: position.module,
+        line: position.line,
+        column: position.column,
         before,
         after,
       })
@@ -122,38 +133,50 @@ function useStoryReport(
   useLayoutEffect(() => {
     sheet.replaceSync(css)
   }, [sheet, css])
-  function report(error: StoryError | null) {
-    if (story.read().revision === revision) {
-      if (error) {
-        errorReports.current++
+  const report = useCallback(
+    (error: StoryError | null) => {
+      if (story.read().revision === revision) {
+        if (error) {
+          errorReports.current++
+        }
+        setFailure(error && { revision, error })
       }
-      setFailure(error && { revision, error })
+    },
+    [story, revision]
+  )
+  const { preview, sites } = useMemo(() => {
+    const sites: StorySites = new Map()
+    if (frame) {
+      return { preview: renderTree(frame.tree, components), sites }
     }
-  }
-  const preview = frame
-    ? renderTree(frame.tree, components)
-    : renderTree(tree, components, {
-        onError: ({ code, message, span }) =>
-          report({
-            code,
-            message,
-            line: span?.line ?? null,
-            column: span?.column ?? null,
-          }),
-        onAction: (action) => {
-          const reportsAtDispatch = errorReports.current
-          void story.dispatch(revision, action).then((result) => {
-            if (!result) {
-              return
-            }
-            if (!result.ok) {
-              report(result.error)
-            } else if (errorReports.current === reportsAtDispatch) {
-              report(null)
-            }
-          })
-        },
-      })
+    const rendered = renderTree(tree, components, {
+      onError: ({ code, message, span }) =>
+        report({
+          code,
+          message,
+          line: span?.line ?? null,
+          column: span?.column ?? null,
+          module: span?.module,
+        }),
+      onAction: (action) => {
+        const reportsAtDispatch = errorReports.current
+        void story.dispatch(revision, action).then((result) => {
+          if (!result) {
+            return
+          }
+          if (!result.ok) {
+            report(result.error)
+          } else if (errorReports.current === reportsAtDispatch) {
+            report(null)
+          }
+        })
+      },
+    })
+    return {
+      preview: markStoryTree(tree, rendered, changes, sourceOf, sites),
+      sites,
+    }
+  }, [frame, tree, changes, sourceOf, story, revision, report])
 
   function inspect(element: HTMLElement | SVGElement | null) {
     if (inspected.current !== element) {
@@ -161,7 +184,7 @@ function useStoryReport(
       element?.setAttribute("data-story-inspected", "")
       inspected.current = element
     }
-    return element === null ? undefined : Number(element.dataset.storyLine)
+    return element ? sites.get(element.dataset.storySite ?? "") : undefined
   }
   const inspecting = inspector !== undefined && frame === undefined
   useLayoutEffect(() => {
@@ -196,14 +219,28 @@ function useStoryReport(
     onMouseLeave: () => inspector.onHover(inspect(null)),
     onDoubleClickCapture: (event: MouseEvent) => {
       const element = markedElement(event)
+      const position = element && sites.get(element.dataset.storySite ?? "")
       if (
+        position &&
         element instanceof HTMLElement &&
         !element.childElementCount &&
         element.textContent &&
         !editing.current
       ) {
+        const source = sourceAt(snapshot, position.module)
+        if (
+          source === undefined ||
+          literalTextAt(source, position)?.value !== element.textContent
+        ) {
+          return
+        }
         event.preventDefault()
-        editing.current = startTextEdit(element, revision, inspector.onEdit)
+        editing.current = startTextEdit(
+          element,
+          position,
+          revision,
+          inspector.onEdit
+        )
         inspector.onEditingChange(true)
       }
     },
@@ -257,9 +294,9 @@ function useStoryReport(
       if (event.target === editing.current?.element) {
         return
       }
-      const line = inspect(markedElement(event))
-      if (line !== undefined) {
-        inspector.onPick(line)
+      const position = inspect(markedElement(event))
+      if (position) {
+        inspector.onPick(position)
       }
     },
   }
@@ -279,13 +316,7 @@ function useStoryReport(
         data-draft={frame ? "" : undefined}
         {...inspection}
       >
-        {frame ? (
-          preview
-        ) : (
-          <Fragment key={revision}>
-            {markStoryTree(tree, preview, changes, sourceOf)}
-          </Fragment>
-        )}
+        {frame ? preview : <Fragment key={revision}>{preview}</Fragment>}
       </div>
     </>
   )

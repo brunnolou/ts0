@@ -17,7 +17,12 @@ async function openSharedStory(container: HTMLElement, fragment: string) {
   const root = createRoot(container)
   try {
     const snapshot = await readStoryFragment(fragment)
-    const story = await createStory(snapshot.source, snapshot.state)
+    const story = await createStory(
+      snapshot.source,
+      snapshot.state,
+      undefined,
+      snapshot.modules
+    )
     root.render(<SharedStory story={story} />)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

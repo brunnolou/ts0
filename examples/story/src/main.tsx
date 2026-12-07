@@ -1,16 +1,26 @@
 import "./configure-zod"
 import { Button } from "@ui-sdk/react/button"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { createRoot } from "react-dom/client"
 import type { UIMessage } from "ai"
 import studioLogo from "../../../site/public/favicon.svg?no-inline"
 import { Chat } from "./chat"
 import { storySelection } from "./chat-selection"
+import type { StorySelection } from "./chat-selection"
+import { ElementInspector } from "./element-inspector"
 import { ShareStory } from "./share-story"
 import { SourceView } from "./source-view"
-import type { Story, StoryError, StoryResult } from "./story"
-import { changedLines } from "./story-changes"
+import { errorText, sourceAt } from "./story"
+import type { Story, StoryError, StoryPosition, StoryResult } from "./story"
+import { changedSourceLines } from "./story-changes"
+import { inspectElement, rebaseInspection } from "./story-elements"
 import { createStoryPreview } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
 import { useStoryReport } from "./story-report"
@@ -49,8 +59,24 @@ function Studio({
     narrow.addEventListener("change", leave)
     return () => narrow.removeEventListener("change", leave)
   }, [])
-  const [hovered, setHovered] = useState<number>()
-  const [picked, setPicked] = useState<{ line: number; revision: number }>()
+  const [hovered, setHovered] = useState<{
+    position: StoryPosition
+    revision: number
+  }>()
+  const [picked, setPicked] = useState<{
+    position: StoryPosition
+    revision: number
+    layer?: number
+  }>()
+  const [attachment, setAttachment] = useState<{
+    selection: StorySelection
+    revision: number
+  }>()
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const [editFeedback, setEditFeedback] = useState<{
+    revision: number
+    result: { line: number; ms: number } | { error: StoryError }
+  }>()
   // A failed reset or history move, shown until the report changes.
   const [notice, setNotice] = useState<{
     revision: number
@@ -58,15 +84,27 @@ function Studio({
   } | null>(null)
   const { revision, tree, changes, sourceOf, history } = snapshot
   // A pick points into the source it was made on.
-  const selection = useMemo(
+  const inspection = useMemo(
     () =>
-      picked?.revision === revision
-        ? storySelection(snapshot.source, picked.line)
+      showInspector && !visibleDraft?.frame && picked?.revision === revision
+        ? inspectElement(snapshot, picked.position)
         : undefined,
-    [picked, revision, snapshot.source]
+    [
+      picked?.position,
+      picked?.revision,
+      revision,
+      showInspector,
+      snapshot,
+      visibleDraft?.frame,
+    ]
+  )
+  const active = inspection?.targets[picked?.layer ?? inspection.active]
+  const follow = useMemo(
+    () => active && { ...active.position },
+    [active, picked]
   )
   const changed = useMemo(
-    () => changedLines(tree, changes, sourceOf),
+    () => changedSourceLines(tree, changes, sourceOf),
     [tree, changes, sourceOf]
   )
   async function apply(change: Promise<StoryResult | undefined>) {
@@ -85,6 +123,51 @@ function Studio({
           }
         : undefined
     setNotice(error ? { revision: story.read().revision, error } : null)
+  }
+
+  async function applyDirect(
+    position: StoryPosition,
+    edit: () => Promise<StoryResult | undefined>,
+    removesTarget = false
+  ) {
+    const start = performance.now()
+    const result = await edit()
+    if (!result) {
+      return
+    }
+    const next = story.read()
+    if (!result.ok) {
+      setEditFeedback({ revision, result: { error: result.error } })
+      return
+    }
+    if (next.revision !== revision + 1) {
+      return
+    }
+    const ms = performance.now() - start
+    const source = sourceAt(next, position.module)
+    const origin =
+      !removesTarget && inspection && source !== undefined
+        ? rebaseInspection(inspection.targets, position.module, source)
+        : undefined
+    setPicked((current) => {
+      if (
+        current?.revision !== revision ||
+        current.position !== picked?.position
+      ) {
+        return current
+      }
+      return (
+        origin && {
+          position: origin,
+          revision: next.revision,
+          layer: current.layer ?? inspection?.active,
+        }
+      )
+    })
+    setEditFeedback({
+      revision: next.revision,
+      result: { line: position.line, ms },
+    })
   }
 
   useEffect(() => {
@@ -116,9 +199,12 @@ function Studio({
     notice?.revision === revision ? notice.error : undefined,
     showInspector
       ? {
-          onHover: setHovered,
-          onPick: (line) => setPicked({ line, revision }),
-          onEdit: (edit) => void apply(story.editText(edit)),
+          onHover: (position) => setHovered(position && { position, revision }),
+          onPick: (position) => {
+            setHovered(undefined)
+            setPicked({ position, revision })
+          },
+          onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),
           onEditingChange: setEditingText,
         }
       : undefined,
@@ -153,9 +239,12 @@ function Studio({
           preview={preview}
           initial={messages}
           storage={storage}
-          selection={selection}
+          selection={
+            attachment?.revision === revision ? attachment.selection : undefined
+          }
+          composerRef={composer}
           editingText={editingText}
-          onSelectionClear={() => setPicked(undefined)}
+          onSelectionClear={() => setAttachment(undefined)}
           onRestore={(index) => void apply(story.restore(index))}
           onViewPreview={
             chatVisible || tab !== "preview"
@@ -238,7 +327,7 @@ function Studio({
                   {report}
                 </TabsPanel>
                 <TabsPanel className="source-panel" value="source">
-                  <SourceView source={snapshot.source} changed={changed} />
+                  <SourceView snapshot={snapshot} changed={changed} />
                 </TabsPanel>
               </div>
               {showInspector && (
@@ -247,11 +336,64 @@ function Studio({
                   className="workspace-inspector"
                   aria-label="Inspector"
                 >
+                  {inspection && active && (
+                    <ElementInspector
+                      targets={inspection.targets}
+                      active={active}
+                      onSelect={(layer) => {
+                        setHovered(undefined)
+                        setPicked((current) => current && { ...current, layer })
+                      }}
+                      onEdit={(update, removesTarget) =>
+                        void applyDirect(
+                          active.position,
+                          () =>
+                            story.editSource(
+                              revision,
+                              active.position.module,
+                              update
+                            ),
+                          removesTarget
+                        )
+                      }
+                      onAsk={() => {
+                        const { module, line } = active.position
+                        const source = sourceAt(snapshot, module)
+                        if (source !== undefined) {
+                          setAttachment({
+                            selection: storySelection(
+                              source,
+                              line,
+                              active.element,
+                              module
+                            ),
+                            revision,
+                          })
+                          composer.current?.focus()
+                        }
+                      }}
+                    />
+                  )}
+                  {editFeedback?.revision === revision &&
+                    ("error" in editFeedback.result ? (
+                      <p className="inline-error" role="alert">
+                        {errorText(editFeedback.result.error)}
+                      </p>
+                    ) : (
+                      <p className="inspector-latency" role="status">
+                        Updated line {editFeedback.result.line} in{" "}
+                        {editFeedback.result.ms.toFixed(1)} ms · 0 LLM calls
+                      </p>
+                    ))}
                   <SourceView
-                    source={snapshot.source}
+                    snapshot={snapshot}
                     changed={changed}
-                    active={hovered ?? selection?.line}
-                    follow={selection}
+                    hover={
+                      !visibleDraft?.frame && hovered?.revision === revision
+                        ? hovered.position
+                        : undefined
+                    }
+                    follow={follow}
                   />
                 </aside>
               )}

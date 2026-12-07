@@ -41,7 +41,8 @@ const guestStateGuidance = [
 const sourceText = z.string().max(100_000)
 const toolDefinitions = {
   read_story: {
-    description: "Read the current accepted TSX source.",
+    description:
+      "Read the current accepted TSX source and any shared guest modules.",
     inputSchema: z.strictObject({}),
   },
   write_story: {
@@ -51,10 +52,11 @@ const toolDefinitions = {
   },
   edit_story: {
     description:
-      "Replace one exact, unique span in the current TSX source. An accepted edit keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
+      "Replace one exact, unique span in View.ts0.tsx or a shared guest module. Pass the exact module specifier to edit a module. An accepted edit keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
     inputSchema: z.strictObject({
       find: sourceText.min(1),
       replace: sourceText,
+      module: z.string().optional(),
     }),
   },
   list_datasets: {

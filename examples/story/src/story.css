@@ -231,7 +231,7 @@ button:not(:disabled) {
 }
 
 .chat-selection span {
-  @apply shrink-0 font-semibold;
+  @apply max-w-[55%] shrink-0 truncate font-semibold;
 }
 
 .chat-selection code {
@@ -819,9 +819,32 @@ button.message-version {
 }
 
 .editor-header {
-  @apply flex justify-between px-3 py-2 text-xs;
+  @apply flex flex-wrap justify-between gap-x-3 px-3 py-2 text-xs;
   background: var(--desk);
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.source-tabs [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.source-tabs [role="tab"] {
+  max-width: 100%;
+  min-height: 28px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: 11px/1.35 var(--mono);
+}
+
+.source-tabs [role="tab"][aria-selected="true"],
+.element-inspector button[aria-pressed="true"] {
+  background: var(--accent-wash);
+  color: var(--accent);
 }
 
 .source-body {
@@ -866,6 +889,8 @@ button.message-version {
 }
 
 .workspace-inspector {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: calc(var(--header) + var(--toolbar-height, 42px));
   align-self: start;
@@ -878,14 +903,175 @@ button.message-version {
 .workspace-inspector .source-view {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   border: 0;
+}
+
+.workspace-inspector
+  :is(.source-tabs, .source-file[role="tabpanel"]:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
 }
 
 .workspace-inspector .source-body {
   flex: 1;
   height: auto;
   min-height: 0;
+}
+
+.element-inspector {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  max-height: 62%;
+  min-height: 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.inspector-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--desk);
+}
+
+.inspector-trail button {
+  display: grid;
+  height: auto;
+  min-width: 0;
+  min-height: 34px;
+  max-width: 100%;
+  gap: 2px;
+  padding: 4px 7px;
+  border: 1px solid var(--rule);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inspector-trail span {
+  font-size: 11px;
+}
+
+.inspector-trail code {
+  font: 11px/1.35 var(--mono);
+}
+
+.inspector-fields,
+.inspector-props {
+  display: grid;
+  gap: 8px;
+}
+
+.inspector-fields {
+  padding: 10px 12px;
+}
+
+.inspector-props h3,
+.inspector-prop label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.inspector-prop {
+  min-width: 0;
+  gap: 4px;
+}
+
+.inspector-control,
+.inspector-tags,
+.inspector-structure,
+.inspector-dynamic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.inspector-control {
+  flex-wrap: nowrap;
+}
+
+.inspector-control input,
+.inspector-prop > input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font-size: 13px;
+}
+
+.inspector-control input[type="number"] {
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-control input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.inspector-dynamic code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--desk);
+}
+
+.inspector-dynamic,
+.inspector-note,
+.inspector-style summary,
+.inspector-latency {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inspector-note {
+  flex-basis: 100%;
+}
+
+.inspector-style summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.inspector-style[open] summary {
+  margin-bottom: 6px;
+}
+
+.element-inspector
+  :is(.inspector-control, .inspector-structure, footer)
+  button:not([role="switch"]) {
+  min-height: 28px;
+  height: auto;
+  padding: 3px 7px;
+  border: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.element-inspector footer {
+  padding: 0 12px 10px;
+}
+
+.element-inspector footer button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inspector-latency {
+  align-self: flex-start;
+  margin: 6px 12px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .workspace-canvas .story-preview[data-inspecting] {

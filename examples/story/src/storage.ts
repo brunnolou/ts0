@@ -16,6 +16,7 @@ const savedSchema = z
       .array(
         z.strictObject({
           source: z.string(),
+          modules: z.record(z.string(), z.string()).optional(),
           state: z.unknown(),
           message: z.string().optional(),
         })
@@ -35,14 +36,14 @@ async function restore(storage?: StoragePort) {
     if (saved.success) {
       const { history, at, stale } = saved.data
       const messages = (await validateConversation(saved.data.messages)) ?? []
-      const { source, state } = history[at]
-      const story = await createStory(source, state, {
-        revisions: history,
-        at,
-        stale,
-      }).catch(() =>
-        createStory(source, undefined, { revisions: history, at, stale })
-      )
+      const { source, state, modules } = history[at]
+      const savedHistory = { revisions: history, at, stale }
+      const story = await createStory(
+        source,
+        state,
+        savedHistory,
+        modules
+      ).catch(() => createStory(source, undefined, savedHistory, modules))
       return { story, messages }
     }
   } catch {

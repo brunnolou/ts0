@@ -1,18 +1,27 @@
-import { memo, useLayoutEffect, useRef } from "react"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { SourceSpan } from "@ts0/core"
+import { sourceAt } from "./story"
+import type { StorySnapshot } from "./story"
+import { entryName, sourceLines } from "./story-elements"
 
-type SourceViewProps = {
+type SourceCodeProps = {
   source: string
   changed: ReadonlySet<number>
   active?: number
   // A new object scrolls to its line again.
   follow?: { readonly line: number }
 }
+const unchanged: ReadonlySet<number> = new Set()
 
 const SourceLines = memo(function SourceLines({
-  source,
+  lines,
   changed,
-}: Pick<SourceViewProps, "source" | "changed">) {
-  return source.split("\n").map((text, index) => (
+}: {
+  lines: readonly string[]
+  changed: ReadonlySet<number>
+}) {
+  return lines.map((text, index) => (
     <span
       key={index}
       className="source-line"
@@ -28,9 +37,15 @@ const SourceLines = memo(function SourceLines({
   ))
 })
 
-function SourceView({ source, changed, active, follow }: SourceViewProps) {
+function SourceCode({
+  name,
+  source,
+  changed,
+  active,
+  follow,
+}: SourceCodeProps & { name: string }) {
   const body = useRef<HTMLPreElement>(null)
-  const lineCount = source.split("\n").length
+  const lines = useMemo(() => sourceLines(source), [source])
 
   // Toggle the active line without re-rendering every line on hover.
   useLayoutEffect(() => {
@@ -49,17 +64,84 @@ function SourceView({ source, changed, active, follow }: SourceViewProps) {
     if (pane && line) {
       pane.scrollTop = line.offsetTop - pane.clientHeight / 3
     }
-  }, [follow])
+  }, [follow, source])
 
   return (
-    <section className="source-view" aria-label="Story source">
+    <>
       <div className="editor-header">
-        <code>View.ts0.tsx</code>
-        <span>{lineCount} lines · read only</span>
+        <code>{name}</code>
+        <span>{lines.length} lines · read only</span>
       </div>
       <pre ref={body} className="source-body" tabIndex={0}>
-        <SourceLines source={source} changed={changed} />
+        <SourceLines lines={lines} changed={changed} />
       </pre>
+    </>
+  )
+}
+
+function SourceView({
+  snapshot,
+  changed,
+  hover,
+  follow,
+}: {
+  snapshot: StorySnapshot
+  changed: ReadonlyMap<string | undefined, ReadonlySet<number>>
+  hover?: SourceSpan
+  follow?: SourceSpan
+}) {
+  const [navigation, setNavigation] = useState<{
+    module?: string
+    follow?: SourceSpan
+  }>()
+  const selected =
+    navigation?.follow === follow ? navigation?.module : follow?.module
+  const active =
+    sourceAt(snapshot, selected) === undefined ? undefined : selected
+  const module = hover ? hover.module : active
+  function code(module?: string) {
+    const activeLine = hover ?? follow
+    return (
+      <SourceCode
+        name={module ?? entryName}
+        source={sourceAt(snapshot, module) ?? snapshot.source}
+        changed={changed.get(module) ?? unchanged}
+        active={activeLine?.module === module ? activeLine?.line : undefined}
+        follow={follow?.module === module ? follow : undefined}
+      />
+    )
+  }
+  const sources = [undefined, ...snapshot.modules]
+  return (
+    <section className="source-view" aria-label="Story source">
+      {snapshot.modules.length ? (
+        <Tabs
+          value={module ?? ""}
+          onValueChange={(value) =>
+            setNavigation({ module: value || undefined, follow })
+          }
+          className="source-tabs"
+        >
+          <TabsList aria-label="Source files">
+            {sources.map((file) => (
+              <TabsTab key={file ?? ""} value={file ?? ""}>
+                {file ?? entryName}
+              </TabsTab>
+            ))}
+          </TabsList>
+          {sources.map((file) => (
+            <TabsPanel
+              key={file ?? ""}
+              value={file ?? ""}
+              className="source-file"
+            >
+              {module === file && code(file)}
+            </TabsPanel>
+          ))}
+        </Tabs>
+      ) : (
+        code()
+      )}
     </section>
   )
 }

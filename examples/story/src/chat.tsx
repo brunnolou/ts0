@@ -392,6 +392,7 @@ function Chat({
   initial,
   storage,
   selection,
+  composerRef,
   editingText,
   onSelectionClear,
   onRestore,
@@ -402,6 +403,7 @@ function Chat({
   initial: UIMessage[]
   storage?: Storage
   selection?: StorySelection
+  composerRef?: React.Ref<HTMLTextAreaElement>
   editingText: boolean
   onSelectionClear: () => void
   onRestore: (index: number) => void
@@ -783,6 +785,7 @@ function Chat({
           </div>
         )}
         <Textarea
+          ref={composerRef}
           aria-label="Ask for a story edit"
           value={text}
           onValueChange={setText}
