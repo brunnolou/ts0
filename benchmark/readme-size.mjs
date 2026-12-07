@@ -1,22 +1,13 @@
-import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { format, resolveConfig } from "prettier"
+import { packageSizes } from "./package-sizes.mjs"
 
-const packages = ["core", "react", "dom", "style"]
 const root = new URL("../", import.meta.url)
-const rows = packages.flatMap((pkg) => {
-  const report = JSON.parse(
-    execFileSync(process.execPath, ["benchmark/size.mjs", "--json"], {
-      cwd: fileURLToPath(new URL(`packages/${pkg}/`, root)),
-      encoding: "utf8",
-    })
-  )
-  return [report, ...(report.entries ?? [])].map(
-    ({ name, gzBytes, assembled }) =>
-      `| [\`${name}\`](packages/${pkg}/README.md) | ${gzBytes.toLocaleString("en-US")} B | ${assembled.gzBytes.toLocaleString("en-US")} B |`
-  )
-})
+const rows = packageSizes().map(
+  ({ pkg, name, gzBytes, assembled }) =>
+    `| [\`${name}\`](packages/${pkg}/README.md) | ${gzBytes.toLocaleString("en-US")} B | ${assembled.gzBytes.toLocaleString("en-US")} B |`
+)
 const begin = "<!-- size-table:start -->"
 const end = "<!-- size-table:end -->"
 const table = [

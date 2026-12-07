@@ -1,0 +1,29 @@
+{
+  "maxGrowthPercent": 5,
+  "entries": {
+    "@ts0/core": {
+      "incremental": 36332,
+      "assembled": 36332
+    },
+    "@ts0/core/async (call)": {
+      "incremental": 38174,
+      "assembled": 38260
+    },
+    "@ts0/core/async (call + durable)": {
+      "incremental": 17103,
+      "assembled": 41365
+    },
+    "@ts0/react": {
+      "incremental": 14981,
+      "assembled": 54524
+    },
+    "@ts0/dom": {
+      "incremental": 8175,
+      "assembled": 8175
+    },
+    "@ts0/style": {
+      "incremental": 5449,
+      "assembled": 5449
+    }
+  }
+}

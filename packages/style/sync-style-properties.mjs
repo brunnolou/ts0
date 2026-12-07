@@ -49,11 +49,23 @@ function valueTypes(name, includeFunctions, visited = new Set()) {
   return visited
 }
 
+// Shorthands and legacy aliases can set the same document-scoped names.
+const documentNames = new Set(
+  "view-transition-name view-transition-class view-transition-group view-transition-scope anchor-name anchor-scope container-name timeline-scope scroll-timeline-name view-timeline-name timeline-trigger-name".split(
+    " "
+  )
+)
 const allowed = []
 const restricted = []
 const lengths = []
 for (const name of new Set(properties.map(({ name }) => name))) {
-  if (!/^-?[a-z][a-z0-9-]*$/.test(name)) {
+  const values = valueTypes(`'${name}'`, false)
+  if (
+    !/^-?[a-z][a-z0-9-]*$/.test(name) ||
+    [...values].some(
+      (type) => type.startsWith("'") && documentNames.has(type.slice(1, -1))
+    )
+  ) {
     continue
   }
   const resourceCapable =
@@ -62,7 +74,6 @@ for (const name of new Set(properties.map(({ name }) => name))) {
       (type) =>
         resourceTypes.has(type) || (!grammar.has(type) && !terminals.has(type))
     )
-  const values = valueTypes(`'${name}'`, false)
   const length =
     values.has("length") &&
     !["number", "number-token", "integer"].some((type) => values.has(type))

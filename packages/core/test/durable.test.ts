@@ -591,7 +591,7 @@ it("preserves main's synchronous identity, metrics, receiver, span and error beh
   const first = program.callWithMetrics("go")
   expect(program.callWithMetrics("go")).toStrictEqual(first)
   expect(first.value).toEqual({ n: [1, 2] })
-  expect(first.metrics).toMatchObject({ fuelUsed: 6, peakMemory: 9 })
+  expect(first.metrics).toMatchObject({ fuelUsed: 7, peakMemory: 9 })
   expect(id.call("id", [first.value])).toBe(first.value)
   expect(Object.isFrozen(first.value)).toBe(true)
   expect(Object.isFrozen((first.value as { n: Data }).n)).toBe(true)

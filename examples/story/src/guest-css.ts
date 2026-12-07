@@ -47,7 +47,7 @@ const variants =
 const utilitySyntax =
   /^(?:@container|[a-z0-9][a-z0-9./%-]*|(?:[a-z0-9][a-z0-9-]*-)?\[[a-z0-9%#.,/_:+*'"()&=-]+\](?:\/[0-9]+)?)$/i
 const forbiddenFunction =
-  /\b(?:url|(?:-webkit-)?image-set|src|env|attr|image|cross-fade|paint|(?:linear|radial|conic)-gradient)\s*\(/i
+  /\b(?:url|(?:-webkit-)?image-set|src|env|attr|image|cross-fade|element|paint|(?:linear|radial|conic)-gradient)\s*\(/i
 const forbiddenOutput =
   /@(?:import|font-face|keyframes|property|layer)\b|(?:^|;)\s*(?:animation(?:-[\w-]+)?|(?:scroll-|view-)?timeline(?:-[\w-]+)?|view-transition-name|anchor-name|container-name)\s*:/i
 

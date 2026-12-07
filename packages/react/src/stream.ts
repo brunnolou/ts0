@@ -503,11 +503,10 @@ async function* streamTsxSections<C extends CatalogConfig>(
 
 // Core's default `maxSourceLength`. A frame cannot compile a longer source.
 const DEFAULT_SOURCE_LENGTH = 65_536
-// A streamed view is measured every 64 characters, or every sixteenth of the
-// source so far, whichever is longer. Measuring and frames stay linear in the
-// source length.
+// Measure at least half the previous prefix length further into the source
+// each time. The measured prefixes and frame inputs each total at most three
+// times the source length.
 const FRAME_INTERVAL = 64
-const FRAME_SHARE = 16
 
 type Settled<T> = { readonly value: T } | { readonly error: unknown }
 
@@ -572,7 +571,7 @@ async function* streamTsxView<C extends CatalogConfig>(
       // so the frames depend only on the text. A failed measure stops them.
       while (measuring && next < source.length && !signal?.aborted) {
         const end = next
-        next += Math.max(FRAME_INTERVAL, Math.floor(end / FRAME_SHARE))
+        next += Math.max(FRAME_INTERVAL, Math.ceil(end / 2))
         let length: number
         try {
           length = tsxPrefixLength(source.slice(0, end), limits)
@@ -583,7 +582,14 @@ async function* streamTsxView<C extends CatalogConfig>(
         }
         if (length > shown) {
           shown = length
-          yield frame(source.slice(0, length))
+          const event = frame(source.slice(0, length))
+          if (
+            event.type === "frame-error" &&
+            event.error.category === "limit"
+          ) {
+            measuring = false
+          }
+          yield event
         }
       }
       if (signal?.aborted) {

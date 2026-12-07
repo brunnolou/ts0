@@ -21,6 +21,39 @@ const source = `
   }
 `
 
+it.each([false, true])(
+  "charges for resetting switch slots (task: %s)",
+  async (task) => {
+    const compileProgram = task ? compileAsync : compile
+    const code = (firstCase: string) => `
+    export ${task ? "async " : ""}function select(choice) {
+      switch (choice) {
+        case 1: ${firstCase}
+        default: return 0
+      }
+    }
+  `
+    // An unselected case still contributes both declared slots to the switch.
+    const baseline = await compileProgram(code("return 1")).callWithMetrics(
+      "select",
+      [0]
+    )
+    const source = code('const label = "draft"; const step = 1; return step')
+    const maxFuel = baseline.metrics.fuelUsed + 2
+    const program = compileProgram(source, { limits: { maxFuel } })
+    expect(await program.callWithMetrics("select", [0])).toMatchObject({
+      value: 0,
+      metrics: { fuelUsed: maxFuel },
+    })
+    const limited = compileProgram(source, { limits: { maxFuel: maxFuel - 1 } })
+    await expect(async () => limited.call("select", [0])).rejects.toMatchObject(
+      {
+        code: "FUEL_EXCEEDED",
+      }
+    )
+  }
+)
+
 it("keeps async effects function-only even when JSX syntax is enabled", () => {
   const effects = { host: { effect: "Panel" } }
   expect(() =>

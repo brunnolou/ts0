@@ -1,0 +1,1511 @@
+{
+  "@ts0/core": {
+    "Arg": ["type", "type Arg = Data | undefined;"],
+    "CallMetrics": [
+      "type",
+      "type CallMetrics = {",
+      "    readonly fuelUsed: number;",
+      "    readonly maxFuel: number;",
+      "    readonly peakMemory: number;",
+      "    readonly maxMemory: number;",
+      "};"
+    ],
+    "CallResult": [
+      "type",
+      "type CallResult = {",
+      "    readonly value: Arg;",
+      "    readonly metrics: CallMetrics;",
+      "};"
+    ],
+    "CompileOptions": [
+      "type",
+      "type CompileOptions = {",
+      "    readonly jsx?: boolean;",
+      "    readonly imports?: Readonly<Record<string, Readonly<Record<string, HostFn | string>>>>;",
+      "    readonly implicitImports?: Readonly<Record<string, readonly string[]>>;",
+      "    readonly limits?: Limits;",
+      "};"
+    ],
+    "Data": [
+      "type",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};"
+    ],
+    "HostFn": [
+      "type",
+      "type HostFn = (...args: readonly Arg[]) => Data | void;"
+    ],
+    "ImportRef": [
+      "type",
+      "type ImportRef = {",
+      "    readonly module: string;",
+      "    readonly name: string;",
+      "};"
+    ],
+    "Limits": [
+      "type",
+      "type Limits = {",
+      "    readonly maxSourceLength?: number;",
+      "    readonly maxFuel?: number;",
+      "    readonly maxMemory?: number;",
+      "};"
+    ],
+    "Program": [
+      "type",
+      "type Program = {",
+      "    readonly exports: readonly string[];",
+      "    readonly imports: readonly ImportRef[];",
+      "    call(exportName: string, args?: readonly Arg[]): Arg;",
+      "    callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult;",
+      "    jsxElementSpan(value: object): SourceSpan | undefined;",
+      "};"
+    ],
+    "SourceSpan": [
+      "type",
+      "type SourceSpan = {",
+      "    readonly line: number;",
+      "    readonly column: number;",
+      "};"
+    ],
+    "Ts0Error": [
+      "value",
+      "declare class Ts0Error extends Error {",
+      "    readonly code: Ts0ErrorCode;",
+      "    readonly category: Ts0ErrorCategory;",
+      "    readonly span?: SourceSpan;",
+      "    readonly phase?: \"guest-result\";",
+      "    constructor(code: Ts0ErrorCode, message: string, span?: SourceSpan, phase?: Ts0Error[\"phase\"]);",
+      "}"
+    ],
+    "Ts0ErrorCategory": [
+      "type",
+      "type Ts0ErrorCategory = \"input\" | \"syntax\" | \"type\" | \"binding\" | \"capability\" | \"limit\" | \"runtime\" | \"unsafe-data\" | \"internal\";"
+    ],
+    "Ts0ErrorCode": [
+      "type",
+      "type Ts0ErrorCode = \"INVALID_INPUT\" | \"INVALID_LIMIT\" | \"SOURCE_LIMIT\" | \"TOKEN_LIMIT\" | \"SYNTAX_ERROR\" | \"DISALLOWED_SYNTAX\" | \"ASI_HAZARD\" | \"TROJAN_SOURCE\" | \"UNSUPPORTED_TYPE\" | \"DEPTH_LIMIT\" | \"UNKNOWN_IDENTIFIER\" | \"DUPLICATE_BINDING\" | \"CONST_REASSIGN\" | \"CLOSURE_MUTATION\" | \"UNKNOWN_IMPORT\" | \"IMPORT_NOT_VALUE\" | \"NON_CONSTANT_INIT\" | \"MISSING_EXPORT\" | \"FUEL_EXCEEDED\" | \"MEMORY_LIMIT\" | \"EFFECT_LIMIT\" | \"STACK_OVERFLOW\" | \"REENTRY_FORBIDDEN\" | \"TYPE_ERROR\" | \"RANGE_ERROR\" | \"DISALLOWED_CALL\" | \"DISALLOWED_METHOD\" | \"UNSAFE_DATA\" | \"NON_FINITE_NUMBER\" | \"PROMISE_FORBIDDEN\" | \"CYCLE_DETECTED\" | \"RESERVED_KEY\" | \"INTERNAL_ERROR\";"
+    ],
+    "compile": [
+      "value",
+      "declare function compile(source: string, options?: CompileOptions): Program;"
+    ],
+    "currentCallSpan": [
+      "value",
+      "declare function currentCallSpan(): SourceSpan | undefined;"
+    ],
+    "isReusableData": [
+      "value",
+      "declare function isReusableData(value: unknown): value is readonly Data[] | Readonly<Record<string, Data>>;"
+    ]
+  },
+  "@ts0/core/async": {
+    "AsyncCallResult": [
+      "type",
+      "type AsyncCallResult = {",
+      "    readonly value: Arg;",
+      "    readonly metrics: TaskMetrics;",
+      "};",
+      "Arg = @ts0/core.Arg"
+    ],
+    "AsyncCompileOptions": [
+      "type",
+      "type AsyncCompileOptions = {",
+      "    readonly effects?: Readonly<Record<string, Readonly<Record<string, Effect>>>>;",
+      "    readonly jsx?: boolean;",
+      "    readonly limits?: TaskLimits;",
+      "};",
+      "type TaskLimits = Limits & {",
+      "    readonly maxEffects?: number;",
+      "};",
+      "Limits = @ts0/core.Limits"
+    ],
+    "AsyncProgram": [
+      "type",
+      "type AsyncProgram = {",
+      "    call(exportName: string, args?: readonly Arg[], options?: CallOptions): Promise<Arg>;",
+      "    callWithMetrics(exportName: string, args?: readonly Arg[], options?: CallOptions): Promise<AsyncCallResult>;",
+      "    readonly exports: readonly string[];",
+      "};",
+      "Arg = @ts0/core.Arg"
+    ],
+    "CallOptions": [
+      "type",
+      "type CallOptions = {",
+      "    readonly signal?: TaskSignal;",
+      "};",
+      "type TaskSignal = {",
+      "    readonly aborted: boolean;",
+      "    readonly reason: unknown;",
+      "    addEventListener(type: \"abort\", listener: () => void, options: {",
+      "        once: true;",
+      "    }): void;",
+      "    removeEventListener(type: \"abort\", listener: () => void): void;",
+      "};"
+    ],
+    "Effect": [
+      "type",
+      "const pending: Readonly<{",
+      "    [pendingBrand]: true;",
+      "}>;",
+      "const pendingBrand: unique symbol;",
+      "type Effect = (context: EffectContext, ...args: readonly Arg[]) => EffectReply | Promise<EffectReply>;",
+      "Arg = @ts0/core.Arg",
+      "type EffectReply = Data | void | typeof pending;",
+      "Data = @ts0/core.Data"
+    ],
+    "EffectContext": [
+      "type",
+      "type EffectContext = MemoryEffectContext | DurableEffectContext;",
+      "DurableEffectContext = @ts0/core/durable.DurableEffectContext"
+    ],
+    "MemoryEffectContext": [
+      "type",
+      "type MemoryEffectContext = {",
+      "    readonly index: number;",
+      "    readonly signal?: TaskSignal;",
+      "};",
+      "type TaskSignal = {",
+      "    readonly aborted: boolean;",
+      "    readonly reason: unknown;",
+      "    addEventListener(type: \"abort\", listener: () => void, options: {",
+      "        once: true;",
+      "    }): void;",
+      "    removeEventListener(type: \"abort\", listener: () => void): void;",
+      "};"
+    ],
+    "TaskMetrics": [
+      "type",
+      "type TaskMetrics = {",
+      "    readonly fuelUsed: number;",
+      "    readonly peakMemory: number;",
+      "    readonly committedEffects: number;",
+      "};"
+    ],
+    "compileAsync": [
+      "value",
+      "declare function compileAsync(source: string, options?: AsyncCompileOptions): AsyncProgram;"
+    ]
+  },
+  "@ts0/core/durable": {
+    "Append": [
+      "type",
+      "type Append = (write: {",
+      "    readonly runId: string;",
+      "    readonly expectedPosition: number;",
+      "    readonly record: JournalRecord;",
+      "}) => Promise<boolean>;",
+      "type JournalRecord = Reply | Terminal;",
+      "type Metrics = readonly [",
+      "    fuel: number,",
+      "    peak: number,",
+      "    calls: number",
+      "];",
+      "type Reply = readonly [",
+      "    \"effect\",",
+      "    string,",
+      "    string,",
+      "    number,",
+      "    readonly Wire[],",
+      "    Wire",
+      "];",
+      "type Terminal = readonly [",
+      "    \"done\",",
+      "    Wire,",
+      "    Metrics",
+      "] | readonly [",
+      "    \"failed\",",
+      "    string,",
+      "    string,",
+      "    number | null,",
+      "    number | null,",
+      "    Metrics",
+      "];",
+      "type Wire = null | boolean | number | string | readonly Wire[];"
+    ],
+    "DurableEffectContext": [
+      "type",
+      "const pending: Readonly<{",
+      "    [pendingBrand]: true;",
+      "}>;",
+      "const pendingBrand: unique symbol;",
+      "type DurableEffectContext = MemoryEffectContext & {",
+      "    readonly runId: string;",
+      "    readonly key: string;",
+      "    readonly pending: typeof pending;",
+      "};",
+      "MemoryEffectContext = @ts0/core/async.MemoryEffectContext"
+    ],
+    "DurableError": [
+      "value",
+      "declare class DurableError extends Error {",
+      "    readonly code: string;",
+      "    constructor(code: string, message: string);",
+      "}"
+    ],
+    "Outcome": [
+      "type",
+      "type Outcome = {",
+      "    readonly status: \"done\";",
+      "    readonly value: Arg;",
+      "    readonly metrics: TaskMetrics;",
+      "} | {",
+      "    readonly status: \"suspended\";",
+      "    readonly key: string;",
+      "    readonly metrics: TaskMetrics;",
+      "} | {",
+      "    readonly status: \"failed\";",
+      "    readonly error: TaskFailure;",
+      "    readonly terminal: boolean;",
+      "    readonly metrics: TaskMetrics;",
+      "    readonly cause?: unknown;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "TaskMetrics = @ts0/core/async.TaskMetrics"
+    ],
+    "RunIdentity": [
+      "type",
+      "type RunIdentity = {",
+      "    readonly runId: string;",
+      "    readonly scope: string;",
+      "};"
+    ],
+    "RunOptions": [
+      "type",
+      "type RunOptions = RunIdentity & {",
+      "    readonly journal: string;",
+      "    readonly append: Append;",
+      "    readonly signal?: TaskSignal;",
+      "};",
+      "type TaskSignal = {",
+      "    readonly aborted: boolean;",
+      "    readonly reason: unknown;",
+      "    addEventListener(type: \"abort\", listener: () => void, options: {",
+      "        once: true;",
+      "    }): void;",
+      "    removeEventListener(type: \"abort\", listener: () => void): void;",
+      "};"
+    ],
+    "TaskFailure": [
+      "type",
+      "type TaskFailure = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
+      "    readonly span?: SourceSpan;",
+      "};",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "createRun": [
+      "value",
+      "declare function createRun(program: AsyncProgram, exportName: string, args: readonly Arg[], raw: RunIdentity): string;",
+      "Arg = @ts0/core.Arg",
+      "AsyncProgram = @ts0/core/async.AsyncProgram"
+    ],
+    "runDurable": [
+      "value",
+      "declare function runDurable(program: AsyncProgram, raw: RunOptions): Promise<Outcome>;",
+      "AsyncProgram = @ts0/core/async.AsyncProgram"
+    ]
+  },
+  "@ts0/core/source": {
+    "JsxLiteral": [
+      "type",
+      "type JsxLiteral = {",
+      "    readonly element: SourceSpan & {",
+      "        readonly name: string;",
+      "    };",
+      "    readonly value: LiteralValue;",
+      "    readonly start: number;",
+      "    readonly end: number;",
+      "} & ({",
+      "    readonly kind: \"prop\";",
+      "    readonly key: string;",
+      "} | {",
+      "    readonly kind: \"child\";",
+      "    readonly key?: never;",
+      "});",
+      "SourceSpan = @ts0/core.SourceSpan",
+      "type LiteralValue = string | number | boolean | null;"
+    ],
+    "PreviewOptions": [
+      "type",
+      "type PreviewOptions = CompileOptions & {",
+      "    readonly jsxFallback?: string;",
+      "};",
+      "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "compilePreview": [
+      "value",
+      "declare function compilePreview(source: string, options?: PreviewOptions): Program;",
+      "Program = @ts0/core.Program"
+    ],
+    "declarationPrefixLength": [
+      "value",
+      "declare function declarationPrefixLength(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): number;",
+      "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "jsxLiterals": [
+      "value",
+      "declare function jsxLiterals(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): readonly JsxLiteral[];",
+      "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "replaceLiteral": [
+      "value",
+      "declare function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string;",
+      "type LiteralValue = string | number | boolean | null;"
+    ]
+  },
+  "@ts0/dom": {
+    "AttrSpec": [
+      "type",
+      "type AttrSpec = AttrType | {",
+      "    readonly enum: readonly string[];",
+      "} | {",
+      "    readonly type: \"number\";",
+      "    readonly min: number;",
+      "    readonly max: number;",
+      "    readonly integer?: boolean;",
+      "};"
+    ],
+    "AttrType": [
+      "type",
+      "type AttrType = \"string\" | \"boolean\" | \"number\" | \"tabindex\";"
+    ],
+    "Box": [
+      "type",
+      "type Box = {",
+      "    readonly left: number;",
+      "    readonly top: number;",
+      "    readonly clientLeft: number;",
+      "    readonly clientTop: number;",
+      "    readonly clientWidth: number;",
+      "    readonly clientHeight: number;",
+      "    readonly width: number;",
+      "    readonly height: number;",
+      "    readonly dir: WritingDirection;",
+      "};"
+    ],
+    "BrowserDriverOptions": [
+      "type",
+      "type BrowserDriverOptions = {",
+      "    readonly announcerContainer?: BrowserElement | null;",
+      "    readonly onAnnounce?: (text: string) => void;",
+      "};",
+      "type BrowserElement = typeof globalThis extends {",
+      "    readonly HTMLElement: {",
+      "        readonly prototype: infer Element;",
+      "    };",
+      "} ? Element : never;"
+    ],
+    "CssVarSpec": [
+      "type",
+      "type CssVarSpec = {",
+      "    readonly min: number;",
+      "    readonly max: number;",
+      "    readonly unit?: string;",
+      "    readonly integer?: boolean;",
+      "    readonly clamp?: boolean;",
+      "};"
+    ],
+    "DomCommand": [
+      "type",
+      "type DomCommand = {",
+      "    readonly type: \"focus\";",
+      "    readonly ref: SlotRef;",
+      "} | {",
+      "    readonly type: \"scrollIntoView\";",
+      "    readonly ref: SlotRef;",
+      "} | {",
+      "    readonly type: \"announce\";",
+      "    readonly text: string;",
+      "};"
+    ],
+    "DomDriver": [
+      "type",
+      "type DomDriver<Node> = {",
+      "    measure(node: Node): Box | null;",
+      "    applyPatch(node: Node, patch: ValidatedSlotPatch, owned: SlotOwnedState): void;",
+      "    clearOwned(node: Node, owned: SlotOwnedState): void;",
+      "    focus(node: Node): void;",
+      "    scrollIntoView(node: Node): void;",
+      "    announce(text: string): void;",
+      "    observeResize?(node: Node, ref: SlotRef, onResize: (ref: SlotRef, box: Box) => void): () => void;",
+      "    dispose?(): void;",
+      "};"
+    ],
+    "DomError": [
+      "value",
+      "declare class DomError extends Error {",
+      "    readonly code: DomErrorCode;",
+      "    readonly phase?: DomErrorLocation[\"phase\"];",
+      "    readonly slot?: SlotRef;",
+      "    readonly path?: DomErrorLocation[\"path\"];",
+      "    constructor(code: DomErrorCode, message: string, context?: DomErrorLocation, options?: ErrorOptions);",
+      "}"
+    ],
+    "DomErrorCode": [
+      "type",
+      "type DomErrorCode = \"DISPOSED\" | \"REENTRY_FORBIDDEN\" | \"INTENT_DENIED\" | \"INVALID_STATE\" | \"INVALID_EFFECT\" | \"INVALID_VIEW\" | \"INVALID_PATCH\" | \"STALE_REVISION\" | \"BUDGET_EXCEEDED\" | \"INVALID_INPUT\";"
+    ],
+    "DomErrorLocation": [
+      "type",
+      "type DomErrorLocation = {",
+      "    readonly phase?: \"input\" | \"step\" | \"view\";",
+      "    readonly slot?: SlotRef;",
+      "    readonly path?: readonly (string | number)[];",
+      "};"
+    ],
+    "DomEvent": [
+      "type",
+      "type DomEvent = {",
+      "    readonly type: string;",
+      "    readonly key: string;",
+      "    readonly shiftKey: boolean;",
+      "    readonly ctrlKey: boolean;",
+      "    readonly metaKey: boolean;",
+      "    readonly altKey: boolean;",
+      "    readonly button: number;",
+      "    readonly clientX: number;",
+      "    readonly clientY: number;",
+      "    readonly value: string;",
+      "    readonly isSelf: boolean;",
+      "    readonly cancelable: boolean;",
+      "};"
+    ],
+    "DomPolicy": [
+      "type",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};",
+      "type DomPolicy<S extends Data, E extends Data> = {",
+      "    readonly slots: Readonly<Record<string, SlotSchema>>;",
+      "    readonly validateState: (state: unknown) => S;",
+      "    readonly validateEffect: (effect: unknown, input: TurnInput) => E;",
+      "    readonly intentKind?: (effect: E) => string;",
+      "    readonly maxSlots?: number;",
+      "    readonly maxEffects?: number;",
+      "    readonly maxMeasures?: number;",
+      "    readonly maxCommands?: number;",
+      "    readonly maxTextLength?: number;",
+      "    readonly maxAttrLength?: number;",
+      "    readonly maxAnnouncementLength?: number;",
+      "    readonly maxTotalViewBytes?: number;",
+      "    readonly onTrace?: (entry: DomTraceEntry) => void;",
+      "    readonly onDriverError?: (err: unknown, phase: string) => void;",
+      "};"
+    ],
+    "DomScope": [
+      "type",
+      "type Arg = Data | undefined;",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};",
+      "type DomScope<Node, S extends Data, E extends Data> = {",
+      "    readonly imports: Readonly<Record<string, HostFn>>;",
+      "    attach(ref: SlotRef, node: Node, grant: SlotGrant): SlotLease;",
+      "    observeResize(ref: SlotRef, onResize: (ref: SlotRef, box: Box) => void): () => void;",
+      "    run(input: TurnInput, step: () => unknown, projectView: (state: S) => unknown): Revision<S, E>;",
+      "    flush(revision: Revision<S, E>): {",
+      "        readonly error: unknown;",
+      "    } | void;",
+      "    currentRevision(): Revision<S, E> | null;",
+      "    dispose(): void;",
+      "};",
+      "type HostFn = (...args: readonly Arg[]) => Data | void;"
+    ],
+    "DomTraceEntry": [
+      "type",
+      "type DomTraceEntry = {",
+      "    readonly op: \"measure\";",
+      "    readonly ref: SlotRef;",
+      "    readonly box: Box | null;",
+      "} | {",
+      "    readonly op: \"patch\";",
+      "    readonly revisionId: number;",
+      "    readonly ref: SlotRef;",
+      "    readonly patch: ValidatedSlotPatch;",
+      "} | {",
+      "    readonly op: \"clear\";",
+      "    readonly revisionId: number;",
+      "    readonly ref: SlotRef;",
+      "} | {",
+      "    readonly op: \"focus\";",
+      "    readonly revisionId: number;",
+      "    readonly ref: SlotRef;",
+      "} | {",
+      "    readonly op: \"scrollIntoView\";",
+      "    readonly revisionId: number;",
+      "    readonly ref: SlotRef;",
+      "} | {",
+      "    readonly op: \"announce\";",
+      "    readonly revisionId: number;",
+      "    readonly text: string;",
+      "};"
+    ],
+    "FULL_SLOT_GRANT": [
+      "value",
+      "const FULL_SLOT_GRANT: Readonly<{",
+      "    read: true;",
+      "    write: true;",
+      "    focus: true;",
+      "    scroll: true;",
+      "}>;"
+    ],
+    "HeadlessDriver": [
+      "type",
+      "type HeadlessDriver = DomDriver<HeadlessNode> & {",
+      "    createNode(initialBox?: Partial<Box>): HeadlessNode;",
+      "    setMetrics(node: HeadlessNode, patch: Partial<Box>): void;",
+      "    triggerResize(ref: SlotRef, onResize: (ref: SlotRef, box: Box) => void, node: HeadlessNode): void;",
+      "    readSnapshot(node: HeadlessNode): {",
+      "        readonly attrs: Readonly<Record<string, string | boolean>>;",
+      "        readonly vars: Readonly<Record<string, string>>;",
+      "        readonly text: string;",
+      "    };",
+      "    focusedNode: HeadlessNode | null;",
+      "    scrolledNode: HeadlessNode | null;",
+      "    readonly announcements: readonly string[];",
+      "    readonly trace: readonly HeadlessTraceEntry[];",
+      "};"
+    ],
+    "HeadlessDriverOptions": [
+      "type",
+      "type HeadlessDriverOptions = {",
+      "    readonly maxHistory?: number;",
+      "};"
+    ],
+    "HeadlessNode": [
+      "type",
+      "type HeadlessNode = {",
+      "    box: Box;",
+      "    readonly attrs: Map<string, string | boolean>;",
+      "    readonly vars: Map<string, string>;",
+      "    text: string;",
+      "    focusCount: number;",
+      "    scrollCount: number;",
+      "};"
+    ],
+    "HeadlessTraceEntry": [
+      "type",
+      "type HeadlessTraceEntry = {",
+      "    readonly op: \"measure\";",
+      "    readonly hit: boolean;",
+      "} | {",
+      "    readonly op: \"patch\";",
+      "} | {",
+      "    readonly op: \"clear\";",
+      "} | {",
+      "    readonly op: \"focus\";",
+      "} | {",
+      "    readonly op: \"scrollIntoView\";",
+      "} | {",
+      "    readonly op: \"announce\";",
+      "    readonly text: string;",
+      "};"
+    ],
+    "Revision": [
+      "type",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};",
+      "type Revision<S extends Data, E extends Data> = {",
+      "    readonly id: number;",
+      "    readonly state: S;",
+      "    readonly effects: readonly E[];",
+      "    readonly view: ValidatedViewMap;",
+      "    readonly commands: readonly DomCommand[];",
+      "    readonly prevented: boolean;",
+      "};"
+    ],
+    "SlotGrant": [
+      "type",
+      "type SlotGrant = {",
+      "    readonly read?: boolean;",
+      "    readonly write?: boolean;",
+      "    readonly focus?: boolean;",
+      "    readonly scroll?: boolean;",
+      "};"
+    ],
+    "SlotLease": [
+      "type",
+      "type SlotLease = {",
+      "    readonly ref: SlotRef;",
+      "    release(): void;",
+      "};"
+    ],
+    "SlotOwnedState": [
+      "type",
+      "type SlotOwnedState = {",
+      "    attrs: Set<string>;",
+      "    vars: Set<string>;",
+      "    hadText: boolean;",
+      "};"
+    ],
+    "SlotPatch": [
+      "type",
+      "type SlotPatch = {",
+      "    readonly attrs?: Readonly<Record<string, string | number | boolean | undefined>>;",
+      "    readonly vars?: Readonly<Record<string, number | undefined>>;",
+      "    readonly text?: string | undefined;",
+      "};"
+    ],
+    "SlotRef": ["type", "type SlotRef = string;"],
+    "SlotSchema": [
+      "type",
+      "type SlotSchema = {",
+      "    readonly attrs?: Readonly<Record<string, AttrSpec>>;",
+      "    readonly vars?: Readonly<Record<string, CssVarSpec>>;",
+      "    readonly text?: boolean | {",
+      "        readonly maxLength?: number;",
+      "    };",
+      "};"
+    ],
+    "StepResult": [
+      "type",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};",
+      "type StepResult<S extends Data, E extends Data> = {",
+      "    readonly state: S;",
+      "    readonly effects: readonly E[];",
+      "};"
+    ],
+    "TurnInput": [
+      "type",
+      "type TurnInput = {",
+      "    readonly kind: TurnKind;",
+      "    readonly allowedIntents?: readonly string[];",
+      "    readonly cancelable?: boolean;",
+      "    readonly onPreventDefault?: () => void;",
+      "};"
+    ],
+    "TurnKind": [
+      "type",
+      "type TurnKind = \"init\" | \"user-event\" | \"resize\" | \"async-result\";"
+    ],
+    "ValidatedSlotPatch": [
+      "type",
+      "type ValidatedSlotPatch = {",
+      "    readonly attrs: Readonly<Record<string, string | boolean>>;",
+      "    readonly vars: Readonly<Record<string, string>>;",
+      "    readonly text?: string;",
+      "};"
+    ],
+    "ValidatedViewMap": [
+      "type",
+      "type ValidatedViewMap = Readonly<Record<SlotRef, ValidatedSlotPatch>>;"
+    ],
+    "ViewMap": ["type", "type ViewMap = Readonly<Record<SlotRef, SlotPatch>>;"],
+    "WritingDirection": ["type", "type WritingDirection = \"ltr\" | \"rtl\";"],
+    "createBrowserDriver": [
+      "value",
+      "declare function createBrowserDriver(options?: BrowserDriverOptions): DomDriver<BrowserElement>;",
+      "type BrowserElement = typeof globalThis extends {",
+      "    readonly HTMLElement: {",
+      "        readonly prototype: infer Element;",
+      "    };",
+      "} ? Element : never;"
+    ],
+    "createDomScope": [
+      "value",
+      "declare function createDomScope<Node, S extends Data, E extends Data>(driver: DomDriver<Node>, policy: DomPolicy<S, E>): DomScope<Node, S, E>;",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};"
+    ],
+    "createHeadlessDriver": [
+      "value",
+      "declare function createHeadlessDriver(options?: HeadlessDriverOptions): HeadlessDriver;"
+    ],
+    "normalizeDomEvent": [
+      "value",
+      "declare function normalizeDomEvent(raw: {",
+      "    readonly type: string;",
+      "    readonly key?: unknown;",
+      "    readonly shiftKey?: unknown;",
+      "    readonly ctrlKey?: unknown;",
+      "    readonly metaKey?: unknown;",
+      "    readonly altKey?: unknown;",
+      "    readonly button?: unknown;",
+      "    readonly clientX?: unknown;",
+      "    readonly clientY?: unknown;",
+      "    readonly value?: unknown;",
+      "    readonly cancelable?: unknown;",
+      "    readonly target?: unknown;",
+      "    readonly targetRef?: unknown;",
+      "}, context?: {",
+      "    readonly boundNode?: unknown;",
+      "    readonly selfRef?: SlotRef;",
+      "    readonly allowValue?: boolean;",
+      "}): DomEvent;"
+    ],
+    "resolveSlotSchema": [
+      "value",
+      "declare function resolveSlotSchema(slots: Readonly<Record<string, SlotSchema>>, ref: SlotRef): SlotSchema | undefined;"
+    ],
+    "validateSlotPatch": [
+      "value",
+      "declare function validateSlotPatch<S extends Data, E extends Data>(ref: SlotRef, rawPatch: unknown, policy: DomPolicy<S, E>): {",
+      "    readonly patch: ValidatedSlotPatch;",
+      "    readonly bytes: number;",
+      "};",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};"
+    ],
+    "validateView": [
+      "value",
+      "declare function validateView<S extends Data, E extends Data>(rawView: unknown, policy: DomPolicy<S, E>): ValidatedViewMap;",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};"
+    ]
+  },
+  "@ts0/dom/guest": {
+    "Box": [
+      "type",
+      "type Box = {",
+      "    readonly left: number;",
+      "    readonly top: number;",
+      "    readonly clientLeft: number;",
+      "    readonly clientTop: number;",
+      "    readonly clientWidth: number;",
+      "    readonly clientHeight: number;",
+      "    readonly width: number;",
+      "    readonly height: number;",
+      "    readonly dir: WritingDirection;",
+      "};",
+      "WritingDirection = @ts0/dom.WritingDirection"
+    ],
+    "DomEvent": [
+      "type",
+      "type DomEvent = {",
+      "    readonly type: string;",
+      "    readonly key: string;",
+      "    readonly shiftKey: boolean;",
+      "    readonly ctrlKey: boolean;",
+      "    readonly metaKey: boolean;",
+      "    readonly altKey: boolean;",
+      "    readonly button: number;",
+      "    readonly clientX: number;",
+      "    readonly clientY: number;",
+      "    readonly value: string;",
+      "    readonly isSelf: boolean;",
+      "    readonly cancelable: boolean;",
+      "};"
+    ],
+    "SlotRef": ["type", "type SlotRef = string;"],
+    "announce": ["value", "declare function announce(text: string): void;"],
+    "focus": [
+      "value",
+      "declare function focus(slot: SlotRef): void;",
+      "SlotRef = @ts0/dom.SlotRef"
+    ],
+    "measure": [
+      "value",
+      "declare function measure(slot: SlotRef): Box | null;",
+      "Box = @ts0/dom.Box",
+      "SlotRef = @ts0/dom.SlotRef"
+    ],
+    "preventDefault": ["value", "declare function preventDefault(): void;"],
+    "scrollIntoView": [
+      "value",
+      "declare function scrollIntoView(slot: SlotRef): void;",
+      "SlotRef = @ts0/dom.SlotRef"
+    ]
+  },
+  "@ts0/react": {
+    "AcceptedSlot": [
+      "type",
+      "type AcceptedSlot<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly view: StatelessTsxView<C>;",
+      "    readonly tree: ValidatedTreeNode<C>;",
+      "};"
+    ],
+    "Action": [
+      "type",
+      "type Action = ActionDescriptor & {",
+      "    readonly value?: Data;",
+      "};",
+      "Data = @ts0/core.Data"
+    ],
+    "ActionDescriptor": [
+      "type",
+      "type ActionDescriptor = {",
+      "    readonly type: string;",
+      "    readonly payload?: Data;",
+      "};",
+      "Data = @ts0/core.Data"
+    ],
+    "ActionPropSchema": [
+      "type",
+      "const actionProp: unique symbol;",
+      "type ActionPropSchema<Value extends PropSchema | undefined> = PropSchema<ActionDescriptor> & {",
+      "    readonly [actionProp]: Value;",
+      "};"
+    ],
+    "BuiltinPropSchema": [
+      "type",
+      "const propInput: unique symbol;",
+      "type BuiltinPropSchema<Output, Input = Output> = PropSchema<Output> & {",
+      "    readonly [propInput]: Input;",
+      "};"
+    ],
+    "Catalog": [
+      "type",
+      "const catalogConfig: unique symbol;",
+      "type Catalog<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly [catalogConfig]?: C;",
+      "    readonly module: string;",
+      "    readonly imports: Readonly<Record<string, string>>;",
+      "    validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>;",
+      "};"
+    ],
+    "CatalogCommand": [
+      "type",
+      "const catalogConfig: unique symbol;",
+      "type CatalogCommand<C extends CatalogConfig | Catalog> = CommandsOf<ConfigOf<C>>;",
+      "type CommandPayload<Spec> = Spec extends {",
+      "    readonly payload: infer Shape extends PropShape;",
+      "} ? {",
+      "    readonly payload: InferredPayload<Shape>;",
+      "} : Spec extends {",
+      "    readonly payload?: infer Shape extends PropShape;",
+      "} ? \"payload\" extends keyof Spec ? {",
+      "    readonly payload?: InferredPayload<Shape>;",
+      "} : {",
+      "    readonly payload?: never;",
+      "} : {",
+      "    readonly payload?: never;",
+      "};",
+      "type CommandsFrom<Specs> = [",
+      "    Specs",
+      "] extends [",
+      "    never",
+      "] ? never : string extends keyof Specs ? Command : {",
+      "    [K in Extract<keyof Specs, string>]: {",
+      "        readonly type: K;",
+      "    } & CommandPayload<Specs[K]>;",
+      "}[Extract<keyof Specs, string>];",
+      "type CommandsOf<C extends CatalogConfig> = C extends unknown ? \"commands\" extends keyof C ? CommandsFrom<NonNullable<C[\"commands\"]>> : never : never;",
+      "type ConfigOf<C> = C extends CatalogConfig ? C : C extends {",
+      "    readonly [catalogConfig]?: infer Config extends CatalogConfig;",
+      "} ? Config : never;",
+      "type InferredPayload<Shape extends PropShape> = InferShape<Shape> extends NonNullable<Command[\"payload\"]> ? InferShape<Shape> : InferShape<Shape> & NonNullable<Command[\"payload\"]>;"
+    ],
+    "CatalogComponentProps": [
+      "type",
+      "const catalogConfig: unique symbol;",
+      "type CatalogComponentProps<C extends CatalogConfig | Catalog, Name extends keyof ConfigOf<C>[\"components\"]> = Simplify<HostProps<ConfigOf<C>[\"components\"][Name]>>;",
+      "type ConfigOf<C> = C extends CatalogConfig ? C : C extends {",
+      "    readonly [catalogConfig]?: infer Config extends CatalogConfig;",
+      "} ? Config : never;",
+      "type HostProps<Component> = (Component extends {",
+      "    readonly props: infer Shape extends PropShape;",
+      "} ? ShapeProps<Shape, \"host\"> : {}) & (Component extends {",
+      "    readonly children: true | object;",
+      "} ? {",
+      "    readonly children?: ReactNode;",
+      "} : {});",
+      "ReactNode = react.ReactNode",
+      "type InferInput<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? InferInput<Inner> : Schema extends BuiltinPropSchema<unknown, infer Input> ? Input : Schema extends ActionPropSchema<PropSchema | undefined> | CommandPropSchema<readonly string[] | undefined> ? InferProp<Schema> : Data;",
+      "Data = @ts0/core.Data",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type ShapeMode = \"parsed\" | \"host\" | \"input\";",
+      "type ShapeProps<Shape extends PropShape, Mode extends ShapeMode> = {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? never : K]: ShapeValue<Shape[K], Mode>;",
+      "} & {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? K : never]?: ShapeValue<Shape[K], Mode>;",
+      "};",
+      "type ShapeValue<Schema, Mode extends ShapeMode> = Mode extends \"host\" ? Schema extends OptionalPropSchema<unknown, infer Inner> ? ShapeValue<Inner, \"host\"> : Schema extends CommandPropSchema<readonly string[] | undefined> ? () => boolean : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? (value: InferInput<Value>) => boolean : () => boolean : InferProp<Schema> : Mode extends \"input\" ? InferInput<Schema> : InferProp<Schema>;",
+      "type Simplify<T> = {",
+      "    [K in keyof T]: T[K];",
+      "};"
+    ],
+    "CatalogConfig": [
+      "type",
+      "type CatalogConfig = {",
+      "    readonly module?: string;",
+      "    readonly components: Readonly<Record<string, ComponentSchema>>;",
+      "    readonly commands?: Readonly<Record<string, CommandSpec>>;",
+      "    readonly limits?: TreeLimits;",
+      "};"
+    ],
+    "CatalogError": [
+      "value",
+      "declare class CatalogError extends Error {",
+      "    readonly code: CatalogErrorCode;",
+      "    readonly span?: SourceSpan | undefined;",
+      "    constructor(code: CatalogErrorCode, message: string, span?: SourceSpan | undefined);",
+      "}",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "CatalogErrorCode": [
+      "type",
+      "type CatalogErrorCode = \"INVALID_CATALOG_INPUT\" | \"UNKNOWN_COMPONENT\" | \"MISPLACED_COMPONENT\" | \"INVALID_PROP\" | \"INVALID_ACTION_INPUT\" | \"UNKNOWN_COMMAND\" | \"UNSAFE_TREE\" | \"DEPTH_LIMIT\" | \"NODE_LIMIT\" | \"TEXT_LIMIT\";"
+    ],
+    "CatalogRegistry": [
+      "type",
+      "const catalogConfig: unique symbol;",
+      "type CatalogRegistry<C extends CatalogConfig | Catalog> = string extends keyof ConfigOf<C>[\"components\"] ? ReactRegistry : {",
+      "    readonly [Name in keyof ConfigOf<C>[\"components\"]]: ElementType<CatalogComponentProps<C, Name>>;",
+      "};",
+      "ElementType = react.ElementType",
+      "type ConfigOf<C> = C extends CatalogConfig ? C : C extends {",
+      "    readonly [catalogConfig]?: infer Config extends CatalogConfig;",
+      "} ? Config : never;"
+    ],
+    "Command": [
+      "type",
+      "type Command = {",
+      "    readonly type: string;",
+      "    readonly payload?: Readonly<Record<string, Data>>;",
+      "};",
+      "Data = @ts0/core.Data"
+    ],
+    "CommandPropSchema": [
+      "type",
+      "const commandProp: unique symbol;",
+      "type CommandPropSchema<Allowed extends readonly string[] | undefined> = PropSchema<Command & {",
+      "    readonly type: Allowed extends readonly string[] ? Allowed[number] : string;",
+      "}> & {",
+      "    readonly [commandProp]: Allowed;",
+      "};"
+    ],
+    "CommandSpec": [
+      "type",
+      "type CommandSpec = {",
+      "    readonly payload?: PropShape;",
+      "};"
+    ],
+    "CompileTsxOptions": [
+      "type",
+      "type CompileTsxOptions<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly catalog: Catalog<C>;",
+      "    readonly exportName?: string;",
+      "    readonly limits?: Limits;",
+      "    readonly autoImport?: boolean;",
+      "    readonly extraImports?: CompileOptions[\"imports\"];",
+      "};",
+      "CompileOptions = @ts0/core.CompileOptions",
+      "Limits = @ts0/core.Limits"
+    ],
+    "CompiledTsxView": [
+      "type",
+      "type CompiledTsxView<C extends CatalogConfig = CatalogConfig> = StatelessTsxView<C> | StatefulTsxView<C>;"
+    ],
+    "ComponentSchema": [
+      "type",
+      "type ComponentSchema = {",
+      "    readonly props?: PropShape;",
+      "    readonly within?: readonly string[];",
+      "    readonly children?: boolean | {",
+      "        readonly allowed?: readonly string[];",
+      "        readonly max?: number;",
+      "    };",
+      "};"
+    ],
+    "DashboardGenerateContext": [
+      "type",
+      "type DashboardGenerateContext = {",
+      "    readonly id: DashboardSlotSpec;",
+      "    readonly attempt: number;",
+      "    readonly feedback?: RenderErrorInfo;",
+      "    readonly signal?: AbortSignal;",
+      "};"
+    ],
+    "DashboardResolveEvent": [
+      "type",
+      "type DashboardResolveEvent<C extends CatalogConfig = CatalogConfig> = LayoutEvent | ({",
+      "    readonly type: \"widget\";",
+      "    readonly id: string;",
+      "    readonly attempt: number;",
+      "} & AcceptedSlot<C>) | {",
+      "    readonly type: \"widget-retry\";",
+      "    readonly id: string;",
+      "    readonly attempt: number;",
+      "    readonly error: RenderErrorInfo;",
+      "} | {",
+      "    readonly type: \"widget-error\";",
+      "    readonly id: string;",
+      "    readonly attempt: number;",
+      "    readonly error: RenderErrorInfo;",
+      "};",
+      "type LayoutEvent = {",
+      "    readonly type: \"layout\";",
+      "    readonly slots: readonly DashboardSlotSpec[];",
+      "};"
+    ],
+    "DashboardResolveOptions": [
+      "type",
+      "type DashboardResolveOptions<C extends CatalogConfig = CatalogConfig> = Omit<StreamTsxOptions<C>, \"maxSectionBytes\"> & {",
+      "    readonly generate: (ctx: DashboardGenerateContext) => Promise<string> | string;",
+      "    readonly maxAttempts?: number;",
+      "    readonly onEvent?: (event: DashboardResolveEvent<NoInfer<C>>) => void;",
+      "};"
+    ],
+    "DashboardResolveResult": [
+      "type",
+      "type DashboardResolveResult<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly slots: readonly DashboardSlotSpec[];",
+      "    readonly resolved: Map<string, AcceptedSlot<C>>;",
+      "    readonly errors: Map<string, RenderErrorInfo>;",
+      "};"
+    ],
+    "DashboardSlotSpec": ["type", "type DashboardSlotSpec = string;"],
+    "DispatchOrigin": [
+      "type",
+      "type DispatchOrigin<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly node: ValidatedElementNode<C>;",
+      "    readonly prop: string;",
+      "};"
+    ],
+    "InferShape": [
+      "type",
+      "type InferInput<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? InferInput<Inner> : Schema extends BuiltinPropSchema<unknown, infer Input> ? Input : Schema extends ActionPropSchema<PropSchema | undefined> | CommandPropSchema<readonly string[] | undefined> ? InferProp<Schema> : Data;",
+      "Data = @ts0/core.Data",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type InferShape<Shape extends PropShape> = Simplify<ShapeProps<Shape, \"parsed\">>;",
+      "type ShapeMode = \"parsed\" | \"host\" | \"input\";",
+      "type ShapeProps<Shape extends PropShape, Mode extends ShapeMode> = {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? never : K]: ShapeValue<Shape[K], Mode>;",
+      "} & {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? K : never]?: ShapeValue<Shape[K], Mode>;",
+      "};",
+      "type ShapeValue<Schema, Mode extends ShapeMode> = Mode extends \"host\" ? Schema extends OptionalPropSchema<unknown, infer Inner> ? ShapeValue<Inner, \"host\"> : Schema extends CommandPropSchema<readonly string[] | undefined> ? () => boolean : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? (value: InferInput<Value>) => boolean : () => boolean : InferProp<Schema> : Mode extends \"input\" ? InferInput<Schema> : InferProp<Schema>;",
+      "type Simplify<T> = {",
+      "    [K in keyof T]: T[K];",
+      "};"
+    ],
+    "OptionalPropSchema": [
+      "type",
+      "const optionalProp: unique symbol;",
+      "type OptionalPropSchema<T, Inner = PropSchema<T>> = PropSchema<T> & {",
+      "    readonly [optionalProp]: Inner;",
+      "};"
+    ],
+    "ParseTsxSectionsOptions": [
+      "type",
+      "type ParseTsxSectionsOptions = {",
+      "    readonly allowedSlots?: readonly string[];",
+      "    readonly maxSectionBytes?: number;",
+      "    readonly signal?: AbortSignal;",
+      "};"
+    ],
+    "PropSchema": [
+      "type",
+      "type PropSchema<T = unknown> = ((value: unknown) => T) | {",
+      "    readonly parse: (value: unknown) => T;",
+      "};"
+    ],
+    "PropShape": [
+      "type",
+      "type PropShape = Readonly<Record<string, PropSchema>>;"
+    ],
+    "ReactRegistry": [
+      "type",
+      "type ReactRegistry = Readonly<Record<string, ElementType>>;",
+      "ElementType = react.ElementType"
+    ],
+    "RenderErrorInfo": [
+      "type",
+      "type RenderErrorInfo = {",
+      "    readonly code: string;",
+      "    readonly category: Ts0ErrorCategory | \"catalog\" | \"stream\";",
+      "    readonly message: string;",
+      "    readonly span?: SourceSpan;",
+      "    readonly phase?: Ts0Error[\"phase\"];",
+      "};",
+      "SourceSpan = @ts0/core.SourceSpan",
+      "Ts0Error = @ts0/core.Ts0Error",
+      "Ts0ErrorCategory = @ts0/core.Ts0ErrorCategory"
+    ],
+    "RenderResult": [
+      "type",
+      "type RenderResult<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly tree: ValidatedTreeNode<C>;",
+      "    readonly metrics: CallMetrics;",
+      "};",
+      "CallMetrics = @ts0/core.CallMetrics"
+    ],
+    "RenderTreeOptions": [
+      "type",
+      "type RenderTreeOptions<C extends Command = Command, A extends Action = Action, Config extends CatalogConfig = CatalogConfig> = {",
+      "    readonly onCommand?: (command: C, origin: DispatchOrigin<Config>) => unknown;",
+      "    readonly onAction?: (action: A, origin: DispatchOrigin<Config>) => unknown;",
+      "    readonly onError?: (error: RenderErrorInfo) => void;",
+      "};"
+    ],
+    "SafeUrlOptions": [
+      "type",
+      "type SafeUrlOptions = {",
+      "    readonly schemes?: readonly string[];",
+      "    readonly relative?: boolean;",
+      "};"
+    ],
+    "SectionEvent": [
+      "type",
+      "type LayoutEvent = {",
+      "    readonly type: \"layout\";",
+      "    readonly slots: readonly DashboardSlotSpec[];",
+      "};",
+      "type SectionEvent<C extends CatalogConfig = CatalogConfig> = LayoutEvent | ({",
+      "    readonly type: \"section\";",
+      "    readonly id: string;",
+      "} & AcceptedSlot<C>) | {",
+      "    readonly type: \"section-error\";",
+      "    readonly id: string;",
+      "    readonly error: RenderErrorInfo;",
+      "};"
+    ],
+    "SectionStream": [
+      "value",
+      "declare function SectionStream<C extends CatalogConfig>({ stream, slots, catalog, data, exportName, autoImport, limits, extraImports, maxSectionBytes, signal, components, initialSlots, placeholder, errorFallback, onAction, onCommand, onSectionError, }: SectionStreamProps<C>): ReactNode;",
+      "ReactNode = react.ReactNode"
+    ],
+    "SectionStreamProps": [
+      "type",
+      "type ActionForSchema<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? ActionForSchema<Inner> : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? ActionDescriptor & {",
+      "    readonly value: InferredActionValue<InferProp<Value>>;",
+      "} : ActionDescriptor & {",
+      "    readonly value?: never;",
+      "} : never;",
+      "type ActionsOf<C extends CatalogConfig> = C extends unknown ? string extends keyof C[\"components\"] ? Action : {",
+      "    [Name in keyof C[\"components\"]]: ComponentActions<C[\"components\"][Name]>;",
+      "}[keyof C[\"components\"]] : never;",
+      "type CatalogRenderOptions<C extends CatalogConfig> = RenderTreeOptions<CatalogCommand<NoInfer<C>>, ActionsOf<NoInfer<C>>, NoInfer<C>>;",
+      "type ComponentActions<Component extends ComponentSchema> = Component extends {",
+      "    readonly props: infer Shape extends PropShape;",
+      "} ? string extends keyof Shape ? Action : ActionForSchema<Shape[keyof Shape]> : \"props\" extends keyof Component ? Action : never;",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type InferredActionValue<Output> = unknown extends Output ? Data : Output extends Data ? Output : Output extends readonly unknown[] ? Output & readonly Data[] : Output extends object ? Output & Readonly<Record<string, Data>> : never;",
+      "Data = @ts0/core.Data",
+      "type SectionStreamProps<C extends CatalogConfig = CatalogConfig> = StreamTsxOptions<C> & Omit<CatalogRenderOptions<C>, \"onError\"> & {",
+      "    readonly stream: TsxChunkSource;",
+      "    readonly components: CatalogRegistry<NoInfer<C>>;",
+      "    readonly initialSlots?: ReadonlyMap<string, {",
+      "        readonly view: CompiledTsxView<NoInfer<C>>;",
+      "        readonly tree: ValidatedTreeNode<NoInfer<C>>;",
+      "    } | {",
+      "        readonly view?: never;",
+      "        readonly tree: unknown;",
+      "    }>;",
+      "    readonly placeholder?: ReactNode;",
+      "    readonly errorFallback?: ReactNode | ((id: string, error: RenderErrorInfo) => ReactNode);",
+      "    readonly onSectionError?: (id: string, error: RenderErrorInfo) => void;",
+      "};",
+      "ReactNode = react.ReactNode"
+    ],
+    "StatefulTsxView": [
+      "type",
+      "type StatefulTsxView<C extends CatalogConfig> = ViewExports & {",
+      "    readonly initialState: (data?: Arg) => Data;",
+      "    readonly reducer: (state: Data, action: Action) => Data;",
+      "    readonly restoreState: (state: unknown) => Data;",
+      "    render(data: Arg, state: Data): ValidatedTreeNode<C>;",
+      "    renderWithMetrics(data: Arg, state: Data): RenderResult<C>;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "Data = @ts0/core.Data",
+      "type ViewExports = {",
+      "    readonly exports: readonly string[];",
+      "    readonly imports: readonly ImportRef[];",
+      "    readonly exportName: string;",
+      "    sourceOf(node: ValidatedTreeNode): SourceSpan | undefined;",
+      "};",
+      "ImportRef = @ts0/core.ImportRef",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "StatelessTsxView": [
+      "type",
+      "type StatelessTsxView<C extends CatalogConfig> = ViewExports & {",
+      "    readonly initialState?: never;",
+      "    readonly reducer?: never;",
+      "    readonly restoreState?: never;",
+      "    render(data?: Arg): ValidatedTreeNode<C>;",
+      "    renderWithMetrics(data?: Arg): RenderResult<C>;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "type ViewExports = {",
+      "    readonly exports: readonly string[];",
+      "    readonly imports: readonly ImportRef[];",
+      "    readonly exportName: string;",
+      "    sourceOf(node: ValidatedTreeNode): SourceSpan | undefined;",
+      "};",
+      "ImportRef = @ts0/core.ImportRef",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "StreamTsxOptions": [
+      "type",
+      "type StreamTsxOptions<C extends CatalogConfig = CatalogConfig> = CompileTsxOptions<C> & {",
+      "    readonly slots: readonly DashboardSlotSpec[];",
+      "    readonly data?: Arg;",
+      "    readonly maxSectionBytes?: number;",
+      "    readonly signal?: AbortSignal;",
+      "};",
+      "Arg = @ts0/core.Arg"
+    ],
+    "StreamTsxViewOptions": [
+      "type",
+      "type StreamTsxViewOptions<C extends CatalogConfig = CatalogConfig> = CompileTsxOptions<C> & {",
+      "    readonly data?: Arg;",
+      "    readonly pending?: Extract<keyof NoInfer<C>[\"components\"], string>;",
+      "    readonly signal?: AbortSignal;",
+      "};",
+      "Arg = @ts0/core.Arg"
+    ],
+    "TreeLimits": [
+      "type",
+      "type TreeLimits = {",
+      "    readonly maxNodes?: number;",
+      "    readonly maxDepth?: number;",
+      "    readonly maxTextLength?: number;",
+      "};"
+    ],
+    "Ts0View": [
+      "value",
+      "declare function Ts0View<C extends CatalogConfig>(props: Ts0ViewProps<C>): ReactNode;",
+      "ReactNode = react.ReactNode"
+    ],
+    "Ts0ViewProps": [
+      "type",
+      "type ActionForSchema<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? ActionForSchema<Inner> : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? ActionDescriptor & {",
+      "    readonly value: InferredActionValue<InferProp<Value>>;",
+      "} : ActionDescriptor & {",
+      "    readonly value?: never;",
+      "} : never;",
+      "type ActionsOf<C extends CatalogConfig> = C extends unknown ? string extends keyof C[\"components\"] ? Action : {",
+      "    [Name in keyof C[\"components\"]]: ComponentActions<C[\"components\"][Name]>;",
+      "}[keyof C[\"components\"]] : never;",
+      "type CatalogRenderOptions<C extends CatalogConfig> = RenderTreeOptions<CatalogCommand<NoInfer<C>>, ActionsOf<NoInfer<C>>, NoInfer<C>>;",
+      "type ComponentActions<Component extends ComponentSchema> = Component extends {",
+      "    readonly props: infer Shape extends PropShape;",
+      "} ? string extends keyof Shape ? Action : ActionForSchema<Shape[keyof Shape]> : \"props\" extends keyof Component ? Action : never;",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type InferredActionValue<Output> = unknown extends Output ? Data : Output extends Data ? Output : Output extends readonly unknown[] ? Output & readonly Data[] : Output extends object ? Output & Readonly<Record<string, Data>> : never;",
+      "Data = @ts0/core.Data",
+      "type Ts0ViewProps<C extends CatalogConfig = CatalogConfig> = CatalogRenderOptions<C> & {",
+      "    readonly view: CompiledTsxView<C>;",
+      "    readonly data?: Arg;",
+      "    readonly defaultState?: Data;",
+      "    readonly onStateChange?: (state: Data, action: ActionsOf<NoInfer<C>>) => void;",
+      "    readonly components: CatalogRegistry<NoInfer<C>>;",
+      "    readonly fallback?: ReactNode;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "Data = @ts0/core.Data",
+      "ReactNode = react.ReactNode"
+    ],
+    "TsxChunkSource": [
+      "type",
+      "type TsxChunkSource = TsxChunks | ((signal: AbortSignal) => TsxChunks);"
+    ],
+    "TsxChunks": [
+      "type",
+      "type TsxChunks = AsyncIterable<string> | Iterable<string>;"
+    ],
+    "TsxSection": [
+      "type",
+      "type TsxSection = {",
+      "    readonly id: string;",
+      "    readonly source: string;",
+      "};"
+    ],
+    "TsxSectionError": [
+      "value",
+      "declare class TsxSectionError extends Error {",
+      "    readonly code: string;",
+      "    readonly id: string;",
+      "    readonly span?: SourceSpan | undefined;",
+      "    readonly category = \"stream\";",
+      "    constructor(code: string, id: string, message: string, span?: SourceSpan | undefined);",
+      "}",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "ValidatedElementNode": [
+      "type",
+      "const catalogConfig: unique symbol;",
+      "type ValidatedElementNode<out C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly [catalogConfig]?: C;",
+      "    readonly type: string | null;",
+      "    readonly props: Readonly<Record<string, Data>>;",
+      "    readonly children: readonly (string | ValidatedElementNode<C>)[];",
+      "    readonly commands: Readonly<Record<string, CatalogCommand<C>>>;",
+      "    readonly actions?: Readonly<Record<string, ActionDescriptor>>;",
+      "};",
+      "Data = @ts0/core.Data"
+    ],
+    "ValidatedTreeNode": [
+      "type",
+      "type ValidatedTreeNode<C extends CatalogConfig = CatalogConfig> = string | ValidatedElementNode<C> | null;"
+    ],
+    "ViewStreamEvent": [
+      "type",
+      "type ViewStreamEvent<C extends CatalogConfig = CatalogConfig> = {",
+      "    readonly type: \"frame\";",
+      "    readonly tree: ValidatedTreeNode<C>;",
+      "} | {",
+      "    readonly type: \"frame-error\";",
+      "    readonly error: RenderErrorInfo;",
+      "} | {",
+      "    readonly type: \"view\";",
+      "    readonly view: CompiledTsxView<C>;",
+      "    readonly tree: ValidatedTreeNode<C>;",
+      "} | {",
+      "    readonly type: \"error\";",
+      "    readonly error: RenderErrorInfo;",
+      "};"
+    ],
+    "actionFor": [
+      "value",
+      "declare function actionFor(node: ValidatedElementNode, name: string, value?: unknown): Action;"
+    ],
+    "compileTsxView": [
+      "value",
+      "declare function compileTsxView<C extends CatalogConfig>(source: string, options: CompileTsxOptions<C>): CompiledTsxView<C>;"
+    ],
+    "defineCatalog": [
+      "value",
+      "declare function defineCatalog<const C extends CatalogConfig = CatalogConfig>(config: C & Record<Exclude<C extends unknown ? keyof C : never, keyof CatalogConfig>, never>): Catalog<C>;"
+    ],
+    "formatRenderError": [
+      "value",
+      "declare function formatRenderError(error: unknown): RenderErrorInfo;"
+    ],
+    "parseTsxSections": [
+      "value",
+      "declare function parseTsxSections(chunks: TsxChunkSource, options?: ParseTsxSectionsOptions): AsyncGenerator<TsxSection>;"
+    ],
+    "prop": [
+      "value",
+      "const prop: Readonly<{",
+      "    string: () => BuiltinPropSchema<string>;",
+      "    number: () => BuiltinPropSchema<number>;",
+      "    boolean: () => BuiltinPropSchema<boolean>;",
+      "    enum: <const T extends readonly string[]>(values: T) => BuiltinPropSchema<T[number]>;",
+      "    safeUrl: typeof safeUrl;",
+      "    array: typeof array;",
+      "    object: <const Shape extends PropShape>(shape: Shape) => BuiltinPropSchema<InferShape<Shape>, InferInputShape<Shape>>;",
+      "    optional: typeof optional;",
+      "    nullable: typeof nullable;",
+      "    action: typeof action;",
+      "    command: <const Allowed extends readonly string[] | undefined = undefined>(allowed?: Allowed) => CommandPropSchema<Allowed>;",
+      "}>;",
+      "declare function action(): ActionPropSchema<undefined>;",
+      "declare function action<Value extends PropSchema | undefined>(value: Value): ActionPropSchema<Value>;",
+      "declare function array<Item extends PropSchema>(item: Item): BuiltinPropSchema<readonly InferProp<Item>[], readonly InferInput<Item>[]>;",
+      "declare function array<T>(item: PropSchema<T>): BuiltinPropSchema<readonly T[], readonly Data[]>;",
+      "Data = @ts0/core.Data",
+      "declare function nullable<Inner extends PropSchema>(inner: Inner): BuiltinPropSchema<InferProp<Inner> | null, InferInput<Inner> | null>;",
+      "declare function optional<Inner extends PropSchema>(inner: Inner): OptionalPropSchema<InferProp<Inner>, Inner>;",
+      "declare function optional<T>(inner: PropSchema<T>): OptionalPropSchema<T>;",
+      "declare function safeUrl(options?: SafeUrlOptions): BuiltinPropSchema<string>;",
+      "type InferInput<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? InferInput<Inner> : Schema extends BuiltinPropSchema<unknown, infer Input> ? Input : Schema extends ActionPropSchema<PropSchema | undefined> | CommandPropSchema<readonly string[] | undefined> ? InferProp<Schema> : Data;",
+      "Data = @ts0/core.Data",
+      "type InferInputShape<Shape extends PropShape> = Simplify<ShapeProps<Shape, \"input\">>;",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type ShapeMode = \"parsed\" | \"host\" | \"input\";",
+      "type ShapeProps<Shape extends PropShape, Mode extends ShapeMode> = {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? never : K]: ShapeValue<Shape[K], Mode>;",
+      "} & {",
+      "    readonly [K in keyof Shape as Shape[K] extends OptionalPropSchema<unknown, unknown> ? K : never]?: ShapeValue<Shape[K], Mode>;",
+      "};",
+      "type ShapeValue<Schema, Mode extends ShapeMode> = Mode extends \"host\" ? Schema extends OptionalPropSchema<unknown, infer Inner> ? ShapeValue<Inner, \"host\"> : Schema extends CommandPropSchema<readonly string[] | undefined> ? () => boolean : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? (value: InferInput<Value>) => boolean : () => boolean : InferProp<Schema> : Mode extends \"input\" ? InferInput<Schema> : InferProp<Schema>;",
+      "type Simplify<T> = {",
+      "    [K in keyof T]: T[K];",
+      "};"
+    ],
+    "renderTree": [
+      "value",
+      "declare function renderTree<C extends CatalogConfig>(node: ValidatedTreeNode<C>, registry: CatalogRegistry<NoInfer<C>>, options?: CatalogRenderOptions<C>): ReactNode;",
+      "ReactNode = react.ReactNode",
+      "type ActionForSchema<Schema> = Schema extends OptionalPropSchema<unknown, infer Inner> ? ActionForSchema<Inner> : Schema extends ActionPropSchema<infer Value> ? Value extends PropSchema ? ActionDescriptor & {",
+      "    readonly value: InferredActionValue<InferProp<Value>>;",
+      "} : ActionDescriptor & {",
+      "    readonly value?: never;",
+      "} : never;",
+      "type ActionsOf<C extends CatalogConfig> = C extends unknown ? string extends keyof C[\"components\"] ? Action : {",
+      "    [Name in keyof C[\"components\"]]: ComponentActions<C[\"components\"][Name]>;",
+      "}[keyof C[\"components\"]] : never;",
+      "type CatalogRenderOptions<C extends CatalogConfig> = RenderTreeOptions<CatalogCommand<NoInfer<C>>, ActionsOf<NoInfer<C>>, NoInfer<C>>;",
+      "type ComponentActions<Component extends ComponentSchema> = Component extends {",
+      "    readonly props: infer Shape extends PropShape;",
+      "} ? string extends keyof Shape ? Action : ActionForSchema<Shape[keyof Shape]> : \"props\" extends keyof Component ? Action : never;",
+      "type InferProp<Schema> = Schema extends PropSchema<infer T> ? T : never;",
+      "type InferredActionValue<Output> = unknown extends Output ? Data : Output extends Data ? Output : Output extends readonly unknown[] ? Output & readonly Data[] : Output extends object ? Output & Readonly<Record<string, Data>> : never;",
+      "Data = @ts0/core.Data"
+    ],
+    "resolveDashboardSlots": [
+      "value",
+      "declare function resolveDashboardSlots<C extends CatalogConfig>(options: DashboardResolveOptions<C>): Promise<DashboardResolveResult<C>>;"
+    ],
+    "serializeTree": [
+      "value",
+      "declare function serializeTree(tree: ValidatedTreeNode): Data;",
+      "Data = @ts0/core.Data"
+    ],
+    "streamTsxSections": [
+      "value",
+      "declare function streamTsxSections<C extends CatalogConfig>(chunks: TsxChunkSource, options: StreamTsxOptions<C>): AsyncGenerator<SectionEvent<C>>;"
+    ],
+    "streamTsxView": [
+      "value",
+      "declare function streamTsxView<C extends CatalogConfig>(chunks: TsxChunkSource, options: StreamTsxViewOptions<C>): AsyncGenerator<ViewStreamEvent<C>>;"
+    ]
+  },
+  "@ts0/style": {
+    "StyleContext": [
+      "type",
+      "type StyleContext = {",
+      "    readonly slot?: string;",
+      "    readonly element?: string;",
+      "};"
+    ],
+    "StyleDeclarations": [
+      "type",
+      "type StyleDeclarations = Readonly<Record<string, string | number | null>>;"
+    ],
+    "StyleError": [
+      "value",
+      "declare class StyleError extends Error {",
+      "    readonly code: StyleErrorCode;",
+      "    constructor(code: StyleErrorCode, message: string);",
+      "}"
+    ],
+    "StyleErrorCode": [
+      "type",
+      "type StyleErrorCode = \"INVALID_STYLE\" | \"DISALLOWED_PROPERTY\" | \"UNSAFE_VALUE\" | \"STYLE_LIMIT\";"
+    ],
+    "StyleOptions": [
+      "type",
+      "type StyleOptions = {",
+      "    readonly policy?: StylePolicy;",
+      "    readonly context?: StyleContext;",
+      "    readonly maxDeclarations?: number;",
+      "    readonly maxLength?: number;",
+      "};"
+    ],
+    "StylePolicy": [
+      "type",
+      "type StylePolicy = (declarations: StyleDeclarations, context?: StyleContext) => StyleDeclarations | null;"
+    ],
+    "defaultStylePolicy": [
+      "value",
+      "declare function defaultStylePolicy(input: string | StyleDeclarations | null): StyleDeclarations | null;"
+    ],
+    "formatStyle": [
+      "value",
+      "declare function formatStyle(declarations: StyleDeclarations | null | undefined, options?: {",
+      "    maxLength?: number;",
+      "}): string | undefined;"
+    ],
+    "sanitizeStyle": [
+      "value",
+      "declare function sanitizeStyle(input: string | StyleDeclarations | null | undefined, options?: StyleOptions): StyleDeclarations | null;"
+    ],
+    "styleAttribute": [
+      "value",
+      "declare function styleAttribute(input: string | StyleDeclarations | null | undefined, options?: StyleOptions): string | undefined;"
+    ]
+  }
+}
