@@ -85,10 +85,11 @@ const supported = [
     title: "Host capabilities & async",
     body: (
       <p>
-        Explicit named host imports (functions and JSX element types), stateful
-        view reducers (<code>initialState</code> + <code>reducer</code>),
-        streaming TSX views and sections, scoped DOM turns (
-        <code>@ts0/dom</code>), inline style validation (<code>@ts0/style</code>
+        Explicit named host imports (functions and JSX element types), static
+        shared guest modules (<code>modules</code>), stateful view reducers (
+        <code>initialState</code> + <code>reducer</code>), streaming TSX views
+        and sections, scoped DOM turns (<code>@ts0/dom</code>), inline style
+        validation (<code>@ts0/style</code>
         ), and sequential <code>await</code> host effects (
         <code>@ts0/core/async</code> &amp; <code>/durable</code>).
       </p>
@@ -339,9 +340,9 @@ export default function SubsetPage() {
                   <strong className="text-ink">
                     Direct human + AI editing:
                   </strong>{" "}
-                  mapping rendered elements back to TSX lines (
-                  <code>view.sourceOf</code>) and rewriting literals in 0 ms (
-                  <code>replaceLiteral</code>).
+                  mapping rendered elements back to component definitions and
+                  call sites (<code>view.sourceOf</code>) and patching literal
+                  props or text deterministically without an LLM.
                 </li>
                 <li>
                   <strong className="text-ink">
@@ -439,9 +440,9 @@ export default function SubsetPage() {
               Full language reference &amp; open gaps
             </h3>
             <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-muted">
-              Some omissions are deliberate design choices; others are open gaps
-              (like <code>toFixed</code>, <code>flatMap</code>, or multi-module
-              guest composition) tracked openly in our docs.
+              Our docs track deliberate design choices and open gaps such as{" "}
+              <code>toFixed</code>, <code>flatMap</code>, and exporting shared
+              data constants from guest modules.
             </p>
             <ul className="mt-4 space-y-2 text-sm">
               <li>

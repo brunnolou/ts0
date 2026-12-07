@@ -102,12 +102,30 @@ function NextSteps({ items }) {
   )
 }`
 
-const hybridEditSource = `export const View = () => (
-  <AlertCard>
-    <Title text="Q4 Pipeline Health" />
-    <Subtitle text="Enterprise accounts at risk" />
-    <ThresholdBadge threshold={14} count={18} />
-  </AlertCard>
+const alertModuleSource = `type AlertProps = {
+  title: string
+  subtitle: string
+  threshold: number
+  pinned?: boolean
+}
+
+export function AlertCard({ title, subtitle, threshold, pinned }: AlertProps) {
+  return (
+    <Card>
+      <Heading text={title} />
+      <Subtitle text={subtitle} />
+      <ThresholdBadge threshold={threshold} count={18} />
+      <PinTag pinned={pinned === true} />
+    </Card>
+  )
+}`
+
+const hybridEditSource = `import { AlertCard } from "lib:alert"
+export const View = () => (
+  <AlertCard
+    title="Q4 Pipeline Health"
+    subtitle="Enterprise accounts at risk"
+    threshold={14} />
 )`
 
 const pickerSource = `export const initialState = () =>
@@ -171,11 +189,13 @@ const exampleData = [
   {
     id: "hybrid-edit",
     title: "Direct editing without an LLM",
-    api: "view.sourceOf() · jsxLiterals() · replaceLiteral()",
+    api: "modules · view.sourceOf() · jsxElements() · setLiteralProp()",
+    description:
+      "Compose views in three layers with host catalog primitives, a shared guest module (lib:alert), and the local page source. Turn on Inspect to see the component definition and page usage. Edit props directly or toggle Pin to insert and remove the optional pinned prop with zero LLM calls.",
     side: "Frontend",
-    file: "pipeline.ts0.tsx",
+    file: "View.ts0.tsx",
     prompt:
-      "Click any heading, label, or threshold below to edit it in 0 ms — or inspect its exact TSX line for an AI edit.",
+      "Edit the title, subtitle, or threshold, or toggle Pin. ts0 rewrites the page’s <AlertCard /> usage with setLiteralProp(), leaving the shared component module untouched.",
     source: hybridEditSource,
   },
   {
@@ -269,6 +289,7 @@ type LabExample = (typeof exampleData)[number] & {
   hostLines: ColorRange[][]
 }
 export {
+  alertModuleSource,
   exampleData,
   sortSource,
   awaitSource,

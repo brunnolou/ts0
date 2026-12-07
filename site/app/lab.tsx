@@ -87,19 +87,7 @@ function Lab({ examples }: { examples: LabExample[] }) {
                         </h4>
                       </div>
                       <p className="max-w-[65ch] text-[15px] leading-relaxed text-muted">
-                        {example.id === "hybrid-edit" ? (
-                          <>
-                            Once an AI generates a view, users shouldn’t need a
-                            4-second prompt just to fix a title or adjust a
-                            threshold. <BrandText /> tracks each rendered
-                            element’s source span (<code>view.sourceOf</code>)
-                            and rewrites literal text or props in place (
-                            <code>replaceLiteral</code>) with zero LLM
-                            round-trip.
-                          </>
-                        ) : (
-                          <BrandText>{example.description}</BrandText>
-                        )}
+                        <BrandText>{example.description}</BrandText>
                       </p>
                     </div>
                     <div className="min-w-0 border border-rule">

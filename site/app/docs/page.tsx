@@ -39,20 +39,78 @@ const guides = [
     code: 'import { renderTree, streamTsxView } from "@ts0/react"\n\nfor await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton"\n})) {\n  if (event.type === "frame") setPreview(renderTree(event.tree, components))\n  if (event.type === "view") setView(event.view)\n}',
   },
   {
+    name: "guest-modules",
+    title: "Compose shared guest modules",
+    body: "Build malleable apps in three layers with host catalog primitives, shared guest libraries passed in `modules`, and each page’s local view source. Libraries share the host grants and execution budget. Cycles fail at compile time, and `view.modules` lists reachable dependencies. Update a shared module to sync every page that uses it, or fork it into a local copy for one user to customize.",
+    guest: [
+      {
+        label: "Shared guest module",
+        file: "lib:kpi",
+        code: `type KpiProps = { title: string; threshold: number }
+
+export function KpiCard({ title, threshold }: KpiProps) {
+  return (
+    <Card>
+      <Heading>{title}</Heading>
+      <ThresholdBadge value={threshold} />
+    </Card>
+  )
+}`,
+      },
+      {
+        label: "Local guest source",
+        file: "View.ts0.tsx",
+        code: `import { KpiCard } from "lib:kpi"
+
+export const View = () => (
+  <KpiCard title="Pipeline Health" threshold={14} />
+)`,
+      },
+    ],
+    code: `import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+
+const catalog = defineCatalog({
+  components: {
+    Card: { children: true },
+    Heading: { children: true },
+    ThresholdBadge: { props: { value: prop.number() } },
+  },
+})
+
+// kpiModule and pageSource are the guest sources above.
+const view = compileTsxView(pageSource, {
+  catalog,
+  modules: { "lib:kpi": kpiModule },
+  jsxCallSites: true,
+})
+view.modules // ["lib:kpi"]`,
+  },
+  {
     name: "source-edit",
-    title: "Inspect and edit TSX literals",
-    body: "Every admitted element returned by a compiled view keeps its opening-tag source position via `view.sourceOf(node)`. Pair it with `jsxLiterals()` and `replaceLiteral()` from `@ts0/core/source` to let users edit text or primitive props directly in 0 ms without calling an LLM — or pass the exact line number to an AI model for a surgical rewrite.",
-    code: `import { jsxLiterals, replaceLiteral } from "@ts0/core/source"
-import { compileTsxView } from "@ts0/react"
+    title: "Inspect usage vs. component source and edit directly",
+    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when a guest JSX invocation rendered it, the closest `callSite`. Use `jsxElements()` and `setLiteralProp()` from `@ts0/core/source` to insert, update, or remove primitive props without an LLM. Edit the usage to change this instance, or use the definition coordinates and shared module source to change the component. Slice the selected element’s `start` and `end` offsets for exact AI context. For inline literal text, use `jsxLiterals()` and `replaceLiteral()`.",
+    code: `import { jsxElements, setLiteralProp } from "@ts0/core/source"
 
-const view = compileTsxView(source, { catalog })
-const tree = view.render(data)
-const span = view.sourceOf(tree) // { line, column } of the JSX opening tag
+// Continue with the view compiled above.
+if (view.initialState !== undefined) {
+  throw new Error("Expected a stateless view.")
+}
 
-const heading = jsxLiterals(source, { jsx: true }).find(
-  (lit) => lit.kind === "child" && lit.element.line === span?.line
+const tree = view.render()
+const span = view.sourceOf(tree)
+// { module: "lib:kpi", line: 5, column: 5,
+//   callSite: { line: 4, column: 3 } }
+
+const callSite = span?.callSite
+const usage = jsxElements(pageSource, { jsx: true }).find(
+  (el) =>
+    callSite !== undefined && callSite.module === undefined &&
+    el.line === callSite.line && el.column === callSite.column
 )
-const updatedSource = heading ? replaceLiteral(heading, "New title") : source`,
+const updatedPage = usage
+  ? setLiteralProp(usage, "threshold", 20)
+  : pageSource
+// Pass undefined as the value to remove a prop.`,
   },
   {
     name: "dom",
@@ -153,11 +211,33 @@ export default function Docs() {
                       )
                     )}
                 </p>
-                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
-                  <code>
-                    <Highlight code={g.code} lines={syntaxLines(g.code)} />
-                  </code>
-                </pre>
+                {[
+                  ...(g.guest ?? []),
+                  {
+                    label: g.guest ? "Host TypeScript" : undefined,
+                    file: undefined,
+                    code: g.code,
+                  },
+                ].map(({ label, file, code }) => (
+                  <figure key={label ?? g.name} className="mt-4">
+                    {label && (
+                      <figcaption className="border border-rule bg-face px-5 py-2 text-xs font-medium text-muted">
+                        {label}
+                        {file && (
+                          <>
+                            {" "}
+                            · <code>{file}</code>
+                          </>
+                        )}
+                      </figcaption>
+                    )}
+                    <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
+                      <code>
+                        <Highlight code={code} lines={syntaxLines(code)} />
+                      </code>
+                    </pre>
+                  </figure>
+                ))}
               </section>
             ))}
             <a

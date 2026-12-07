@@ -25,9 +25,10 @@ const features = [
     title: "Inspectable & editable",
     description: (
       <>
-        Map any rendered element back to its JSX source span (
-        <code>sourceOf</code>) and patch literal text or props deterministically
-        without an LLM.
+        Map rendered elements to their definitions and call sites (
+        <code>sourceOf</code>), slice exact TSX ranges (<code>jsxElements</code>
+        ), and patch literal props or text (<code>setLiteralProp</code>,{" "}
+        <code>replaceLiteral</code>) without an LLM.
       </>
     ),
     href: "#hybrid-edit",
@@ -232,11 +233,11 @@ export default function Home() {
                 Direct human + AI editing
               </h3>
               <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
-                Prompt-only UI breaks down on small edits. Because <BrandText />{" "}
-                owns the compiler and tree validator, every rendered element
-                maps back to its exact TSX source — so users can edit literals
-                in 0 ms without an LLM, or target a single element for surgical
-                AI changes.
+                Prompt-only UI breaks down on small edits. With{" "}
+                <code>jsxCallSites: true</code>, users can trace a rendered
+                component to its definition and usage, edit literal text and
+                props without an LLM, or send an exact element range (
+                <code>jsxElements</code>) for a targeted AI edit.
               </p>
               <a
                 href="#hybrid-edit"
@@ -307,7 +308,7 @@ export default function Home() {
             <h2 className={sectionTitle}>Run the examples</h2>
             <p className="max-w-[42ch] self-end text-[15px] leading-relaxed text-muted md:justify-self-end">
               This page is the host. Frontend examples compile and render live
-              TSX against React components below — including streaming and 0 ms
+              TSX against React components below — including streaming and
               direct editing. Backend examples run the same interpreter with
               local mock services.{" "}
               <a
