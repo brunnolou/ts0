@@ -21,12 +21,13 @@ jobs:
       - run: pnpm lint:imports
       - run: pnpm typecheck
       - run: pnpm build
+      - run: pnpm check:api
+      - run: pnpm check:size
+      - run: node --test scripts/*.test.mjs
       - run: pnpm build:site
       - run: pnpm check:consumer
       - run: node docs/generate-guest-reference.mjs --check
       - run: pnpm test
-      - run: node --test scripts/prepare-preview.test.mjs
-      - run: pnpm size
       - run: pnpm size:docs --check
 
   browser:
