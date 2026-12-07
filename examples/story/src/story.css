@@ -279,18 +279,53 @@ button:not(:disabled) {
   background: var(--desk);
 }
 
-.composer-actions button[type="submit"]:not(:disabled) {
+.composer-actions
+  :is(button[type="submit"], .story-review-apply):not(:disabled) {
   border-color: var(--shell-brand);
   background: var(--shell-brand);
   color: var(--shell-brand-ink);
 }
 
-.composer-actions button[type="submit"]:not(:disabled):hover {
+.composer-actions
+  :is(button[type="submit"], .story-review-apply):not(:disabled):hover {
   background: color-mix(in oklab, var(--shell-brand) 92%, black);
 }
 
 .composer-actions button:disabled {
   color: var(--muted);
+}
+
+.story-review {
+  @apply mx-4 mb-2 grid shrink-0 gap-2 p-3 text-xs leading-relaxed;
+  border: 1px solid var(--shell-rule);
+  background: var(--shell-tint);
+  color: var(--shell-muted);
+}
+
+.story-review-header {
+  @apply flex flex-wrap items-center justify-between gap-x-2 gap-y-1;
+}
+
+.story-review h3 {
+  @apply text-sm font-semibold;
+  color: var(--shell-ink);
+}
+
+.story-review-preview {
+  @apply min-h-8 rounded-none border-0 bg-transparent p-0 text-xs font-medium underline underline-offset-2;
+  color: var(--shell-accent);
+}
+
+.story-review-preview:hover {
+  color: var(--shell-ink);
+}
+
+.story-review .composer-actions {
+  @apply mt-1 grid grid-cols-2;
+}
+
+.story-review .composer-actions button {
+  @apply min-h-9 px-2 whitespace-normal;
 }
 
 .message {

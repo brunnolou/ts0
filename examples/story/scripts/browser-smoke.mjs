@@ -523,8 +523,12 @@ async function exerciseChat(page) {
   await page.evaluate(() => window.editStory())
   const changedFigure = page.locator("figure h3[data-story-change]")
   await page.evaluate(() => window.finishChat())
-  const apply = page.getByRole("button", { name: "Apply change" })
+  const review = page.getByRole("region", { name: "Review changes" })
+  const apply = review.getByRole("button", { name: "Apply change" })
   await apply.waitFor()
+  await review
+    .getByText("This edit uses web sources.", { exact: false })
+    .waitFor()
   const failure = await page.evaluate(
     () =>
       window.chatRequests[1].messages

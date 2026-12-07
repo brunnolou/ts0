@@ -213,10 +213,12 @@ function ToolCall({
   name,
   error,
   finished,
+  reviewing,
 }: {
   name: string
   error: string | null
   finished: boolean
+  reviewing: boolean
 }) {
   const failed = error !== null
   const [disclosure, setDisclosure] = useState({ failed, open: failed })
@@ -231,11 +233,24 @@ function ToolCall({
     >
       <CollapsibleTrigger>
         <code>{name}</code>
-        <span>{failed ? "Rejected" : finished ? "Done" : "Running"}</span>
+        <span>
+          {failed
+            ? "Rejected"
+            : finished
+              ? "Done"
+              : reviewing
+                ? "Ready"
+                : "Running"}
+        </span>
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <p>
-          {error ?? (finished ? "Tool finished." : "Waiting for tool input.")}
+          {error ??
+            (finished
+              ? "Tool finished."
+              : reviewing
+                ? "The proposed change passed validation."
+                : "Waiting for tool input.")}
         </p>
       </CollapsiblePanel>
     </Collapsible>
@@ -267,12 +282,14 @@ function Messages({
   messages,
   streaming,
   working,
+  reviewId,
   history,
   onRestore,
 }: {
   messages: UIMessage[]
   streaming: boolean
   working: boolean
+  reviewId?: string
   history: StorySnapshot["history"]
   onRestore: (index: number) => void
 }) {
@@ -355,6 +372,7 @@ function Messages({
             name={name === "web_search" ? "Browse the web" : name}
             error={error}
             finished={finished}
+            reviewing={part.toolCallId === reviewId}
           />
         )
       })}
@@ -653,6 +671,7 @@ function Chat({
             messages={messages}
             streaming={status === "streaming"}
             working={busy || (pendingWrite !== undefined && status === "ready")}
+            reviewId={readyReview?.id}
             history={history}
             onRestore={onRestore}
           />
@@ -669,42 +688,6 @@ function Chat({
             ))}
           </div>
         )}
-        {status === "ready" && pendingWrite && editingText && (
-          <p className="tool-call" role="status">
-            Finish editing the report text to continue the assistant's change.
-          </p>
-        )}
-        {readyReview && !editingText && (
-          <div className="tool-call">
-            <p>
-              Review the preview before applying the change from web research.
-            </p>
-            <div className="composer-actions">
-              {onViewPreview && (
-                <Button onClick={onViewPreview}>View preview</Button>
-              )}
-              <Button
-                onClick={() =>
-                  void settleReview(() => ({
-                    declined: true,
-                    error: "The user declined this change. Do not retry it.",
-                  }))
-                }
-              >
-                Decline change
-              </Button>
-              <Button
-                onClick={() =>
-                  void settleReview(async (proposal) =>
-                    reportEdit(await proposal.apply())
-                  )
-                }
-              >
-                Apply change
-              </Button>
-            </div>
-          </div>
-        )}
         {error && (
           <div className="inline-error" role="alert">
             <p>{error.message}</p>
@@ -716,6 +699,50 @@ function Chat({
           </div>
         )}
       </div>
+      {status === "ready" && pendingWrite && editingText && (
+        <p className="story-review" role="status">
+          Finish editing the report text to continue the assistant's change.
+        </p>
+      )}
+      {readyReview && !editingText && (
+        <section className="story-review" aria-labelledby="story-review-title">
+          <div className="story-review-header">
+            <h3 id="story-review-title">Review changes</h3>
+            {onViewPreview && (
+              <Button className="story-review-preview" onClick={onViewPreview}>
+                View preview
+              </Button>
+            )}
+          </div>
+          <p role="status">
+            This edit uses web sources. Check the preview before applying.
+          </p>
+          <div className="composer-actions">
+            <Button
+              aria-label="Decline change"
+              onClick={() =>
+                void settleReview(() => ({
+                  declined: true,
+                  error: "The user declined this change. Do not retry it.",
+                }))
+              }
+            >
+              Decline
+            </Button>
+            <Button
+              aria-label="Apply change"
+              className="story-review-apply"
+              onClick={() =>
+                void settleReview(async (proposal) =>
+                  reportEdit(await proposal.apply())
+                )
+              }
+            >
+              Apply
+            </Button>
+          </div>
+        </section>
+      )}
       <form className="composer" onSubmit={submit}>
         {availability && <p className="availability">{availability}</p>}
         {attachmentError && (
