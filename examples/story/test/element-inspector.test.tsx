@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 import { storySelection, userParts } from "../src/chat-selection"
 import { components } from "../src/components"
 import { ElementInspector } from "../src/element-inspector"
-import { resolveDraft, SourceView } from "../src/source-view"
+import { resolveDraft, shouldAutoCommit, SourceView } from "../src/source-view"
 import { persist, restore } from "../src/storage"
 import { createStory, sourceAt } from "../src/story"
 import type { Story, StoryTree } from "../src/story"
@@ -630,5 +630,20 @@ describe("Story Studio element inspection", () => {
     })
     expect(resolveDraft("external", draft, pending)).toBeUndefined()
     expect(resolveDraft("v2", draft, undefined)).toBeUndefined()
+    expect(
+      shouldAutoCommit({
+        editable: true,
+        dirty: true,
+        activeError: {
+          code: "SYNTAX_ERROR",
+          message: "Unexpected token",
+          line: 1,
+          column: 1,
+        },
+      })
+    ).toBe(false)
+    expect(
+      shouldAutoCommit({ editable: true, dirty: true, pending: undefined })
+    ).toBe(true)
   })
 })

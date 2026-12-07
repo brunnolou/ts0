@@ -135,6 +135,22 @@ function resolveDraft(
   return undefined
 }
 
+function shouldAutoCommit({
+  editable,
+  disabled,
+  dirty,
+  pending,
+  activeError,
+}: {
+  editable: boolean
+  disabled?: boolean
+  dirty: boolean
+  pending?: PendingCommit
+  activeError?: StoryError
+}) {
+  return editable && !disabled && dirty && !pending && !activeError
+}
+
 function SourceCode({
   name,
   source,
@@ -171,14 +187,27 @@ function SourceCode({
   }, [])
 
   useEffect(() => {
-    if (!editable || !onCommit || disabled || !dirty || pending) {
+    if (
+      !onCommit ||
+      !shouldAutoCommit({ editable, disabled, dirty, pending, activeError })
+    ) {
       return
     }
     const timer = setTimeout(() => {
       void onCommit(source, value)
     }, 220)
     return () => clearTimeout(timer)
-  }, [commitCount, dirty, disabled, editable, onCommit, pending, source, value])
+  }, [
+    activeError,
+    commitCount,
+    dirty,
+    disabled,
+    editable,
+    onCommit,
+    pending,
+    source,
+    value,
+  ])
 
   // Toggle the active range without re-rendering every line on hover or selection.
   useLayoutEffect(() => {
@@ -296,7 +325,7 @@ function SourceCode({
               onDraftChange?.({ base: source, value: event.target.value })
             }}
             onBlur={() => {
-              if (onCommit && dirty) {
+              if (onCommit && dirty && !activeError) {
                 void onCommit(source, value)
               }
             }}
@@ -483,5 +512,5 @@ function SourceView({
   )
 }
 
-export { resolveDraft, SourceView }
+export { resolveDraft, shouldAutoCommit, SourceView }
 export type { ModuleDraft, PendingCommit, SourceRange, SourceWrite }
