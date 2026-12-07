@@ -305,7 +305,7 @@ type PlanBox = {
   y1: number
   z: number
   h: number
-  tone?: "accent" | "wall"
+  tone?: "accent" | "wall" | "gate"
   face?: ReactNode
 }
 
@@ -401,6 +401,16 @@ const planBoxes: readonly PlanBox[] = sortBoxes([
     z: slabH,
     h: 22,
     tone: "accent",
+  },
+  {
+    id: "gate-door",
+    x0: 115,
+    y0: 77,
+    x1: 118,
+    y1: 111,
+    z: slabH,
+    h: 19,
+    tone: "gate",
   },
   {
     id: "gate-bot",
@@ -548,14 +558,18 @@ function PlanPrism({ box, ox, oy }: { box: PlanBox; ox: number; oy: number }) {
   const [left, right, top] =
     tone === "accent"
       ? ["fill-brand-shade", "fill-brand-edge", "fill-brand"]
-      : tone === "wall"
-        ? ["fill-shade", "fill-edge", "fill-paper"]
-        : ["fill-shade", "fill-edge", "fill-face"]
+      : tone === "gate"
+        ? ["fill-brand-ink/75", "fill-brand-ink/88", "fill-brand-ink/95"]
+        : tone === "wall"
+          ? ["fill-shade", "fill-edge", "fill-paper"]
+          : ["fill-shade", "fill-edge", "fill-face"]
   return (
     <g
       strokeLinejoin="round"
       strokeWidth={tone === "wall" ? "1.15" : "1.2"}
-      className={tone === "accent" ? "stroke-accent" : "stroke-ink"}
+      className={
+        tone === "accent" || tone === "gate" ? "stroke-accent" : "stroke-ink"
+      }
     >
       <polygon
         points={[e, c, corner(w, d), corner(0, d)].join(" ")}
@@ -606,7 +620,7 @@ const planCallouts: readonly PlanCallout[] = [
   {
     title: "Boundary",
     detail: "Single gate · frozen data",
-    anchor: [116, 74, slabH + 22],
+    anchor: [116.5, 92, slabH + 19],
     elbow: [392, 54],
     endX: 416,
     align: "left",
