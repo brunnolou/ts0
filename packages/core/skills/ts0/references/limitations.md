@@ -177,6 +177,10 @@ for supported syntax and limits.
 **Design.** Story CSS utilities cannot use `element()` or `-moz-element()` to
 draw from another element in the document.
 
+**Design.** Each rendered story can use at most three distinct curated font
+utilities, including variants. The `font-serif`, `font-sans`, and `font-mono`
+system stacks do not count toward this limit.
+
 **Design.** The keyed chat route requires a loopback Vite listener and a
 loopback request. A local proxy or tunnel can satisfy those checks while
 forwarding public traffic. Keep keyed chat local. Shared deployments require

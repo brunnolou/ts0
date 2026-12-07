@@ -5,6 +5,8 @@ import type { Action, TsxChunkSource, ValidatedTreeNode } from "@ts0/react"
 import { catalog } from "./catalog"
 import { datasets } from "./datasets"
 import { createGuestCss, InvalidClass } from "./guest-css"
+import { collectGuestFonts } from "./guest-fonts"
+import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
 import { carryInspections } from "./story-elements"
@@ -30,7 +32,11 @@ type StoryFiles = {
 }
 type StoryChange =
   { source: string } | { find: string; replace: string; module?: string }
-type StoryFrame = { readonly tree: StoryTree; readonly css: string }
+type StoryFrame = {
+  readonly tree: StoryTree
+  readonly css: string
+  readonly fonts: readonly GuestFontId[]
+}
 type StoryProposal = {
   ok: true
   frame: StoryFrame
@@ -282,6 +288,11 @@ async function createStory(
     )
   }
 
+  async function admitStyles(tree: StoryTree) {
+    const css = await validateClasses(tree)
+    return { css, fonts: collectGuestFonts(tree) }
+  }
+
   async function evaluate(
     source: string,
     moduleSources: StoryModules,
@@ -302,14 +313,13 @@ async function createStory(
         "Views with action handlers must export initialState and reducer."
       )
     }
-    const css = await validateClasses(tree)
     return {
       source,
       moduleSources,
       modules: Object.keys(moduleSources),
       state,
       tree,
-      css,
+      ...(await admitStyles(tree)),
       renderMs,
       metrics,
       revision,
@@ -394,7 +404,7 @@ async function createStory(
       const current = () => snapshot === base
       return {
         ok: true as const,
-        frame: { tree: next.tree, css: next.css },
+        frame: { tree: next.tree, css: next.css, fonts: next.fonts },
         current,
         commit(): StoryResult {
           if (!current()) {
@@ -649,12 +659,15 @@ async function createStory(
       signal,
     })) {
       if (event.type === "frame" || event.type === "view") {
-        // A frame with a rejected class keeps the accepted styles.
-        const css = await validateClasses(event.tree).catch(() => snapshot.css)
+        // A frame with a rejected class keeps the accepted CSS and requests no fonts.
+        const styles = await admitStyles(event.tree).catch(() => ({
+          css: snapshot.css,
+          fonts: [],
+        }))
         if (signal.aborted) {
           return
         }
-        yield { tree: event.tree, css }
+        yield { tree: event.tree, ...styles }
       }
     }
   }

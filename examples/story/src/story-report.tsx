@@ -4,6 +4,7 @@ import { renderTree } from "@ts0/react"
 import {
   Fragment,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import type {
   MouseEvent,
 } from "react"
 import { components } from "./components"
+import { loadGuestFonts } from "./guest-fonts"
 import { errorText } from "./story"
 import type { Story, StoryError, StorySnapshot } from "./story"
 import { markStoryTree } from "./story-changes"
@@ -182,6 +184,10 @@ function useStoryReport(
   useLayoutEffect(() => {
     sheet.replaceSync(css)
   }, [sheet, css])
+  const fonts = frame?.fonts ?? snapshot.fonts
+  useEffect(() => {
+    loadGuestFonts(fonts)
+  }, [fonts])
   const report = useCallback(
     (error: StoryError | null) => {
       if (story.read().revision === revision) {

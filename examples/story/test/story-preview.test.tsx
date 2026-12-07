@@ -132,6 +132,40 @@ describe("streamed report previews", () => {
     expect(story.read().changes?.size).toBeGreaterThan(0)
   })
 
+  it("carries fonts from admitted snapshots and drafts without honoring rejected classes", async () => {
+    const story = await createStory(
+      'export const View = () => <p className="font-editorial">Accepted</p>'
+    )
+    const accepted = story.read()
+    expect(accepted.fonts).toEqual(["editorial"])
+    const preview = createStoryPreview(story)
+    const next =
+      'export const View = () => <p className="md:font-display">Draft</p>'
+    await stream(preview, next)
+    expect(preview.read()?.frame?.fonts).toEqual(["display"])
+    const rejected = next.replace(
+      "md:font-display",
+      "md:font-display font-ui font-code dark:font-handwritten"
+    )
+    preview.clear()
+    await stream(preview, rejected)
+    expect(preview.read()?.frame).toMatchObject({
+      css: accepted.css,
+      fonts: [],
+    })
+    await expect(story.write(rejected)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "INVALID_CLASS" },
+    })
+    expect(story.read()).toBe(accepted)
+    const proposal = await story.propose({ source: next }, "Change the font")
+    expect(proposal).toMatchObject({ ok: true, frame: { fonts: ["display"] } })
+    if (proposal.ok) {
+      expect(await proposal.apply()).toEqual({ ok: true })
+      expect(story.read().fonts).toEqual(["display"])
+    }
+  })
+
   it("restores the last accepted report when the final write is rejected", async () => {
     const story = await createStory()
     const accepted = story.read()

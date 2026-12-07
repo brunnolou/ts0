@@ -11,6 +11,10 @@ const seedSource = await readFile(
   new URL("../src/seed-story.tsx", import.meta.url),
   "utf8"
 )
+const { headers } = JSON.parse(
+  await readFile(new URL("../../../vercel.json", import.meta.url), "utf8")
+)
+const storyHeaders = headers.find(({ source }) => source === "/story(/.*)?")
 const output = new URL("../output/", import.meta.url)
 execFileSync("pnpm", ["build", "--mode", "story-smoke"], {
   cwd: root,
@@ -33,10 +37,9 @@ const production = await preview({
   preview: {
     host: "127.0.0.1",
     port: 0,
-    headers: {
-      "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
-    },
+    headers: Object.fromEntries(
+      storyHeaders.headers.map(({ key, value }) => [key, value])
+    ),
   },
 })
 const productionUrl = production.resolvedUrls.local[0]
@@ -51,6 +54,7 @@ async function open(page) {
   })
   await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
   assert.equal(await page.locator(".recharts-surface").count(), 3)
+  assert.equal(await page.locator("head link[data-story-font]").count(), 0)
 }
 
 function optionValues(select) {
@@ -1360,7 +1364,7 @@ async function exerciseObserver(page) {
 async function exerciseGuestCss(page) {
   const find = 'className="max-w-[740px]'
   const close = 'tracking-[-0.04em]">'
-  const added = "p-[13px] md:p-[29px]"
+  const added = "p-[13px] md:p-[29px] md:font-editorial"
   assert.ok(seedSource.includes(find))
   assert.equal(seedSource.split(close).length, 2)
   assert.ok(!seedSource.includes("p-[29px]"))
@@ -1368,7 +1372,7 @@ async function exerciseGuestCss(page) {
   const edited = seedSource
     .replace(
       find,
-      `className={(state.history.length > 0 ? "studio-header bg-[var(--host)]" : "${added}") + " max-w-[740px]`
+      `className={(state.history.length > 0 ? "studio-header bg-[var(--host)] font-handwritten" : "${added}") + " max-w-[740px]`
     )
     .replace(close, 'tracking-[-0.04em]"}>')
     .replace("When the city can’t cool down", "A new headline after dark")
@@ -1394,6 +1398,12 @@ async function exerciseGuestCss(page) {
       })
     )
   }, edited)
+  const fontRequest = page.waitForRequest(
+    (request) => new URL(request.url()).hostname === "fonts.googleapis.com"
+  )
+  await page.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" })
+  )
   await page.goto(productionUrl)
   const shell = page.locator(".studio-header")
   const shellStyle = (node) => {
@@ -1405,6 +1415,17 @@ async function exerciseGuestCss(page) {
     name: "A new headline after dark",
   })
   await changed.waitFor()
+  const fonts = page.locator("head link[data-story-font]")
+  assert.equal(
+    (await fontRequest).url(),
+    "https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&display=swap"
+  )
+  assert.equal(await fonts.count(), 1)
+  assert.equal(await fonts.getAttribute("data-story-font"), "editorial")
+  assert.match(
+    await changed.evaluate((node) => getComputedStyle(node).fontFamily),
+    /^Newsreader,/
+  )
   // The assistant and toolbar wear the site shell; the report keeps its own palette.
   const toolbar = page.locator(".workspace-toolbar")
   const rail = page.getByRole("complementary", { name: "Story assistant" })
@@ -1456,6 +1477,7 @@ async function exerciseGuestCss(page) {
   assert.match(diagnostic, /bg-\[var\(--host\)\]/)
   await page.getByRole("switch", { name: "Canal", checked: false }).waitFor()
   await changed.waitFor()
+  assert.equal(await fonts.count(), 1)
   assert.deepEqual(await sheet.evaluate(readSheet), acceptedCss)
   assert.equal(
     await sheet.evaluate((active) =>
