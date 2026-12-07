@@ -189,16 +189,17 @@ function compilePreview(source: string) {
   }
   const tree = view.render()
   const span = view.sourceOf(tree)
+  const callSite = span?.callSites?.[0]
   if (
     span?.module !== "lib:alert" ||
-    !span.callSite ||
-    span.callSite.module !== undefined
+    !callSite ||
+    callSite.module !== undefined
   ) {
     throw new Error("Expected an alert card rendered from a page call site.")
   }
   return {
     source,
-    span: { ...span, callSite: span.callSite },
+    span: { ...span, callSite },
     preview: renderTree(tree, components),
   }
 }

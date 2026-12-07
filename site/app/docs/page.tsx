@@ -88,7 +88,7 @@ view.modules // ["lib:kpi"]`,
   {
     name: "source-edit",
     title: "Inspect usage vs. component source and edit directly",
-    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when a guest JSX invocation rendered it, the closest `callSite`. Use `jsxElements()` and `setLiteralProp()` from `@ts0/core/source` to insert, update, or remove primitive props without an LLM. Edit the usage to change this instance, or use the definition coordinates and shared module source to change the component. Slice the selected element’s `start` and `end` offsets for exact AI context. For inline literal text, use `jsxLiterals()` and `replaceLiteral()`.",
+    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when guest JSX invocations rendered it, the enclosing `callSites` chain (nearest caller first, across nested modules). Pair those coordinates with `jsxElements()`, `setLiteralProp()`, `renameElement()`, `removeElement()`, and `replaceElement()` from `@ts0/core/source` to patch props or static JSX structure without an LLM — or slice `start..end` for exact AI context. For inline literal text, use `jsxLiterals()` and `replaceLiteral()`.",
     code: `import { jsxElements, setLiteralProp } from "@ts0/core/source"
 
 // Continue with the view compiled above.
@@ -99,9 +99,9 @@ if (view.initialState !== undefined) {
 const tree = view.render()
 const span = view.sourceOf(tree)
 // { module: "lib:kpi", line: 5, column: 5,
-//   callSite: { line: 4, column: 3 } }
+//   callSites: [{ line: 4, column: 3 }] }
 
-const callSite = span?.callSite
+const callSite = span?.callSites?.[0]
 const usage = jsxElements(pageSource, { jsx: true }).find(
   (el) =>
     callSite !== undefined && callSite.module === undefined &&
@@ -110,7 +110,7 @@ const usage = jsxElements(pageSource, { jsx: true }).find(
 const updatedPage = usage
   ? setLiteralProp(usage, "threshold", 20)
   : pageSource
-// Pass undefined as the value to remove a prop.`,
+// Pass undefined to remove a prop, or use renameElement / removeElement / replaceElement.`,
   },
   {
     name: "dom",
