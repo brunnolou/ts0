@@ -34,6 +34,9 @@ function Studio({
   const [chatVisible, setChatVisible] = useState(false)
   const [tab, setTab] = useState("preview")
   const [inspecting, setInspecting] = useState(false)
+  const showInspector = inspecting && tab === "preview"
+  const [editingText, setEditingText] = useState(false)
+  const visibleDraft = editingText ? undefined : draft
   // Small screens hide Inspect and its source pane, so leave the mode there.
   useEffect(() => {
     const narrow = matchMedia("(max-width: 760px)")
@@ -111,14 +114,15 @@ function Studio({
     story,
     snapshot,
     notice?.revision === revision ? notice.error : undefined,
-    inspecting
+    showInspector
       ? {
           onHover: setHovered,
           onPick: (line) => setPicked({ line, revision }),
           onEdit: (edit) => void apply(story.editText(edit)),
+          onEditingChange: setEditingText,
         }
       : undefined,
-    draft
+    visibleDraft
   )
 
   return (
@@ -150,8 +154,17 @@ function Studio({
           initial={messages}
           storage={storage}
           selection={selection}
+          editingText={editingText}
           onSelectionClear={() => setPicked(undefined)}
           onRestore={(index) => void apply(story.restore(index))}
+          onViewPreview={
+            chatVisible || tab !== "preview"
+              ? () => {
+                  setTab("preview")
+                  setChatVisible(false)
+                }
+              : undefined
+          }
         />
         <main className="story-workspace">
           <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
@@ -161,9 +174,11 @@ function Studio({
                 <TabsTab value="source">Source</TabsTab>
               </TabsList>
               <div className="workspace-actions">
-                {draft?.streaming ? (
+                {visibleDraft ? (
                   <span className="render-status stream-status" role="status">
-                    Writing the report…
+                    {visibleDraft.streaming
+                      ? "Writing the report…"
+                      : "Proposed changes"}
                   </span>
                 ) : (
                   <span className="render-status">
@@ -195,9 +210,10 @@ function Studio({
                 </span>
                 <Button
                   className="inspect-button"
-                  aria-pressed={inspecting}
+                  aria-pressed={showInspector}
+                  aria-controls={showInspector ? "story-inspector" : undefined}
                   onClick={() => {
-                    setInspecting(!inspecting)
+                    setInspecting(!showInspector)
                     setHovered(undefined)
                     setTab("preview")
                   }}
@@ -213,25 +229,33 @@ function Studio({
                 </Button>
               </div>
             </div>
-            <TabsPanel className="preview-panel" value="preview">
-              <div
-                className="inspect-layout"
-                data-inspecting={inspecting ? "" : undefined}
-              >
-                <div className="inspect-report">{report}</div>
-                {inspecting && (
+            <div
+              className="workspace-body"
+              data-inspecting={showInspector ? "" : undefined}
+            >
+              <div className="workspace-canvas">
+                <TabsPanel className="preview-panel" value="preview">
+                  {report}
+                </TabsPanel>
+                <TabsPanel className="source-panel" value="source">
+                  <SourceView source={snapshot.source} changed={changed} />
+                </TabsPanel>
+              </div>
+              {showInspector && (
+                <aside
+                  id="story-inspector"
+                  className="workspace-inspector"
+                  aria-label="Inspector"
+                >
                   <SourceView
                     source={snapshot.source}
                     changed={changed}
                     active={hovered ?? selection?.line}
                     follow={selection}
                   />
-                )}
-              </div>
-            </TabsPanel>
-            <TabsPanel className="source-panel" value="source">
-              <SourceView source={snapshot.source} changed={changed} />
-            </TabsPanel>
+                </aside>
+              )}
+            </div>
           </Tabs>
         </main>
       </div>

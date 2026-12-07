@@ -207,9 +207,20 @@ async function exercise(page) {
 
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
-  const pane = page.locator(".inspect-layout .source-view")
+  const inspector = page.getByRole("complementary", { name: "Inspector" })
+  const pane = inspector.getByRole("region", { name: "Story source" })
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
+  assert.equal(
+    await inspector.evaluate((node) => node.closest(".workspace-canvas")),
+    null
+  )
+  assert.equal(
+    await inspector.evaluate((node) => getComputedStyle(node).backgroundColor),
+    await page
+      .locator(".workspace-toolbar")
+      .evaluate((node) => getComputedStyle(node).backgroundColor)
+  )
   const heading = page.locator(".story-preview h1")
   const original = await heading.textContent()
   const title = "The city after dark"
@@ -259,6 +270,12 @@ async function exercise(page) {
   await inspect.click()
   await pane.waitFor()
   const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 820, height: viewport.height })
+  await pane.waitFor()
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    820
+  )
   await page.setViewportSize({ width: 700, height: viewport.height })
   await page
     .locator(".story-preview[data-inspecting]")
@@ -337,6 +354,35 @@ async function exerciseChat(page) {
   await mockChat(page)
   await page.addInitScript(() => {
     window.respondToChat = (send, finish, request) => {
+      if (request === 2 || request === 4) {
+        send({ type: "start-step" })
+        if (request === 2) {
+          send({
+            type: "tool-input-available",
+            toolCallId: "edit",
+            toolName: "edit_story",
+            input: {
+              find: "Average hot nights per district",
+              replace: "Hot nights by district",
+            },
+          })
+        } else {
+          const saved = JSON.parse(localStorage.getItem("ts0-story"))
+          const source = saved.history[saved.at].source.replace(
+            "When the city can’t cool down",
+            "Cooling the city"
+          )
+          send({
+            type: "tool-input-available",
+            toolCallId: "rewrite",
+            toolName: "write_story",
+            input: { source },
+          })
+        }
+        send({ type: "finish-step" })
+        finish()
+        return
+      }
       if (request > 1) {
         const id = "confirmation"
         send({ type: "start-step" })
@@ -379,11 +425,11 @@ async function exerciseChat(page) {
       window.editStory = () =>
         send({
           type: "tool-input-available",
-          toolCallId: "edit",
+          toolCallId: "invalid-edit",
           toolName: "edit_story",
           input: {
-            find: "Average hot nights per district",
-            replace: "Hot nights by district",
+            find: 'className="max-w-[740px]',
+            replace: 'className="space-y-5 max-w-[740px]',
           },
         })
       window.finishChat = () => {
@@ -477,8 +523,30 @@ async function exerciseChat(page) {
   await page.evaluate(() => window.editStory())
   const changedFigure = page.locator("figure h3[data-story-change]")
   await page.evaluate(() => window.finishChat())
-  const apply = page.getByRole("button", { name: "Apply change" })
+  const review = page.getByRole("region", { name: "Review changes" })
+  const apply = review.getByRole("button", { name: "Apply change" })
   await apply.waitFor()
+  await review
+    .getByText("This edit uses web sources.", { exact: false })
+    .waitFor()
+  const failure = await page.evaluate(
+    () =>
+      window.chatRequests[1].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "invalid-edit").output
+  )
+  assert.equal(failure.error.code, "INVALID_CLASS")
+  assert.match(failure.error.message, /space-y-5/)
+  const preview = page.locator(".story-preview[data-draft]")
+  await preview
+    .locator("figure h3")
+    .getByText("Hot nights by district")
+    .waitFor()
+  assert.equal(await savedSource(page), seedSource)
+  assert.equal(
+    await page.getByRole("button", { name: "edit_story Rejected" }).count(),
+    0
+  )
   assert.equal(await changedFigure.count(), 0)
   await apply.click()
   await changedFigure.getByText("Hot nights by district").waitFor()
@@ -524,6 +592,122 @@ async function exerciseChat(page) {
   const changedLines = page.locator(".source-line[data-changed]")
   assert.equal(await changedLines.count(), 1)
   assert.match(await changedLines.textContent(), /<h3 /)
+
+  // Web sources from the previous request do not gate a later rewrite.
+  await prompt.fill("Rewrite the headline.")
+  await prompt.press("Enter")
+  await page.getByRole("button", { name: "write_story Done" }).waitFor()
+  assert.equal(await apply.count(), 0)
+  assert.match(await savedSource(page), /Cooling the city/)
+}
+
+async function exerciseStaleReview(page) {
+  await mockChat(page)
+  await page.addInitScript(() => {
+    window.respondToChat = (send, finish, request) => {
+      const tool = (id, name, input) =>
+        send({
+          type: "tool-input-available",
+          toolCallId: id,
+          toolName: name,
+          input,
+        })
+      send({ type: "start-step" })
+      switch (request) {
+        case 1:
+          tool("retitle", "edit_story", {
+            find: "When the city can’t cool down",
+            replace: "Cooling the city",
+          })
+          break
+        case 3:
+          window.proposeChange = () => {
+            send({
+              type: "source-url",
+              sourceId: "source",
+              url: "https://example.com/",
+              title: "Example source",
+            })
+            tool("old-proposal", "edit_story", {
+              find: "Average hot nights per district",
+              replace: "Outdated proposal",
+            })
+            send({ type: "finish-step" })
+            finish()
+          }
+          return
+        case 4:
+          tool("reread", "read_story", {})
+          break
+        case 5: {
+          const { source } = window.chatRequests[4].messages
+            .at(-1)
+            .parts.find(({ toolCallId }) => toolCallId === "reread").output
+          tool("updated-proposal", "write_story", {
+            source: source.replace(
+              "Average hot nights per district",
+              "District night temperatures"
+            ),
+          })
+          break
+        }
+        default:
+          send({ type: "text-start", id: "confirmed" })
+          send({ type: "text-delta", id: "confirmed", delta: "Done." })
+          send({ type: "text-end", id: "confirmed" })
+      }
+      send({ type: "finish-step" })
+      finish()
+    }
+  })
+  await page.goto(url)
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await prompt.fill("Retitle the story.")
+  await prompt.press("Enter")
+  await page.getByText("Done.", { exact: true }).waitFor()
+
+  await page.getByRole("button", { name: "Inspect" }).click()
+  await prompt.fill("Retitle the chart with web research.")
+  await prompt.press("Enter")
+  await page.waitForFunction(() => typeof window.proposeChange === "function")
+  await page.locator("h1[data-story-line]").dblclick()
+  await page.keyboard.insertText("My new headline")
+  await page.evaluate(() => window.proposeChange())
+  await page
+    .getByText("Finish editing the report text", { exact: false })
+    .waitFor()
+  await page
+    .locator("h1[contenteditable]")
+    .getByText("My new headline")
+    .waitFor()
+  const apply = page.getByRole("button", { name: "Apply change" })
+  assert.equal(await apply.count(), 0)
+  await page.keyboard.press("Enter")
+  const preview = page.locator(".story-preview[data-draft]")
+  await preview
+    .getByText("District night temperatures", { exact: true })
+    .waitFor()
+  const manualSource = seedSource.replace(
+    "When the city can’t cool down",
+    "My new headline"
+  )
+  assert.equal(await savedSource(page), manualSource)
+  const stale = await page.evaluate(
+    () =>
+      window.chatRequests[3].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "old-proposal").output
+  )
+  assert.equal(stale.error.code, "STALE_SOURCE")
+  await apply.click()
+  await page.getByText("Done.", { exact: true }).nth(1).waitFor()
+  assert.equal(
+    await savedSource(page),
+    manualSource.replace(
+      "Average hot nights per district",
+      "District night temperatures"
+    )
+  )
 }
 
 async function savedSource(page) {
@@ -1068,6 +1252,10 @@ try {
           chat.setDefaultTimeout(7_500)
           await exerciseChat(chat)
           await chat.close()
+          const staleReview = await browser.newPage()
+          staleReview.setDefaultTimeout(7_500)
+          await exerciseStaleReview(staleReview)
+          await staleReview.close()
           const streaming = await browser.newPage()
           streaming.setDefaultTimeout(7_500)
           await exerciseStreaming(streaming)

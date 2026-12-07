@@ -43,3 +43,51 @@ it("trims whole conversation turns when an attachment grows the request", () => 
     messages: [latest],
   })
 })
+
+it("keeps the newest source and the stale diagnostic within the hosted limit", () => {
+  const read = (toolCallId: string, source: string) => ({
+    type: "tool-read_story" as const,
+    state: "output-available" as const,
+    toolCallId,
+    input: {},
+    output: { source },
+  })
+  const older = read("older", "à".repeat(45_000))
+  const current = read("current", "é".repeat(45_000))
+  const rejected = {
+    type: "tool-write_story" as const,
+    toolCallId: "stale",
+    state: "output-available" as const,
+    input: { source: "ç".repeat(45_000) },
+    output: { ok: false, error: { code: "STALE_SOURCE" } },
+  }
+  const user: UIMessage = {
+    id: "user",
+    role: "user",
+    parts: [{ type: "text", text: "Rewrite the report." }],
+  }
+  const assistant: UIMessage = {
+    id: "assistant",
+    role: "assistant",
+    parts: [older, rejected, current],
+  }
+  const request = chatRequest([user, assistant], hostedChatBodyBytes)
+  expect(request.messages).toEqual([
+    user,
+    {
+      ...assistant,
+      parts: [
+        {
+          ...older,
+          output: { message: "Superseded by a newer read_story result." },
+        },
+        rejected,
+        current,
+      ],
+    },
+  ])
+  expect(Buffer.byteLength(JSON.stringify(request))).toBeLessThan(
+    hostedChatBodyBytes
+  )
+  expect(assistant.parts[0]).toBe(older)
+})

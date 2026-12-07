@@ -29,6 +29,65 @@ function memoryStorage() {
 }
 
 describe("state across accepted edits", () => {
+  it("reports a class error in the active state before proposing a reset", async () => {
+    const story = await createStory(stateful("{ a: 1 }"))
+    await set(story, { a: 7 })
+    const original = story.read()
+    const source = stateful(
+      "{ a: 1 }",
+      '<p className={state.a === 7 ? "space-y-5" : "p-4"}>{String(state.a)}</p>'
+    )
+    expect(await story.propose({ source }, "reviewed")).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_CLASS" },
+    })
+    expect(story.read()).toBe(original)
+  })
+
+  it("commits the exact admitted proposal with the active interaction state", async () => {
+    const story = await createStory(stateful("{ a: 1 }"))
+    await set(story, { a: 7 })
+    const original = story.read()
+    const proposal = await story.propose(
+      {
+        source: stateful(
+          "{ a: 2 }",
+          '<p className="p-4">{String(state.a)}</p>'
+        ),
+      },
+      "reviewed"
+    )
+    if (!proposal.ok) {
+      throw new Error(proposal.error.message)
+    }
+    expect(story.read()).toBe(original)
+    expect(proposal.frame.tree).toMatchObject({ children: ["7"] })
+    expect(await proposal.apply()).toEqual({ ok: true, kept: true })
+    expect(story.read().tree).toBe(proposal.frame.tree)
+    expect(story.read().css).toBe(proposal.frame.css)
+    expect(story.read().history.revisions.at(-1)?.message).toBe("reviewed")
+  })
+
+  it("rejects a proposal when a later source change wins the commit queue", async () => {
+    const story = await createStory(stateful("{ a: 1 }"))
+    const proposal = await story.propose(
+      { source: stateful("{ a: 2 }") },
+      "reviewed"
+    )
+    if (!proposal.ok) {
+      throw new Error(proposal.error.message)
+    }
+    const newerSource = stateful("{ a: 3 }")
+    const newer = story.write(newerSource)
+    expect(await proposal.apply()).toMatchObject({
+      ok: false,
+      error: { code: "STALE_SOURCE" },
+    })
+    expect(await newer).toEqual({ ok: true })
+    expect(story.read().source).toBe(newerSource)
+    expect(proposal.current()).toBe(false)
+  })
+
   it("keeps the seed's filters across a copy edit", async () => {
     const story = await createStory()
     await story.dispatch(story.read().revision, {
