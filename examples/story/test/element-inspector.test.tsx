@@ -119,6 +119,10 @@ describe("Story Studio element inspection", () => {
         />
       )
     expect(render(active)).toContain('aria-label="title"')
+    expect(render(active)).toContain(
+      "<span>Page usage</span><code>&lt;Section&gt;</code>"
+    )
+    expect(render(active)).not.toContain("<code>View.ts0.tsx:")
     expect(render(2)).toContain("<summary>Style (className)</summary>")
     expect(render(2)).not.toContain('aria-label="Text"')
     expect(render(2)).toMatch(
@@ -263,7 +267,11 @@ describe("Story Studio element inspection", () => {
         follow={target.position}
       />
     )
-    expect(html).toMatch(/data-line="2"[^>]*>.*return &lt;p&gt;Copy/)
+    const line2 =
+      /data-line="2"[^>]*>([\s\S]*?)<\/span>(?=<span class="source-line"|<\/pre>)/.exec(
+        html
+      )?.[1]
+    expect(line2?.replace(/<[^>]+>/g, "")).toContain("return &lt;p&gt;Copy")
   })
 
   it("edits three source tiers and shares, saves and streams the accepted module files", async () => {
@@ -341,6 +349,8 @@ describe("Story Studio element inspection", () => {
     expect(tabs).toContain("View.ts0.tsx")
     expect(tabs).toContain("lib:card")
     expect(tabs).toContain("lib:heading")
+    expect(tabs).toContain('class="tok-keyword"')
+    expect(tabs).toContain('class="tok-entity"')
 
     const memory = new Map<string, string>()
     const storage = {

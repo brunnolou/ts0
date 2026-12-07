@@ -1,27 +1,65 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { SourceSpan } from "@ts0/core"
+import { parse } from "sugar-high/core"
+import * as typescript from "sugar-high/lang/typescript"
 import { sourceAt } from "./story"
 import type { StorySnapshot } from "./story"
-import { entryName, sourceLines } from "./story-elements"
+import { entryName } from "./story-elements"
+
+type SourceRange = {
+  readonly module?: string
+  readonly line: number
+  readonly endLine?: number
+}
 
 type SourceCodeProps = {
   source: string
   changed: ReadonlySet<number>
-  active?: number
+  active?: { readonly start: number; readonly end: number }
   // A new object scrolls to its line again.
   follow?: { readonly line: number }
 }
 const unchanged: ReadonlySet<number> = new Set()
+const syntaxTokens = new Set([
+  "keyword",
+  "string",
+  "entity",
+  "class",
+  "property",
+  "comment",
+  "sign",
+])
+
+type SyntaxSegment = readonly [type: string | undefined, text: string]
+
+function highlightSource(source: string): SyntaxSegment[][] {
+  const normalized = source.replace(/\r\n|[\r\u2028\u2029]/g, "\n")
+  return parse(normalized, typescript).lines.map(({ tokens }) => {
+    const segments: SyntaxSegment[] = []
+    for (const { type, value } of tokens) {
+      if (!value) {
+        continue
+      }
+      const kind = syntaxTokens.has(type) ? type : undefined
+      const previous = segments.at(-1)
+      if (previous && previous[0] === kind) {
+        segments[segments.length - 1] = [kind, previous[1] + value]
+      } else {
+        segments.push([kind, value])
+      }
+    }
+    return segments
+  })
+}
 
 const SourceLines = memo(function SourceLines({
   lines,
   changed,
 }: {
-  lines: readonly string[]
+  lines: readonly SyntaxSegment[][]
   changed: ReadonlySet<number>
 }) {
-  return lines.map((text, index) => (
+  return lines.map((segments, index) => (
     <span
       key={index}
       className="source-line"
@@ -31,7 +69,15 @@ const SourceLines = memo(function SourceLines({
       <span className="source-number" aria-hidden="true">
         {index + 1}
       </span>
-      {text}
+      {segments.map(([kind, text], part) =>
+        kind ? (
+          <span key={part} className={`tok-${kind}`}>
+            {text}
+          </span>
+        ) : (
+          text
+        )
+      )}
       {"\n"}
     </span>
   ))
@@ -45,17 +91,30 @@ function SourceCode({
   follow,
 }: SourceCodeProps & { name: string }) {
   const body = useRef<HTMLPreElement>(null)
-  const lines = useMemo(() => sourceLines(source), [source])
+  const lines = useMemo(() => highlightSource(source), [source])
 
-  // Toggle the active line without re-rendering every line on hover.
+  // Toggle the active range without re-rendering every line on hover or selection.
   useLayoutEffect(() => {
-    const line =
-      active === undefined
-        ? null
-        : body.current?.querySelector(`[data-line="${active}"]`)
-    line?.setAttribute("data-active", "")
-    return () => line?.removeAttribute("data-active")
-  }, [active, source])
+    const pane = body.current
+    if (!pane || !active) {
+      return
+    }
+    const start = Math.max(1, active.start)
+    const end = Math.max(start, active.end)
+    const marked: Element[] = []
+    for (let number = start; number <= end; number++) {
+      const line = pane.querySelector(`[data-line="${number}"]`)
+      if (line) {
+        line.setAttribute("data-active", "")
+        marked.push(line)
+      }
+    }
+    return () => {
+      for (const line of marked) {
+        line.removeAttribute("data-active")
+      }
+    }
+  }, [active?.start, active?.end, source])
 
   useLayoutEffect(() => {
     const pane = body.current
@@ -87,12 +146,12 @@ function SourceView({
 }: {
   snapshot: StorySnapshot
   changed: ReadonlyMap<string | undefined, ReadonlySet<number>>
-  hover?: SourceSpan
-  follow?: SourceSpan
+  hover?: SourceRange
+  follow?: SourceRange
 }) {
   const [navigation, setNavigation] = useState<{
     module?: string
-    follow?: SourceSpan
+    follow?: SourceRange
   }>()
   const selected =
     navigation?.follow === follow ? navigation?.module : follow?.module
@@ -106,7 +165,14 @@ function SourceView({
         name={module ?? entryName}
         source={sourceAt(snapshot, module) ?? snapshot.source}
         changed={changed.get(module) ?? unchanged}
-        active={activeLine?.module === module ? activeLine?.line : undefined}
+        active={
+          activeLine && activeLine.module === module
+            ? {
+                start: activeLine.line,
+                end: activeLine.endLine ?? activeLine.line,
+              }
+            : undefined
+        }
         follow={follow?.module === module ? follow : undefined}
       />
     )
@@ -147,3 +213,4 @@ function SourceView({
 }
 
 export { SourceView }
+export type { SourceRange }

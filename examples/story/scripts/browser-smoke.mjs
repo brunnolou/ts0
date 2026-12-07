@@ -213,12 +213,25 @@ async function exercise(page) {
   await pane.waitFor()
   await page.getByRole("heading", { name: "The hours after sunset" }).click()
   const element = inspector.getByRole("region", { name: "Selected element" })
-  const usage = element.getByRole("button", { name: /Page usage.*<Section>/ })
+  const usage = element.getByRole("button", {
+    name: /^Page usage\s*<Section>$/,
+  })
   assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.ok((await active.count()) > 1)
   assert.match(
-    await active.textContent(),
+    await active.first().textContent(),
     /<Section title="The hours after sunset"/
   )
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.ok((await page.locator("[data-story-instance]").count()) >= 1)
+  const headingDef = element.getByRole("button", {
+    name: /^Element definition\s*<h2>$/,
+  })
+  await headingDef.click()
+  assert.equal(await headingDef.getAttribute("aria-pressed"), "true")
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.ok((await page.locator("[data-story-instance]").count()) >= 2)
+  await usage.click()
   assert.equal(
     await element.getByRole("textbox", { name: "title" }).inputValue(),
     "The hours after sunset"
@@ -254,20 +267,20 @@ async function exercise(page) {
   assert.equal(await heading.getAttribute("contenteditable"), null)
   assert.ok(!(await savedSource(page)).includes(title))
   await page.locator("figure figcaption").first().hover()
-  assert.match(await active.textContent(), /<figcaption /)
+  assert.match(await active.first().textContent(), /<figcaption /)
   await sparkline.locator("circle").hover()
-  assert.match(await active.textContent(), /<circle/)
+  assert.match(await active.first().textContent(), /<circle/)
   await zone("Harbor", true).click()
-  assert.match(await active.textContent(), /<Switch/)
+  assert.match(await active.first().textContent(), /<Switch/)
   await zone("Harbor", true).waitFor()
   await undo.hover()
-  assert.match(await active.textContent(), /<Button/)
+  assert.match(await active.first().textContent(), /<Button/)
   const canopy = await slider.inputValue()
   await slider.focus()
   await slider.press("End")
   assert.equal(await slider.inputValue(), canopy)
   await table.locator("tbody td").first().click()
-  assert.match(await active.textContent(), /<DataTable/)
+  assert.match(await active.first().textContent(), /<DataTable/)
   assert.ok(
     await pane.locator(".source-body").evaluate((node) => node.scrollTop > 0)
   )
@@ -355,18 +368,24 @@ async function exerciseHybridInspector(page) {
   await page.getByRole("heading", { name: "First", exact: true }).click()
   const panel = page.getByRole("region", { name: "Selected element" })
   const trail = panel.getByRole("navigation", { name: "Element provenance" })
-  const definition = trail.getByRole("button", { name: /lib:heading:1 <h2>/ })
+  const definition = trail.getByRole("button", {
+    name: /^Shared component\s*<h2>$/,
+  })
   assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.equal(await page.locator("[data-story-instance]").count(), 1)
   const sourcePane = page.getByRole("region", { name: "Story source" })
   const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
   assert.equal(await activeFile.textContent(), "lib:heading")
-  await trail.getByRole("button", { name: /lib:card:2 <Heading>/ }).click()
+  await trail
+    .getByRole("button", { name: /^Shared component\s*<Heading>$/ })
+    .click()
   assert.equal(await activeFile.textContent(), "lib:card")
   await panel.getByText("title={…}", { exact: true }).waitFor()
-  await trail.getByRole("button", { name: /Page usage.*<Card>/ }).click()
+  await trail.getByRole("button", { name: /^Page usage\s*<Card>$/ }).click()
   assert.equal(await activeFile.textContent(), "View.ts0.tsx")
   assert.equal(
-    await sourcePane.locator("[data-active]").getAttribute("data-line"),
+    await sourcePane.locator("[data-active]").first().getAttribute("data-line"),
     "2"
   )
 

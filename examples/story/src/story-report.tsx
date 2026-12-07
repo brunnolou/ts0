@@ -1,3 +1,4 @@
+import type { SourceSpan } from "@ts0/core"
 import type { JsxElementSpan } from "@ts0/react"
 import { renderTree } from "@ts0/react"
 import {
@@ -24,10 +25,38 @@ import type { StoryDraft } from "./story-preview"
 import type { TextEdit } from "./text-edit"
 
 type Inspector = {
+  selected?: {
+    readonly site?: string
+    readonly origin: JsxElementSpan
+    readonly active?: SourceSpan
+  }
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
   onHover: (position: JsxElementSpan | undefined) => void
-  onPick: (position: JsxElementSpan) => void
+  onPick: (position: JsxElementSpan, site?: string) => void
+}
+
+function sameSpan(a: SourceSpan, b: SourceSpan) {
+  return a.line === b.line && a.column === b.column && a.module === b.module
+}
+
+function sameOrigin(a: JsxElementSpan, b: JsxElementSpan) {
+  if (!sameSpan(a, b)) {
+    return false
+  }
+  const left = a.callSites ?? []
+  const right = b.callSites ?? []
+  return (
+    left.length === right.length &&
+    left.every((site, index) => sameSpan(site, right[index]!))
+  )
+}
+
+function matchesTarget(span: JsxElementSpan, target: SourceSpan) {
+  return (
+    sameSpan(span, target) ||
+    (span.callSites?.some((site) => sameSpan(site, target)) ?? false)
+  )
 }
 
 function markedElement(event: MouseEvent) {
@@ -96,10 +125,12 @@ function useStoryReport(
   // A streamed frame is shown in place of the report, inert and unmarked.
   const frame = draft?.frame
   const drafting = frame !== undefined
-  const inspected = useRef<HTMLElement | SVGElement | null>(null)
+  const hovered = useRef<HTMLElement | SVGElement | null>(null)
+  const previewNode = useRef<HTMLDivElement | null>(null)
   // Runs again when the report replaces a draft, so its marks are observed.
   const observeChanges = useCallback(
     (preview: HTMLDivElement | null) => {
+      previewNode.current = preview
       if (!preview || drafting || !changes?.size) {
         return
       }
@@ -179,20 +210,89 @@ function useStoryReport(
     }
   }, [frame, tree, changes, sourceOf, story, revision, report])
 
-  function inspect(element: HTMLElement | SVGElement | null) {
-    if (inspected.current !== element) {
-      inspected.current?.removeAttribute("data-story-inspected")
-      element?.setAttribute("data-story-inspected", "")
-      inspected.current = element
+  function hoverElement(element: HTMLElement | SVGElement | null) {
+    if (hovered.current !== element) {
+      hovered.current?.removeAttribute("data-story-hovered")
+      element?.setAttribute("data-story-hovered", "")
+      hovered.current = element
     }
     return element ? sites.get(element.dataset.storySite ?? "") : undefined
   }
   const inspecting = inspector !== undefined && frame === undefined
+  const selected = inspector?.selected
   useLayoutEffect(() => {
     if (!inspecting) {
-      inspect(null)
+      hoverElement(null)
     }
   }, [inspecting])
+  useLayoutEffect(() => {
+    const container = previewNode.current
+    if (!container || !inspecting || drafting || !selected) {
+      return
+    }
+    const nodes = [
+      ...container.querySelectorAll<HTMLElement | SVGElement>(
+        "[data-story-site]"
+      ),
+    ]
+    let inspectedNode: HTMLElement | SVGElement | undefined
+    if (selected.site) {
+      const exact = nodes.find(
+        (node) => node.dataset.storySite === selected.site
+      )
+      const span = exact && sites.get(selected.site)
+      if (exact && span && sameOrigin(span, selected.origin)) {
+        inspectedNode = exact
+      }
+    }
+    if (!inspectedNode) {
+      inspectedNode = nodes.find((node) => {
+        const span = sites.get(node.dataset.storySite ?? "")
+        return span ? sameOrigin(span, selected.origin) : false
+      })
+    }
+    const markedInspected: (HTMLElement | SVGElement)[] = []
+    if (inspectedNode) {
+      inspectedNode.setAttribute("data-story-inspected", "")
+      markedInspected.push(inspectedNode)
+    }
+    const markedInstances: (HTMLElement | SVGElement)[] = []
+    const target = selected.active
+    if (target) {
+      const matched = new Set<Element>()
+      for (const node of nodes) {
+        const span = sites.get(node.dataset.storySite ?? "")
+        if (!span || !matchesTarget(span, target)) {
+          continue
+        }
+        let parent = node.parentElement
+        let nested = false
+        while (parent && parent !== container) {
+          if (matched.has(parent)) {
+            nested = true
+            break
+          }
+          parent = parent.parentElement
+        }
+        if (nested) {
+          continue
+        }
+        matched.add(node)
+        if (node !== inspectedNode) {
+          node.setAttribute("data-story-instance", "")
+          markedInstances.push(node)
+        }
+      }
+    }
+    return () => {
+      for (const node of markedInspected) {
+        node.removeAttribute("data-story-inspected")
+      }
+      for (const node of markedInstances) {
+        node.removeAttribute("data-story-instance")
+      }
+    }
+  }, [inspecting, drafting, sites, selected, revision])
   const editing = useRef<ReturnType<typeof startTextEdit> | null>(null)
   const onEditingChange = inspector?.onEditingChange
   useLayoutEffect(
@@ -216,8 +316,8 @@ function useStoryReport(
   const inspection = inspecting && {
     "data-inspecting": "",
     onMouseOver: (event: MouseEvent) =>
-      inspector.onHover(inspect(markedElement(event))),
-    onMouseLeave: () => inspector.onHover(inspect(null)),
+      inspector.onHover(hoverElement(markedElement(event))),
+    onMouseLeave: () => inspector.onHover(hoverElement(null)),
     onDoubleClickCapture: (event: MouseEvent) => {
       const element = markedElement(event)
       const position = element && sites.get(element.dataset.storySite ?? "")
@@ -294,9 +394,10 @@ function useStoryReport(
       if (event.target === editing.current?.element) {
         return
       }
-      const position = inspect(markedElement(event))
+      const target = markedElement(event)
+      const position = hoverElement(target)
       if (position) {
-        inspector.onPick(position)
+        inspector.onPick(position, target?.dataset.storySite)
       }
     },
   }

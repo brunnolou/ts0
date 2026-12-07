@@ -882,6 +882,54 @@ button.message-version {
   background: var(--accent-wash);
 }
 
+.source-body {
+  --tok-keyword: var(--shell-accent);
+  --tok-string: #7c5a10;
+  --tok-entity: #37499e;
+  --tok-class: #9e442c;
+  --tok-property: #26655a;
+  --tok-comment: var(--muted);
+  --tok-sign: #686e7a;
+
+  @variant dark {
+    --tok-keyword: var(--shell-brand);
+    --tok-string: #e7d99a;
+    --tok-entity: #b9c5ff;
+    --tok-class: #ffbeab;
+    --tok-property: #a8dfcf;
+    --tok-comment: #8c94a3;
+    --tok-sign: #9aa2b1;
+  }
+}
+
+.source-body .tok-keyword {
+  color: var(--tok-keyword);
+}
+
+.source-body .tok-string {
+  color: var(--tok-string);
+}
+
+.source-body .tok-entity {
+  color: var(--tok-entity);
+}
+
+.source-body .tok-class {
+  color: var(--tok-class);
+}
+
+.source-body .tok-property {
+  color: var(--tok-property);
+}
+
+.source-body .tok-comment {
+  color: var(--tok-comment);
+}
+
+.source-body .tok-sign {
+  color: var(--tok-sign);
+}
+
 @media (width > 760px) {
   .workspace-body[data-inspecting] {
     grid-template-columns: minmax(0, 1fr) clamp(16rem, 26vw, 24rem);
@@ -1080,6 +1128,18 @@ button.message-version {
 
 .workspace-canvas [data-story-inspected] {
   outline: 2px solid var(--shell-accent);
+  outline-offset: 2px;
+}
+
+.workspace-canvas [data-story-instance] {
+  outline: 1.5px dotted
+    color-mix(in oklab, var(--shell-accent) 65%, transparent);
+  outline-offset: 2px;
+}
+
+.workspace-canvas
+  [data-story-hovered]:not([data-story-inspected]):not([data-story-instance]) {
+  outline: 1.5px solid color-mix(in oklab, var(--shell-accent) 55%, transparent);
   outline-offset: 2px;
 }
 

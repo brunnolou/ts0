@@ -154,6 +154,7 @@ function ElementInspector({
             <Button
               key={index}
               aria-pressed={target === active}
+              title={`${module ?? entryName}:${line}`}
               onMouseDown={(event) => {
                 // Let the click select the layer before a blur edit redraws it.
                 if (document.activeElement?.closest(".inspector-fields")) {
@@ -166,9 +167,7 @@ function ElementInspector({
               }}
             >
               <span>{inspectionRole(target)}</span>
-              <code>
-                {module ?? entryName}:{line} &lt;{target.element.name}&gt;
-              </code>
+              <code>&lt;{target.element.name}&gt;</code>
             </Button>
           )
         })}

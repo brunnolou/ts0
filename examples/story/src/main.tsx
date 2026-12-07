@@ -21,7 +21,7 @@ import { SourceView } from "./source-view"
 import { errorText, sourceAt } from "./story"
 import type { Story, StoryError, StoryDirectResult, StoryResult } from "./story"
 import { changedSourceLines } from "./story-changes"
-import { inspectElement, rebaseInspection } from "./story-elements"
+import { elementAt, inspectElement, rebaseInspection } from "./story-elements"
 import { createStoryPreview } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
 import { useStoryReport } from "./story-report"
@@ -68,6 +68,7 @@ function Studio({
     position: JsxElementSpan
     revision: number
     layer?: number
+    site?: string
   }>()
   const [attachment, setAttachment] = useState<{
     selection: StorySelection
@@ -101,8 +102,33 @@ function Studio({
   )
   const active = inspection?.targets[picked?.layer ?? inspection.active]
   const follow = useMemo(
-    () => active && { ...active.position },
+    () =>
+      active && {
+        ...active.position,
+        endLine: active.element.endLine,
+      },
     [active, picked]
+  )
+  const hoverRange = useMemo(() => {
+    if (visibleDraft?.frame || hovered?.revision !== revision) {
+      return undefined
+    }
+    const element = elementAt(snapshot, hovered.position)
+    return {
+      ...hovered.position,
+      endLine: element?.endLine ?? hovered.position.line,
+    }
+  }, [hovered, revision, snapshot, visibleDraft?.frame])
+  const selectedHighlight = useMemo(
+    () =>
+      inspection && active && picked?.revision === revision
+        ? {
+            site: picked.site,
+            origin: picked.position,
+            active: active.position,
+          }
+        : undefined,
+    [inspection, active, picked, revision]
   )
   const changed = useMemo(
     () => changedSourceLines(tree, changes, sourceOf),
@@ -197,10 +223,11 @@ function Studio({
     notice?.revision === revision ? notice.error : undefined,
     showInspector
       ? {
+          selected: selectedHighlight,
           onHover: (position) => setHovered(position && { position, revision }),
-          onPick: (position) => {
+          onPick: (position, site) => {
             setHovered(undefined)
-            setPicked({ position, revision })
+            setPicked({ position, revision, site })
           },
           onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),
           onEditingChange: setEditingText,
@@ -383,11 +410,7 @@ function Studio({
                   <SourceView
                     snapshot={snapshot}
                     changed={changed}
-                    hover={
-                      !visibleDraft?.frame && hovered?.revision === revision
-                        ? hovered.position
-                        : undefined
-                    }
+                    hover={hoverRange}
                     follow={follow}
                   />
                 </aside>
