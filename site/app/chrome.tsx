@@ -47,6 +47,7 @@ function Header() {
         <div className="flex items-center gap-2">
           <a
             href="https://github.com/brunnolou/ts0"
+            rel="nofollow"
             aria-label="GitHub repository"
             title="GitHub repository"
             className="grid size-10 place-items-center border border-rule bg-paper text-ink transition-colors hover:bg-shade"
