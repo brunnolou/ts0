@@ -14,7 +14,6 @@ import type { UIMessage } from "ai"
 import studioLogo from "../../../site/public/favicon.svg?no-inline"
 import { Chat } from "./chat"
 import { storySelection } from "./chat-selection"
-import type { StorySelection } from "./chat-selection"
 import { ElementInspector } from "./element-inspector"
 import { ShareStory } from "./share-story"
 import { SourceView } from "./source-view"
@@ -69,10 +68,7 @@ function Studio({
     revision: number
     layer?: number
     site?: string
-  }>()
-  const [attachment, setAttachment] = useState<{
-    selection: StorySelection
-    revision: number
+    selectionDismissed?: boolean
   }>()
   const composer = useRef<HTMLTextAreaElement>(null)
   const [editFeedback, setEditFeedback] = useState<{
@@ -100,7 +96,19 @@ function Studio({
       visibleDraft?.frame,
     ]
   )
-  const active = inspection?.targets[picked?.layer ?? inspection.active]
+  const activeLayer = picked?.layer ?? inspection?.active
+  const active =
+    activeLayer === undefined ? undefined : inspection?.targets[activeLayer]
+  const selection = useMemo(() => {
+    if (!active || picked?.selectionDismissed) {
+      return undefined
+    }
+    const { module, line } = active.position
+    const source = sourceAt(snapshot, module)
+    if (source !== undefined) {
+      return storySelection(source, line, active.element, module)
+    }
+  }, [active, picked?.selectionDismissed, snapshot])
   const follow = useMemo(
     () =>
       active && {
@@ -182,9 +190,11 @@ function Studio({
       }
       return (
         origin && {
+          ...current,
           position: origin,
           revision: next.revision,
           layer: current.layer ?? inspection?.active,
+          site: undefined,
         }
       )
     })
@@ -227,7 +237,14 @@ function Studio({
           onHover: (position) => setHovered(position && { position, revision }),
           onPick: (position, site) => {
             setHovered(undefined)
-            setPicked({ position, revision, site })
+            setPicked((current) =>
+              current?.position === position &&
+              current.revision === revision &&
+              current.site === site &&
+              activeLayer === inspection?.active
+                ? current
+                : { position, revision, site }
+            )
           },
           onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),
           onEditingChange: setEditingText,
@@ -264,12 +281,14 @@ function Studio({
           preview={preview}
           initial={messages}
           storage={storage}
-          selection={
-            attachment?.revision === revision ? attachment.selection : undefined
-          }
+          selection={selection}
           composerRef={composer}
           editingText={editingText}
-          onSelectionClear={() => setAttachment(undefined)}
+          onSelectionClear={() =>
+            setPicked(
+              (current) => current && { ...current, selectionDismissed: true }
+            )
+          }
           onRestore={(index) => void apply(story.restore(index))}
           onViewPreview={
             chatVisible || tab !== "preview"
@@ -374,7 +393,16 @@ function Studio({
                       active={active}
                       onSelect={(layer) => {
                         setHovered(undefined)
-                        setPicked((current) => current && { ...current, layer })
+                        if (layer !== activeLayer) {
+                          setPicked(
+                            (current) =>
+                              current && {
+                                ...current,
+                                layer,
+                                selectionDismissed: false,
+                              }
+                          )
+                        }
                       }}
                       onEdit={(update) =>
                         void applyDirect(active.position, () =>
@@ -386,20 +414,11 @@ function Studio({
                         )
                       }
                       onAsk={() => {
-                        const { module, line } = active.position
-                        const source = sourceAt(snapshot, module)
-                        if (source !== undefined) {
-                          setAttachment({
-                            selection: storySelection(
-                              source,
-                              line,
-                              active.element,
-                              module
-                            ),
-                            revision,
-                          })
-                          composer.current?.focus()
-                        }
+                        setPicked(
+                          (current) =>
+                            current && { ...current, selectionDismissed: false }
+                        )
+                        composer.current?.focus()
                       }}
                     />
                   )}

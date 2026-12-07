@@ -132,7 +132,7 @@ function ElementInspector({
   onEdit: Edit
   onAsk: () => void
 }) {
-  const { element, text, literalProps, position } = active
+  const { element, text, literalProps, position, usage } = active
   const removeHint = useId()
   const dynamicProps = [
     ...new Set(
@@ -145,6 +145,21 @@ function ElementInspector({
   const tags = [...proseTags, "blockquote"].includes(element.name)
     ? proseTags
     : []
+  const textValue = text?.value
+  const hasEditableText = text !== undefined && typeof textValue === "string"
+  const hasEditableProps =
+    !element.propEditsBlocked &&
+    literalProps.some(
+      (prop) =>
+        prop.value !== null ||
+        usage ||
+        canOmitCatalogProp(element.name, prop.key)
+    )
+  const hasDirectActions =
+    hasEditableText ||
+    hasEditableProps ||
+    tags.length > 0 ||
+    !element.removeBlocked
   return (
     <section className="element-inspector" aria-label="Selected element">
       <nav className="inspector-trail" aria-label="Element provenance">
@@ -178,12 +193,12 @@ function ElementInspector({
             Edits sync everywhere this component is used.
           </p>
         )}
-        {text && typeof text.value === "string" && (
+        {hasEditableText && (
           <Field className="inspector-prop">
             <FieldLabel>Text</FieldLabel>
             <LiteralInput
               label="Text"
-              value={text.value}
+              value={textValue}
               onCommit={(value) => onEdit(() => replaceLiteral(text, value))}
             />
           </Field>
@@ -257,11 +272,13 @@ function ElementInspector({
           )}
         </div>
       </div>
-      <footer>
-        <Button onClick={onAsk}>
-          Ask AI to edit &lt;{element.name}&gt; (line {position.line})
-        </Button>
-      </footer>
+      {!hasDirectActions && (
+        <footer>
+          <Button onClick={onAsk}>
+            Ask AI to edit &lt;{element.name}&gt; (line {position.line})
+          </Button>
+        </footer>
+      )}
     </section>
   )
 }

@@ -175,9 +175,9 @@ describe("Story Studio element inspection", () => {
 
   it("explains dynamic props and disables removal of a mapped expression", async () => {
     const story = await createStory(
-      'export const View = () => <article>{["p-2", "p-4"].map(c => <p className={c}>Mapped</p>)}</article>'
+      'export const View = () => <article>{["p-2", "p-4"].map(c => <div className={c}>{c}</div>)}</article>'
     )
-    const { targets, active } = trace(story, "p")
+    const { targets, active } = trace(story, "div")
     const target = targets[active]
     expect(target.element.attributes).toContainEqual({
       key: "className",
@@ -197,6 +197,7 @@ describe("Story Studio element inspection", () => {
     expect(html).not.toContain('aria-label="className"')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Remove block<\/button>/)
     expect(html).toContain("Only direct JSX children can be removed.")
+    expect(html).toContain("Ask AI to edit &lt;div&gt; (line 1)")
     expect(
       await apply(story, target, () => removeElement(target.element))
     ).toMatchObject({
@@ -204,6 +205,51 @@ describe("Story Studio element inspection", () => {
       error: { code: "INVALID_INPUT" },
     })
     expect(story.read().history.revisions).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      "editable text",
+      '{["Dynamic"].map(label => <div>Copy</div>)}',
+      "div",
+      'aria-label="Text"',
+    ],
+    [
+      "editable style",
+      '{["Dynamic"].map(label => <div className="italic">{label}</div>)}',
+      "div",
+      'aria-label="className"',
+    ],
+    [
+      "removable literal prop",
+      '{["Dynamic"].map(label => <Box note={null}>{label}</Box>)}',
+      "div",
+      'aria-label="Remove note"',
+    ],
+    [
+      "a tag switcher",
+      '{["Dynamic"].map(label => <p>{label}</p>)}',
+      "p",
+      'aria-label="Text tag"',
+    ],
+    ["a removable block", "<div />", "div", ">Remove block</button>"],
+  ])("hides Ask AI when the target has %s", async (_, child, tag, control) => {
+    const story = await createStory(
+      "function Box({ children }) { return <div>{children}</div> }\n" +
+        `export const View = () => <article>${child}</article>`
+    )
+    const { targets } = trace(story, tag)
+    const html = renderToStaticMarkup(
+      <ElementInspector
+        targets={targets}
+        active={targets[0]}
+        onSelect={noop}
+        onEdit={noop}
+        onAsk={noop}
+      />
+    )
+    expect(html).toContain(control)
+    expect(html).not.toContain("Ask AI to edit")
   })
 
   it("shows a known dynamic prop alongside a spread and explains adjacent text", async () => {

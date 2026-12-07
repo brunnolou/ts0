@@ -223,7 +223,17 @@ async function exercise(page) {
   const pane = inspector.getByRole("region", { name: "Story source" })
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
+  await slider.focus()
   await page.getByRole("heading", { name: "The hours after sunset" }).click()
+  const chip = page.locator(".chat-selection")
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<Section\b/ })
+    .waitFor()
+  assert.equal(
+    await slider.evaluate((node) => node === document.activeElement),
+    true
+  )
   const element = inspector.getByRole("region", { name: "Selected element" })
   const usage = element.getByRole("button", {
     name: /^Page usage\s*<Section>$/,
@@ -352,7 +362,7 @@ async function measureSlider(page) {
 async function exerciseHybridInspector(page) {
   const source = [
     'import { Card } from "lib:card"',
-    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <p className={label ? "italic" : ""}>{label}</p>)}</article>',
+    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}</article>',
   ].join("\n")
   const modules = {
     "lib:card":
@@ -361,6 +371,7 @@ async function exerciseHybridInspector(page) {
     "lib:heading":
       'export const Heading = ({ title }) => <h2 className="font-serif">{title}</h2>',
   }
+  await mockChat(page)
   await page.addInitScript(
     ({ source, modules }) =>
       localStorage.setItem(
@@ -376,9 +387,14 @@ async function exerciseHybridInspector(page) {
     { source, modules }
   )
   await page.goto(url)
-  await page.getByRole("button", { name: "Inspect", exact: true }).click()
+  const inspect = page.getByRole("button", { name: "Inspect", exact: true })
+  await inspect.click()
   await page.getByRole("heading", { name: "First", exact: true }).click()
   const panel = page.getByRole("region", { name: "Selected element" })
+  const chip = page.locator(".chat-selection")
+  const clearChip = chip.getByRole("button", {
+    name: "Remove selected element",
+  })
   const trail = panel.getByRole("navigation", { name: "Element provenance" })
   const definition = trail.getByRole("button", {
     name: /^Shared component\s*<h2>$/,
@@ -389,12 +405,36 @@ async function exerciseHybridInspector(page) {
   const sourcePane = page.getByRole("region", { name: "Story source" })
   const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
   assert.equal(await activeFile.textContent(), "lib:heading")
-  await trail
-    .getByRole("button", { name: /^Shared component\s*<Heading>$/ })
-    .click()
+  await chip.getByText("lib:heading:1 in Heading", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    '<h2 className="font-serif">{title}</h2>'
+  )
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
+  await definition.click()
+  assert.equal(await chip.count(), 0)
+  const headingUsage = trail.getByRole("button", {
+    name: /^Shared component\s*<Heading>$/,
+  })
+  await headingUsage.click()
+  await chip.getByText("lib:card:2 in Card", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    "<Heading title={title} />"
+  )
+  assert.equal(
+    await headingUsage.evaluate((node) => node === document.activeElement),
+    true
+  )
   assert.equal(await activeFile.textContent(), "lib:card")
   await panel.getByText("title={…}", { exact: true }).waitFor()
   await trail.getByRole("button", { name: /^Page usage\s*<Card>$/ }).click()
+  await chip.getByText("Line 2 in View", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    '<Card title="First" count={1} visible />'
+  )
   assert.equal(await activeFile.textContent(), "View.ts0.tsx")
   assert.equal(
     await sourcePane.locator("[data-active]").first().getAttribute("data-line"),
@@ -439,11 +479,41 @@ async function exerciseHybridInspector(page) {
     true
   )
   await panel.getByText("className={…}", { exact: true }).waitFor()
+  const ask = panel.getByRole("button", { name: /Ask AI to edit <div>/ })
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<div\b/ })
+    .waitFor()
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
+  await page.getByText("Mapped", { exact: true }).click()
+  assert.equal(await chip.count(), 0)
+  await ask.click()
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<div\b/ })
+    .waitFor()
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  assert.equal(
+    await prompt.evaluate((node) => node === document.activeElement),
+    true
+  )
+  await inspect.click()
+  await chip.waitFor({ state: "detached" })
+  await inspect.click()
+  await chip.waitFor()
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
   await page.getByText("Remove me", { exact: true }).click()
+  await chip
+    .locator("code")
+    .getByText("<p>Remove me</p>", { exact: true })
+    .waitFor()
   await panel.getByRole("button", { name: "Remove block" }).click()
   await page
     .getByText("Remove me", { exact: true })
     .waitFor({ state: "detached" })
+  await chip.waitFor({ state: "detached" })
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByText("Remove me", { exact: true }).waitFor()
   await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
@@ -989,28 +1059,22 @@ async function exerciseStreaming(page) {
   )
   assert.equal(await page.locator(".inline-error").count(), 0)
 
-  // Point at an element and attach its exact source to Chat.
+  // Picking an element attaches its exact source to Chat.
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
   const table = page.getByRole("table", { name: "District observations" })
   await table.locator("tbody td").first().click()
-  const ask = page.getByRole("button", { name: /Ask AI to edit <DataTable>/ })
-  await ask.click()
-  assert.equal(
-    await prompt.evaluate((node) => node === document.activeElement),
-    true
-  )
   const chip = page.locator(".chat-selection")
   await chip.getByText(/^Line \d+ in DistrictLookup$/).waitFor()
+  assert.equal(
+    await page
+      .getByRole("button", { name: /Ask AI to edit <DataTable>/ })
+      .count(),
+    0
+  )
   const snippet = await chip.locator("code").textContent()
   assert.match(snippet, /^<DataTable\b[\s\S]+\/>$/)
   assert.ok(retitled.includes(snippet))
-  await chip.getByRole("button", { name: "Remove selected element" }).click()
-  await chip.waitFor({ state: "detached" })
-  await ask.click()
-  await chip.waitFor()
-  await inspect.click()
-  await chip.waitFor()
   await prompt.fill("Sort by canopy.")
   await prompt.press("Enter")
   await chip.waitFor({ state: "detached" })
