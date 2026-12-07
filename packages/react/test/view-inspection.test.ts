@@ -343,3 +343,92 @@ describe("view.renderWithMetrics", () => {
     )
   })
 })
+
+describe("guest library components", () => {
+  const source = `import { Box } from "cards"
+export const View = data => <Box count={data}><p>entry</p></Box>`
+  const library = `export const Box = ({count, children}) =>
+  <div><BigNumber count={count}/>{children}</div>`
+  const modules = { cards: library }
+
+  it("locates library tags and entry children after catalog admission", () => {
+    const view = compileStatelessView(source, { catalog, modules })
+    const tree = view.render(3)
+    expect(view.modules).toEqual(["cards"])
+    expect(view.imports).toEqual([
+      { module: catalog.module, name: "BigNumber" },
+    ])
+    expect(view.sourceOf(tree)).toEqual({ module: "cards", line: 2, column: 3 })
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      module: "cards",
+      line: 2,
+      column: 8,
+    })
+    expect(view.sourceOf(child(tree, 1))).toEqual({
+      line: 2,
+      column: columnOf(source, 2, "<p>"),
+    })
+    expect(
+      compileStatelessView(source, { catalog, modules }).sourceOf(tree)
+    ).toBeUndefined()
+    expect(() => view.render("bad")).toThrowError(
+      expect.objectContaining({ span: { module: "cards", line: 2, column: 8 } })
+    )
+  })
+
+  it("attributes guest-result conversion errors to the innermost JSX source", () => {
+    const view = compileStatelessView(source, {
+      catalog,
+      modules: {
+        cards: "export const Box = () =>\n  <BigNumber count={() => 0}/>",
+      },
+    })
+    expect(() => view.render(1)).toThrowError(
+      expect.objectContaining({
+        code: "UNSAFE_DATA",
+        phase: "guest-result",
+        span: { module: "cards", line: 2, column: 3 },
+      })
+    )
+    const entryChild = source.replace(
+      "<p>entry</p>",
+      "<BigNumber count={() => 0}/>"
+    )
+    expect(() =>
+      compileStatelessView(entryChild, { catalog, modules }).render(1)
+    ).toThrowError(
+      expect.objectContaining({
+        code: "UNSAFE_DATA",
+        span: { line: 2, column: columnOf(entryChild, 2, "<BigNumber") },
+      })
+    )
+  })
+
+  it("enforces catalog grants across modules and admits stateful library components", () => {
+    const stateful =
+      source +
+      "\nexport const initialState = () => 0; export const reducer = state => state"
+    const view = compileTsxView(stateful, { catalog, modules })
+    expect(view.initialState?.()).toBe(0)
+    expect(view.render(2, 0)).toEqual(
+      compileStatelessView(source, { catalog, modules }).render(2)
+    )
+    expect(() =>
+      compileTsxView(stateful, {
+        catalog,
+        modules: {
+          cards:
+            library +
+            '\nimport { read } from "svc"; const other = () => read()',
+        },
+        extraImports: { svc: { read: () => 0 } },
+      })
+    ).toThrowError(expect.objectContaining({ code: "UNKNOWN_IMPORT" }))
+    expect(() =>
+      compileTsxView(source, {
+        catalog,
+        modules: { [catalog.module]: library },
+      })
+    ).toThrowError(expect.objectContaining({ code: "INVALID_INPUT" }))
+  })
+})

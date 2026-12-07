@@ -995,6 +995,7 @@ class Parser {
       )
     }
     this.expect("{")
+    const empty = this.cur().kind === "}"
     const specifiers: ParsedImportSpecifier[] = []
     while (this.cur().kind !== "}") {
       if (this.isTypeOnlySpecifier()) {
@@ -1042,6 +1043,11 @@ class Parser {
     }
     this.consumeSemi()
     this.count(importTok)
+    // Inline type specifiers erase the dependency. An explicit empty import
+    // still names a module, even though it declares no local bindings.
+    if (!empty && specifiers.length === 0) {
+      return
+    }
     this.imports.push({
       module: moduleTok.value as string,
       specifiers,

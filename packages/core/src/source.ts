@@ -1,4 +1,4 @@
-import { bind } from "./bind.js"
+import { link } from "./link.js"
 import {
   assertNotActiveGuest,
   assertString,
@@ -63,21 +63,9 @@ function declarationPrefixLength(
  */
 function compilePreview(source: string, options?: PreviewOptions): Program {
   assertNotActiveGuest()
-  const { limits, imports, implicit, jsx, jsxFallback } = readPreviewInputs(
-    source,
-    options
-  )
-  const scanned = scan(source, limits, jsx)
-  const parsed = parse(source, scanned, limits, jsx)
-  const bound = bind(
-    source,
-    parsed,
-    imports.allowed,
-    implicit,
-    imports.jsx,
-    jsxFallback
-  )
-  return createProgram(source, bound, limits, imports)
+  const inputs = readPreviewInputs(source, options)
+  const { bound, modules } = link(inputs)
+  return createProgram(source, bound, inputs.limits, inputs.imports, modules)
 }
 
 type LiteralValue = string | number | boolean | null

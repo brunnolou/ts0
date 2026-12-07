@@ -770,6 +770,7 @@ describe("errors", () => {
       CLOSURE_MUTATION: "binding",
       NON_CONSTANT_INIT: "binding",
       MISSING_EXPORT: "binding",
+      IMPORT_CYCLE: "binding",
       UNKNOWN_IMPORT: "capability",
       IMPORT_NOT_VALUE: "capability",
       REENTRY_FORBIDDEN: "capability",

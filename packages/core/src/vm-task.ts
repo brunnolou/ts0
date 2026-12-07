@@ -162,7 +162,8 @@ const startTask: TaskExecutor = function* (
   )
   const fn = fnAt(ctx, fnId, 0)
   try {
-    const height = enterFunction(ctx, fn, fn.offset)
+    budget.chargeFuel(1, source, fn.offset)
+    const height = enterFunction(ctx, fn)
     try {
       const frame = bindFnFrame(ctx, fn, args, [])
       const signal = yield* execTaskStmts(ctx, fn.body, frame)

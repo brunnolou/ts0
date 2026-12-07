@@ -31,7 +31,7 @@ A guest that keeps local state exports `initialState(data)` and `reducer(state, 
 
 - **Persist** with `defaultState` (a decoded snapshot) and `onStateChange(next, action)`. Store the snapshot next to its guest source.
 - **Step state yourself** with `view.initialState(data)`, `view.reducer(state, action)`, `view.render(data, state)` and `view.restoreState(snapshot)` when the host must check a state before publishing it. `view.initialState !== undefined` tells the two kinds apart.
-- A stateful guest can reference only catalog imports, never `extraImports` functions. Section streams and dashboard slots take stateless views only.
+- A stateful guest and its libraries can reference only catalog elements as host imports. Section streams and dashboard slots take stateless views only.
 
 ## Without `Ts0View`
 
@@ -46,7 +46,7 @@ A guest that keeps local state exports `initialState(data)` and `reducer(state, 
 
 `view.renderWithMetrics(data)`, or `view.renderWithMetrics(data, state)` for a stateful view, returns `{ tree, metrics }` from one guest call: the same validated tree as `render`, with `fuelUsed`, `maxFuel`, `peakMemory` and `maxMemory`. Use it wherever the host accepts a new source, and keep the metrics with the accepted view. A view that hits a limit throws with no metrics, so report the last accepted view's numbers with the error.
 
-`view.sourceOf(node)` returns the 1-based `{ line, column }` of the JSX opening tag that created an element of a tree this view returned, including elements built inside a guest component. Use it to highlight the code behind a selected element, or to send the model that line when the user asks to change one element. A position inside a guest component names that line, not the call site that used the component. Text, fragments, copied records and nodes from another view return `undefined`.
+`view.sourceOf(node)` returns the 1-based `{ line, column }` of the JSX opening tag that created an element of a tree this view returned, including elements built inside a guest component. For an imported component, use the additional `module` key to select its library source. Use it to highlight the code behind a selected element, or to send the model that line when the user asks to change one element. A position inside a guest component names that line, not the call site that used the component. Text, fragments, copied records and nodes from another view return `undefined`.
 
 <!-- consumer: skill-inspect-view.ts -->
 

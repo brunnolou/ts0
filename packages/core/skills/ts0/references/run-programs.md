@@ -57,7 +57,7 @@ export { compileRule, describeFailure }
 - **Wait.** Root calls are synchronous. An import that returns a promise fails with `PROMISE_FORBIDDEN`, after the host function has already run. Use `compileAsync` ([async-dom-style.md](async-dom-style.md)).
 - **Call back in.** A host import cannot call the program again (`REENTRY_FORBIDDEN`). Return data and call again.
 - **Keep state between calls.** A program has no top-level `let` and its constants cannot call functions. The host owns state and passes it in.
-- **Import another guest module.** All guest code for one program lives in one source.
+- **Load arbitrary code.** Synchronous guest imports resolve to exact keys in the host’s `modules` source record or its host grants.
 
 The [guest reference](guest-reference.md) lists the syntax and built-ins, and [limitations.md](limitations.md) lists the rest.
 

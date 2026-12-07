@@ -59,14 +59,46 @@ it into the project's agent skills. Sync finds it through `@ts0/core` or
 - Unknown fields in `options` or `options.limits` raise `INVALID_LIMIT` and suggest a supported spelling.
 - A string in `options.imports` names an element type usable only as a JSX tag. With `jsx: true`, a tag bound to that import constructs a `{ type, props, children }` descriptor in the VM. String entries require `jsx: true`. Function imports remain callable.
 - Set `options.implicitImports` to a module-to-names map such as `{ "@ui": ["Text"] }` to make selected `options.imports` bindings available without an import declaration. Guest bindings take precedence. Referenced bindings appear in `Program.imports`.
-- `Program.exports`: sorted exported function names
+- `Program.exports`: sorted exported function names from the entry source
 - `Program.imports` is a static dependency list of referenced host functions and element types. It is sorted and deduplicated by `{ module, name }`, using the imported name for aliases.
 - `Program.call(exportName, args?)`: accepts top-level `Arg` (`Data | undefined`) values (nested arrays forbid `undefined`; `undefined`-valued record fields are omitted across the boundary) and returns deeply frozen `Arg`
 - `Program.callWithMetrics(exportName, args?)` returns the same value in a `CallResult` with frozen `CallMetrics` containing `fuelUsed`, `maxFuel`, `peakMemory`, and `maxMemory`. Memory is measured in engine units, and the peak includes argument and result conversion.
 - `currentCallSpan()` returns the frozen, 1-based `SourceSpan` of the guest call site during a synchronous host import. Outside that import it returns `undefined`.
 - `program.jsxElementSpan(value)` returns the frozen, 1-based `SourceSpan` of the opening `<` for an intrinsic or imported element record from that program. With `{ jsx: true, jsxCallSites: true }`, the point also has a frozen `callSite` point when a guest JSX call was active during creation. Copies, deserialized records, fragments and records from other programs return `undefined`.
-- `Ts0Error`: structured compile/runtime/boundary error with `code: Ts0ErrorCode`, derived `category: Ts0ErrorCategory`, and optional 1-based `{ line, column }` point `span`
+- `Ts0Error`: structured compile/runtime/boundary error with `code: Ts0ErrorCode`, derived `category: Ts0ErrorCategory`, and optional 1-based `{ line, column, module? }` point `span`
 - Import result conversion errors use the guest call-site span. Exported guest result conversion errors include `phase: "guest-result"`. Exceptions from inside the host callback propagate unchanged.
+
+### Shared guest source
+
+Pass a read-only record of guest source strings in `modules`. Each import
+specifier matches a key exactly. A library can import another library, refer
+to its own private declarations, and use the same host grants as the entry.
+Guest functions can be called, used as TSX tags, or passed as guest callbacks.
+
+<!-- consumer: core-modules.ts -->
+
+```ts
+import { compile } from "@ts0/core"
+
+const modules = { scoring: "export const score = amount => amount * 2" }
+const entry =
+  'import { score } from "scoring"; export const total = n => score(n) + 1'
+const program = compile(entry, { modules })
+program.call("total", [3]) // 7
+program.modules // ["scoring"]
+```
+
+`program.modules` lists the sorted reachable keys. `program.imports` includes
+host imports throughout those sources. The registry admits 64 keys of up to
+256 UTF-16 code units each. The entry and each distinct reachable library
+count toward one `maxSourceLength`. Initializers share one compile budget.
+Each call shares one fuel, memory and stack budget across all guest functions.
+
+Recompile with updated library text to pick up a shared edit. To fork a
+library for one entry, keep its source in that host's local revision and
+compile with the local copy. Existing programs retain their compiled revision.
+A span inside a library identifies its exact key in `span.module`. An entry
+span contains only `line` and `column`.
 
 Guest arguments and import replies are already-decoded data. Cap untrusted
 payload bytes at the transport before decoding, and cap record members and

@@ -1,6 +1,8 @@
 import {
   ARRAY_METHOD_REPLACEMENTS,
   escapeErrorIdent,
+  type DiagnosticSource,
+  type JsxCall,
   makeError,
   Ts0Error,
 } from "./errors.js"
@@ -56,7 +58,8 @@ type HostCallFn = (
   importIndex: number,
   args: readonly VMValue[],
   budget: Budget,
-  offset: number
+  offset: number,
+  source: DiagnosticSource
 ) => VMValue
 
 type TaskRequest = {
@@ -84,8 +87,8 @@ type CallFnImpl = (
 ) => VMValue
 
 type Ctx = {
-  jsxCall?: number
-  readonly source: string
+  jsxCall?: JsxCall
+  readonly source: DiagnosticSource
   readonly mod: BoundModule
   readonly readConst: (slot: number) => VMValue
   readonly hostCall: HostCallFn
@@ -178,7 +181,7 @@ function checkSlotCount(ctx: Ctx, count: number, offset: number): void {
 function allocSlots(
   count: number,
   budget: Budget,
-  source: string,
+  source: DiagnosticSource,
   offset: number
 ): (SlotCell | undefined)[] {
   if (count === 0) {
@@ -230,7 +233,19 @@ function callFunction(
   offset: number
 ): VMValue {
   const fn = fnAt(ctx, fnId, offset)
-  const height = enterFunction(ctx, fn, offset)
+  ctx.budget.chargeFuel(1, ctx.source, offset)
+  if (fn.source !== undefined && fn.source !== ctx.source) {
+    ctx = createCtx(
+      fn.source,
+      ctx.mod,
+      ctx.readConst,
+      ctx.hostCall,
+      ctx.budget,
+      ctx.allowCalls,
+      ctx.jsxCall
+    )
+  }
+  const height = enterFunction(ctx, fn)
   try {
     const frame = bindFnFrame(ctx, fn, args, captures)
     const signal = execStmts(ctx, fn.body, frame)
@@ -240,9 +255,8 @@ function callFunction(
   }
 }
 
-function enterFunction(ctx: Ctx, fn: BoundFn, offset: number): number {
+function enterFunction(ctx: Ctx, fn: BoundFn): number {
   const { budget, source } = ctx
-  budget.chargeFuel(1, source, offset)
   checkSlotCount(ctx, fn.slotCount, fn.offset)
   const height =
     Number.isSafeInteger(fn.stackHeight) && fn.stackHeight > 0
@@ -306,27 +320,23 @@ function callClosure(
 }
 
 function createCtx(
-  source: string,
+  source: DiagnosticSource,
   mod: BoundModule,
   readConst: (slot: number) => VMValue,
   hostCall: HostCallFn,
   budget: Budget,
-  allowCalls: boolean
+  allowCalls: boolean,
+  jsxCall?: JsxCall
 ): Ctx {
   const ctx: Ctx = {
+    jsxCall,
     source,
     mod,
     readConst,
     hostCall,
     budget,
     allowCalls,
-    invoke: (fn: VMClosure, args: readonly VMValue[]) =>
-      callClosure(
-        ctx,
-        fn,
-        args,
-        fn.builtinName !== undefined ? 0 : fnAt(ctx, fn.fnId, 0).offset
-      ),
+    invoke: (fn, args, offset) => callClosure(ctx, fn, args, offset ?? 0),
     callFn: allowCalls
       ? (fnId, args, captures, offset) =>
           callFunction(ctx, fnId, args, captures, offset)
@@ -338,13 +348,14 @@ function createCtx(
             offset
           ),
   }
-  const calls = mod.jsxCalls
-  if (allowCalls && calls !== undefined) {
+  if (allowCalls && mod.jsxCalls !== undefined) {
+    const calls = mod.jsxCalls.get(source)
     const run = ctx.callFn
     // All guest call paths enter here with their arguments already evaluated.
     ctx.callFn = (id, args, captures, offset) => {
       const previous = ctx.jsxCall
-      ctx.jsxCall = calls.get(offset) ?? previous
+      const next = calls?.get(offset)
+      ctx.jsxCall = next === undefined ? previous : { source, offset: next }
       try {
         return run(id, args, captures, offset)
       } finally {
@@ -810,7 +821,7 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
     case "callImport":
       return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) => {
         budget.chargeFuel(1, source, expr.offset)
-        return ctx.hostCall(expr.importIndex, args, budget, expr.offset)
+        return ctx.hostCall(expr.importIndex, args, budget, expr.offset, source)
       })
     case "callBuiltin": {
       if (!ctx.allowCalls) {
@@ -1303,7 +1314,7 @@ function evalModuleConsts(
       offset
     )
   }
-  const ctx = createCtx(
+  let ctx = createCtx(
     source,
     mod,
     (slot) => constSlots[slot]?.value,
@@ -1314,7 +1325,11 @@ function evalModuleConsts(
   const frame: Frame = { slots: constSlots, captures: [], ret: undefined }
   try {
     for (const c of mod.consts) {
-      budget.chargeFuel(1, source, c.offset)
+      const origin = c.source ?? source
+      if (ctx.source !== origin) {
+        ctx = createCtx(origin, mod, ctx.readConst, hostCall, budget, false)
+      }
+      budget.chargeFuel(1, origin, c.offset)
       bindParam(ctx, c.param, evalExpr(ctx, c.init, frame), frame)
     }
   } catch (e) {

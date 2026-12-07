@@ -319,10 +319,12 @@ type CompileTsxOptions<C extends CatalogConfig = CatalogConfig> = {
   readonly limits?: Limits
   readonly jsxCallSites?: boolean
   readonly autoImport?: boolean
+  readonly modules?: CompileOptions["modules"]
   readonly extraImports?: CompileOptions["imports"]
 }
 
 type ViewExports = {
+  readonly modules: readonly string[]
   readonly exports: readonly string[]
   readonly imports: readonly ImportRef[]
   readonly exportName: string

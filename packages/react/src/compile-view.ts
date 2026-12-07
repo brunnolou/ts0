@@ -26,7 +26,11 @@ import {
   type RenderResult,
 } from "./types.js"
 
-type ViewSource = { source: string; catalog: object }
+type ViewSource = {
+  source: string
+  catalog: object
+  modules?: CompileTsxOptions["modules"]
+}
 
 // Keep the unparsed prop data for revalidation across a serialization boundary.
 const treeSources = new WeakMap<object, { raw: Data; origin: ViewSource }>()
@@ -192,6 +196,7 @@ function compileView<C extends CatalogConfig>(
     }
   }
   const compileOptions = {
+    modules: options.modules,
     jsx: true,
     jsxCallSites: frame === undefined && options.jsxCallSites,
     imports,
@@ -234,7 +239,7 @@ function compileView<C extends CatalogConfig>(
       )
     }
   }
-  const origin: ViewSource = { source, catalog }
+  const origin: ViewSource = { source, catalog, modules: options.modules }
   function admit(raw: Arg): ValidatedTreeNode<C> {
     try {
       const tree = validateCatalogTree(catalog, raw)
@@ -262,6 +267,7 @@ function compileView<C extends CatalogConfig>(
   }
   const metadata = {
     exports: program.exports,
+    modules: program.modules,
     imports: program.imports,
     exportName,
   }

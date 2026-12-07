@@ -1,4 +1,4 @@
-import type { ImportRef, JsxSite } from "./errors.js"
+import type { DiagnosticSource, ImportRef, JsxSite } from "./errors.js"
 
 /** Token kinds produced by the ts0 lexical scanner. */
 type TokenKind =
@@ -616,6 +616,7 @@ type BoundStmt = { readonly awaitCall?: true } & (
 
 /** Compiled module-level constant initializer (must be call-free). */
 type BoundConst = {
+  readonly source?: DiagnosticSource
   readonly param: BoundParam
   readonly init: BoundExpr
   readonly offset: number
@@ -623,6 +624,7 @@ type BoundConst = {
 
 /** Compiled function stored once in `BoundModule.functions` by ID. */
 type BoundFn = {
+  readonly source?: DiagnosticSource
   readonly id: number
   readonly name: string
   readonly params: readonly BoundParam[]
@@ -636,7 +638,7 @@ type BoundFn = {
 
 /** Complete bound module ready for VM execution and host boundary wiring. */
 type BoundModule = {
-  readonly jsxCalls?: ReadonlyMap<number, number>
+  readonly jsxCalls?: ReadonlyMap<DiagnosticSource, ReadonlyMap<number, number>>
   readonly imports: readonly ImportRef[]
   readonly exports: readonly string[]
   readonly exportFnIds: ReadonlyMap<string, number>

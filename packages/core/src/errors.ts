@@ -43,6 +43,8 @@ type CompileOptions = {
   readonly imports?: Readonly<
     Record<string, Readonly<Record<string, HostFn | string>>>
   >
+  /** Exact module specifiers mapped to synchronous guest source. */
+  readonly modules?: Readonly<Record<string, string>>
   readonly implicitImports?: Readonly<Record<string, readonly string[]>>
   readonly limits?: Limits
 }
@@ -75,16 +77,27 @@ type JsxImports = {
   readonly callSites: boolean
 }
 
+type ModuleSource = { readonly text: string; readonly module: string }
+type DiagnosticSource = string | ModuleSource
+
+type JsxCall = {
+  readonly source: DiagnosticSource
+  readonly offset: number
+}
+
 type JsxSite = {
+  readonly source: DiagnosticSource
   /** The owning program's JSX imports, compared by reference. */
   readonly jsx: JsxImports
-  readonly call?: number
+  readonly call?: JsxCall
   readonly offset: number
   readonly type?: string
 }
 
 /** Compiled ts0 module exposing named exports and static import dependencies. @experimental */
 type Program = {
+  /** Sorted keys of transitively imported guest modules. */
+  readonly modules: readonly string[]
   readonly exports: readonly string[]
   readonly imports: readonly ImportRef[]
   call(exportName: string, args?: readonly Arg[]): Arg
@@ -97,6 +110,8 @@ type Program = {
 
 /** 1-based point source location (`{ line, column }`) where a ts0 error occurred. @experimental */
 type SourceSpan = {
+  /** Exact specifier for a library location. Absent for the entry. */
+  readonly module?: string
   readonly line: number
   readonly column: number
 }
@@ -117,6 +132,7 @@ type Ts0ErrorCode =
   | "DUPLICATE_BINDING"
   | "CONST_REASSIGN"
   | "CLOSURE_MUTATION"
+  | "IMPORT_CYCLE"
   | "UNKNOWN_IMPORT"
   | "IMPORT_NOT_VALUE"
   | "NON_CONSTANT_INIT"
@@ -170,6 +186,7 @@ const ERROR_CATEGORIES: Readonly<Record<Ts0ErrorCode, Ts0ErrorCategory>> = {
   CLOSURE_MUTATION: "binding",
   NON_CONSTANT_INIT: "binding",
   MISSING_EXPORT: "binding",
+  IMPORT_CYCLE: "binding",
   UNKNOWN_IMPORT: "capability",
   IMPORT_NOT_VALUE: "capability",
   REENTRY_FORBIDDEN: "capability",
@@ -303,7 +320,8 @@ function resolveLimits(limits?: Limits): ResolvedLimits {
 }
 
 /** Computes a 1-based `{ line, column }` point location lazily from a source offset. */
-function computeSpan(source: string, offset: number): SourceSpan {
+function computeSpan(origin: DiagnosticSource, offset: number): SourceSpan {
+  const source = typeof origin === "string" ? origin : origin.text
   const limit = Math.max(0, Math.min(offset, source.length))
   let line = 1
   let lineStart = 0
@@ -321,6 +339,7 @@ function computeSpan(source: string, offset: number): SourceSpan {
     }
   }
   return {
+    ...(typeof origin !== "string" && { module: origin.module }),
     line,
     column: limit - lineStart + 1,
   }
@@ -388,7 +407,7 @@ const ARRAY_METHOD_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
 function makeError(
   code: Ts0ErrorCode,
   message: string,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): Ts0Error {
   const span =
@@ -420,9 +439,12 @@ export type {
   CallResult,
   CompileOptions,
   Data,
+  DiagnosticSource,
+  ModuleSource,
   HostFn,
   ImportBinding,
   ImportRef,
+  JsxCall,
   JsxImports,
   JsxSite,
   Limits,

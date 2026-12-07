@@ -185,10 +185,10 @@ that imports both async and durable. Regenerate the table with `pnpm size:docs`.
 
 | Package                                                       | Incremental gzip-9 | Assembled gzip-9 |
 | ------------------------------------------------------------- | -----------------: | ---------------: |
-| [`@ts0/core`](packages/core/README.md)                        |           36,314 B |         36,314 B |
-| [`@ts0/core/async (call)`](packages/core/README.md)           |           38,173 B |         38,254 B |
-| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,077 B |         41,356 B |
-| [`@ts0/react`](packages/react/README.md)                      |           14,281 B |         53,810 B |
+| [`@ts0/core`](packages/core/README.md)                        |           37,544 B |         37,544 B |
+| [`@ts0/core/async (call)`](packages/core/README.md)           |           38,705 B |         38,786 B |
+| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,172 B |         41,891 B |
+| [`@ts0/react`](packages/react/README.md)                      |           14,319 B |         54,682 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,504 B |          5,504 B |
 

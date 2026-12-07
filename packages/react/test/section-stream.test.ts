@@ -1630,3 +1630,45 @@ it("hydrates a server-resolved slot from revalidated inert data without rerunnin
     )
   })
 })
+
+it("recompiles a seeded section with the current library on changed inputs", async () => {
+  const source =
+    'import { Card } from "cards"; export const View = d => <Card value={d}/>'
+  const old = {
+    cards: "export const Card = ({value}) => <Text>old{value}</Text>",
+  }
+  const current = {
+    cards: "export const Card = ({value}) => <Text>new{value}</Text>",
+  }
+  const pinned = {
+    cards: "export const Card = ({value}) => <Text>fork{value}</Text>",
+  }
+  const { resolved } = await resolveDashboardSlots({
+    catalog,
+    modules: old,
+    slots: ["main"],
+    data: 1,
+    generate: () => source,
+  })
+  expect(resolved.has("main")).toBe(true)
+  const stream: string[] = []
+  const section = (modules: typeof old, data: number) =>
+    createElement(SectionStream, {
+      catalog,
+      components,
+      stream,
+      slots: ["main"],
+      initialSlots: resolved,
+      modules,
+      data,
+    })
+  expect(renderToString(section(current, 1))).toContain("old")
+  await withRoot(async (root, container) => {
+    await act(() => root.render(section(current, 1)))
+    expect(container.textContent).toBe("old1")
+    await act(() => root.render(section(current, 2)))
+    expect(container.textContent).toBe("new2")
+    await act(() => root.render(section(pinned, 2)))
+    expect(container.textContent).toBe("fork2")
+  })
+})
