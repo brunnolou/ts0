@@ -1,23 +1,31 @@
 import { BrandText } from "./brand"
+import { CountUp } from "./count-up"
+import { SafetyDiagram } from "./diagrams"
 import { Icon } from "./icons"
 
 const repoDocs = "https://github.com/brunnolou/ts0/blob/main/docs/"
 
 const checks = [
   {
-    stat: "360 cases",
+    value: 360,
+    unit: "cases",
+    duration: 850,
     title: "Attack corpus",
     description:
       "310 guest escape attempts and 50 hostile host inputs run on every test pass, verifying that host prototypes stay untouched.",
   },
   {
-    stat: "2,800 / run",
+    value: 2800,
+    unit: "/ run",
+    duration: 950,
     title: "Seeded fuzzing",
     description:
       "Generated guest programs exercise dangerous names, coercions and boundary shapes across fixed seeds, scaled to 161,000 in review.",
   },
   {
-    stat: "3 browsers + CSP",
+    value: 3,
+    unit: "browsers + CSP",
+    duration: 500,
     title: "Cross-engine verification",
     description: (
       <>
@@ -47,8 +55,9 @@ function Safety() {
             Why it’s safe
           </h2>
           <p className="mt-5 max-w-[43ch] text-lg leading-relaxed">
-            A generated billing rule can read an invoice without gaining the
-            power to refund it. Your app decides which operations to grant.
+            Untrusted guest code runs inside a bounded TypeScript VM separated
+            from your app by one validated boundary. Your host decides every
+            value, function and UI component it can reach.
           </p>
           <dl className="mt-7 max-w-[52ch] divide-y divide-rule border-y border-rule text-sm">
             <div className="py-3">
@@ -77,37 +86,15 @@ function Safety() {
           </dl>
         </div>
         <figure
-          aria-label="Permissions granted to a billing rule"
-          className="flex min-w-0 flex-col justify-center border-t border-rule bg-paper bg-[radial-gradient(var(--rule)_0.75px,transparent_0.85px)] bg-size-[14px_14px] p-[clamp(1rem,4vw,4rem)] lg:border-t-0 lg:border-l"
+          aria-label="ts0 isolation layers from host app to guest source"
+          className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule bg-paper lg:border-t-0 lg:border-l"
         >
-          <div className="border border-ink bg-paper">
-            <p className="border-b border-ink px-4 py-2 text-sm font-medium">
-              Billing app
-            </p>
-            <div className="grid gap-5 p-4 sm:grid-cols-[1.4fr_1fr] sm:items-center sm:p-6">
-              <div className="border-2 border-accent">
-                <p className="border-b border-accent bg-brand px-3 py-2 text-sm font-semibold text-brand-ink">
-                  <BrandText /> guest
-                </p>
-                <div className="px-3 py-4">
-                  <span className="block text-xs text-muted">
-                    Granted by the app
-                  </span>
-                  <code className="mt-2 block text-sm font-semibold">
-                    readInvoice(id)
-                  </code>
-                </div>
-              </div>
-              <div className="border-l border-rule pl-4">
-                <p className="text-xs text-muted">Kept by the app</p>
-                <code className="mt-2 block text-sm">issueRefund()</code>
-                <span className="mt-1 block text-sm">Payment credentials</span>
-              </div>
-            </div>
+          <div className="flex flex-1 items-center py-2">
+            <SafetyDiagram />
           </div>
-          <figcaption className="mt-3 max-w-[55ch] bg-paper text-xs leading-relaxed text-muted">
-            The host still checks whether this user may read the requested
-            invoice. A grant exposes only what its host implementation allows.
+          <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs leading-relaxed text-muted">
+            Every call crosses one validated boundary. Grants expose only what
+            your host implementation allows.
           </figcaption>
         </figure>
       </div>
@@ -141,12 +128,22 @@ function Safety() {
           </div>
         </div>
         <ul className="grid gap-px border-t border-rule bg-rule md:grid-cols-3">
-          {checks.map(({ stat, title, description }) => (
-            <li key={title} className="bg-paper px-5 py-5 sm:p-6">
-              <p className="font-mono text-xs font-medium text-accent">
-                {stat}
+          {checks.map(({ value, unit, duration, title, description }) => (
+            <li
+              key={title}
+              className="bg-paper px-[clamp(1rem,3vw,3.8rem)] py-7 md:px-7 md:first:pl-[clamp(1rem,3vw,3.8rem)]"
+            >
+              <p className="font-pixel flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <CountUp
+                  value={value}
+                  duration={duration}
+                  className="text-[clamp(2.5rem,3.8vw,3.5rem)] leading-none tracking-tight text-accent"
+                />
+                <span className="text-xs leading-none text-muted sm:text-sm">
+                  {unit}
+                </span>
               </p>
-              <h4 className="mt-1.5 text-base font-medium tracking-tight">
+              <h4 className="mt-3 text-base font-medium tracking-tight">
                 {title}
               </h4>
               <p className="mt-1.5 text-sm leading-relaxed text-muted">

@@ -297,4 +297,243 @@ function PackagePlan() {
   )
 }
 
-export { ExplodedDiagram, PackagePlan }
+type SafetyLayer = {
+  title: string
+  detail: string
+  delay: string
+  row: string
+  height: number
+  gapBelow?: number
+  focal?: boolean
+  face: ReactNode
+}
+
+const safetyLayers: readonly SafetyLayer[] = [
+  {
+    title: "Host app",
+    detail: "Secrets, network, DOM & state",
+    delay: "[--step:0ms]",
+    row: "[--layer-row:82]",
+    height: 8,
+    face: (
+      <g fill="none">
+        <rect x="16" y="16" width="124" height="112" rx="2" />
+        <rect
+          x="26"
+          y="28"
+          width="46"
+          height="88"
+          rx="1"
+          fill="url(#safety-dots)"
+        />
+        <path d="M34 44h30M34 54h22M34 64h28M34 94h24M34 104h18" />
+        <rect x="82" y="28" width="48" height="40" rx="1" />
+        <path d="M90 42h32M90 52h20" />
+        <rect x="82" y="76" width="48" height="40" rx="1" />
+        <path d="M90 90h28M90 100h18" />
+      </g>
+    ),
+  },
+  {
+    title: "Trust boundary",
+    detail: "Frozen copies, grants & catalogs",
+    delay: "[--step:160ms]",
+    row: "[--layer-row:60]",
+    gapBelow: 110,
+    height: 5,
+    focal: true,
+    face: (
+      <g fill="none">
+        <rect x="14" y="14" width="128" height="116" rx="2" />
+        <rect x="24" y="24" width="108" height="96" rx="1" />
+        <path d="M24 72h14M56 72h13M87 72h13M118 72h14" />
+        <rect x="38" y="63" width="18" height="18" rx="1" />
+        <rect x="69" y="63" width="18" height="18" rx="1" />
+        <rect x="100" y="63" width="18" height="18" rx="1" />
+        <path d="m43 72 3 3 5-6m22 3 3 3 5-6m23 3 3 3 5-6" />
+        <path d="M47 36v20M78 36v20M109 36v20" strokeDasharray="2 3" />
+        <path d="M47 88v20M78 88v20M109 88v20" strokeDasharray="2 3" />
+      </g>
+    ),
+  },
+  {
+    title: "Bounded VM",
+    detail: "Fuel, memory & stack limits",
+    delay: "[--step:320ms]",
+    row: "[--layer-row:38]",
+    gapBelow: 110,
+    height: 6,
+    face: (
+      <g fill="none">
+        <rect x="16" y="16" width="124" height="112" rx="2" />
+        <rect x="68" y="28" width="20" height="14" rx="1" />
+        <path d="M78 42v10M48 52h60M48 52v8M108 52v8" />
+        <rect x="36" y="60" width="24" height="12" rx="1" />
+        <rect x="96" y="60" width="24" height="12" rx="1" />
+        <rect x="28" y="84" width="100" height="7" rx="1" />
+        <rect
+          x="29"
+          y="85"
+          width="66"
+          height="5"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+        <rect x="28" y="97" width="100" height="7" rx="1" />
+        <rect
+          x="29"
+          y="98"
+          width="48"
+          height="5"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+        <rect x="28" y="110" width="100" height="7" rx="1" />
+        <rect
+          x="29"
+          y="111"
+          width="32"
+          height="5"
+          fill="currentColor"
+          fillOpacity=".42"
+          stroke="none"
+        />
+      </g>
+    ),
+  },
+  {
+    title: "Guest source",
+    detail: "Untrusted TypeScript & TSX",
+    delay: "[--step:480ms]",
+    row: "[--layer-row:16]",
+    gapBelow: 110,
+    height: 4,
+    face: (
+      <g fill="none">
+        <rect x="16" y="16" width="124" height="112" rx="2" />
+        <path d="M16 32h124" />
+        <path d="M28 48h42M28 60h66M38 72h54M38 84h36M28 96h60M28 108h28" />
+        <rect x="104" y="42" width="24" height="20" fill="url(#safety-dots)" />
+      </g>
+    ),
+  },
+]
+
+function SafetyDiagram() {
+  const x = 244,
+    w = 156,
+    d = 144
+  const inset = 7
+  const guideCorners = [
+    [inset, inset],
+    [w - inset, inset],
+    [inset, d - inset],
+    [w - inset, d - inset],
+  ]
+  return (
+    <div className="grid w-full grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-stretch py-2 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+      <svg
+        viewBox="72 0 360 500"
+        role="img"
+        aria-labelledby="safety-diagram-title safety-diagram-desc"
+        className="block h-auto w-full"
+      >
+        <title id="safety-diagram-title">ts0 isolation layers</title>
+        <desc id="safety-diagram-desc">
+          Untrusted guest source compiles into a bounded VM with fuel, memory
+          and call-depth limits, separated from the host app by a single
+          validated trust boundary.
+        </desc>
+        <defs>
+          <pattern
+            id="safety-dots"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+          >
+            <circle cx="2" cy="2" r=".7" fill="currentColor" stroke="none" />
+          </pattern>
+        </defs>
+        {safetyLayers.map(
+          ({ title, height, delay, face, row, gapBelow, focal }) => {
+            const top = -w / 2
+            return (
+              <g
+                key={title}
+                className={`${delay} ${row} translate-y-[calc(var(--layer-row)*5px)]`}
+              >
+                {gapBelow && (
+                  <g
+                    className="fill-none stroke-muted diagram-motion:animate-guide-grow"
+                    strokeDasharray="1 4"
+                    strokeLinecap="round"
+                  >
+                    {guideCorners.map(([a, b]) => {
+                      const cx = x + a - b
+                      const cy = top + (a + b) / 2
+                      return (
+                        <line
+                          key={`${a}-${b}`}
+                          x1={cx}
+                          x2={cx}
+                          y1={cy + gapBelow}
+                          y2={cy + height}
+                        />
+                      )
+                    })}
+                  </g>
+                )}
+                <g className="diagram-motion:animate-plate-rise">
+                  <Plate
+                    x={x}
+                    y={top + height}
+                    width={w}
+                    depth={d}
+                    height={height}
+                    tone={focal ? "accent" : undefined}
+                  >
+                    {face}
+                  </Plate>
+                  <path
+                    d={`M${x + w} 0H432`}
+                    pathLength="1"
+                    strokeDasharray="1"
+                    className={`diagram-motion:animate-leader-draw ${focal ? "stroke-accent" : "stroke-muted"}`}
+                  />
+                </g>
+              </g>
+            )
+          }
+        )}
+      </svg>
+      <div className="relative">
+        <ol
+          aria-label="Security layers from bottom to top"
+          className="absolute inset-0 m-0 list-none p-0"
+        >
+          {safetyLayers.map(({ title, detail, delay, row, focal }) => {
+            return (
+              <li
+                key={title}
+                className={`absolute inset-x-0 top-[calc(var(--layer-row)*1%)] -translate-y-1/2 pr-1 pl-2 sm:pl-3 ${delay} ${row} diagram-motion:animate-layer-label`}
+              >
+                <strong className="block w-fit bg-paper text-xs leading-tight sm:text-sm">
+                  <BrandText>{title}</BrandText>
+                </strong>
+                <span
+                  className={`mt-0.5 block w-fit bg-paper text-[11px] leading-tight sm:mt-1 ${focal ? "text-accent" : "text-muted"}`}
+                >
+                  <BrandText>{detail}</BrandText>
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    </div>
+  )
+}
+
+export { ExplodedDiagram, PackagePlan, SafetyDiagram }
