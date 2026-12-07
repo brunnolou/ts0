@@ -21,6 +21,29 @@ const metadata: Metadata = {
   openGraph: { title, description, url: "/compare/" },
 }
 
+const decisions = [
+  {
+    need: "AI-generated React UI with filters, logic, streaming & direct editing",
+    fit: "ts0",
+    why: "Runs a TSX subset directly into your React catalog under strict CSP, with source spans for 0 ms literal edits.",
+  },
+  {
+    need: "Strict declarative UI with zero guest logic (pure JSON payloads)",
+    fit: "json-render / A2UI",
+    why: "Smaller conceptual surface when your views never need custom sorting, formulas, or local reducers.",
+  },
+  {
+    need: "Existing npm libraries, full JS syntax, or a WASM memory wall",
+    fit: "QuickJS-WASM",
+    why: "Full ES interpreter in WASM linear memory; trades larger bundle, 'wasm-unsafe-eval', and a separate TS/React bridge.",
+  },
+  {
+    need: "Untrusted full web apps, arbitrary DOM/CSS, or browser-process isolation",
+    fit: "Sandboxed iframe",
+    why: "True browser origin boundary; trades per-widget startup weight and postMessage serialization.",
+  },
+]
+
 const matrix: { key: keyof Matrix; label: string; ts0: string }[] = [
   {
     key: "isolation",
@@ -95,6 +118,57 @@ function CriterionTable({
   )
 }
 
+function DecisionTable() {
+  return (
+    <table
+      role="table"
+      aria-label="Pick the right tool in 60 seconds"
+      className="w-full border border-rule text-left text-sm leading-relaxed wrap-anywhere max-sm:block sm:table-fixed"
+    >
+      <thead role="rowgroup" className="bg-face max-sm:sr-only">
+        <tr role="row">
+          <th
+            role="columnheader"
+            scope="col"
+            className="w-[36%] p-3 font-medium"
+          >
+            If your app needs…
+          </th>
+          <th
+            role="columnheader"
+            scope="col"
+            className="w-[22%] p-3 font-medium"
+          >
+            Best fit
+          </th>
+          <th role="columnheader" scope="col" className="p-3 font-medium">
+            Why
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup" className="max-sm:block">
+        {decisions.map(({ need, fit, why }) => (
+          <tr
+            role="row"
+            className="align-top max-sm:grid max-sm:gap-1 max-sm:border-t max-sm:border-rule max-sm:p-4 max-sm:first:border-t-0 sm:[&>*]:border-t sm:[&>*]:border-rule sm:[&>*]:p-3"
+            key={fit}
+          >
+            <th role="rowheader" scope="row" className="font-medium">
+              {need}
+            </th>
+            <td role="cell" className="font-semibold max-sm:text-accent">
+              <BrandText>{fit}</BrandText>
+            </td>
+            <td role="cell" className="text-muted">
+              {why}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 export { metadata }
 
 export default function CompareHub() {
@@ -110,6 +184,20 @@ export default function CompareHub() {
             <BrandText>{`How ts0 compares with ${alternatives}, measured on the same workload on both sides.`}</BrandText>
           </p>
         </header>
+        <Section title="Pick the right tool in 60 seconds">
+          <p className="mb-6 max-w-[65ch] text-sm leading-relaxed text-muted">
+            Benchmarks only matter after you know your use case fits the model.
+            Start with the trade-off below, then inspect the measured numbers
+            for each alternative.
+          </p>
+          <DecisionTable />
+          <p className="mt-5 text-sm leading-relaxed text-muted">
+            Want the exact syntax and built-in boundaries?{" "}
+            <a className={linkClass} href="/subset/">
+              Read the <BrandText /> subset at a glance →
+            </a>
+          </p>
+        </Section>
         <Section title="Comparisons">
           <ul className="grid gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
             {comparisons.map((page) => (

@@ -7,6 +7,7 @@ function sitemap(): MetadataRoute.Sitemap {
     "/docs/",
     "/workbench/",
     "/story/",
+    "/subset/",
     "/compare/",
     ...comparisons.map(({ slug }) => `/compare/${slug}/`),
   ].map((path) => ({ url: `https://ts0.dev${path}` }))

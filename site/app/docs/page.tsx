@@ -39,6 +39,22 @@ const guides = [
     code: 'import { renderTree, streamTsxView } from "@ts0/react"\n\nfor await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton"\n})) {\n  if (event.type === "frame") setPreview(renderTree(event.tree, components))\n  if (event.type === "view") setView(event.view)\n}',
   },
   {
+    name: "source-edit",
+    title: "Inspect and edit TSX literals",
+    body: "Every admitted element returned by a compiled view keeps its opening-tag source position via `view.sourceOf(node)`. Pair it with `jsxLiterals()` and `replaceLiteral()` from `@ts0/core/source` to let users edit text or primitive props directly in 0 ms without calling an LLM — or pass the exact line number to an AI model for a surgical rewrite.",
+    code: `import { jsxLiterals, replaceLiteral } from "@ts0/core/source"
+import { compileTsxView } from "@ts0/react"
+
+const view = compileTsxView(source, { catalog })
+const tree = view.render(data)
+const span = view.sourceOf(tree) // { line, column } of the JSX opening tag
+
+const heading = jsxLiterals(source, { jsx: true }).find(
+  (lit) => lit.kind === "child" && lit.element.line === span?.line
+)
+const updatedSource = heading ? replaceLiteral(heading, "New title") : source`,
+  },
+  {
     name: "dom",
     title: "Scope an element",
     body: "createDomScope() binds the host's driver and patch policy. Attach a named slot with explicit grants. During a turn the guest can measure an allowed slot. The scope validates the full revision before flush() applies it.",
@@ -78,19 +94,26 @@ export default function Docs() {
         </div>
         <p className="mt-5 max-w-[68ch] text-sm leading-relaxed text-muted">
           Examples below use the workspace packages. Async and durable execution
-          are previews. See the{" "}
+          are previews. Try the{" "}
           <a
             href="/#picker"
             className="text-accent underline underline-offset-2"
           >
             region picker
-          </a>{" "}
-          or{" "}
+          </a>
+          {", "}
           <a
             href="/workbench/"
             className="text-accent underline underline-offset-2"
           >
             open the workbench
+          </a>
+          {", or "}
+          <a
+            href="/subset/"
+            className="text-accent underline underline-offset-2"
+          >
+            read the <BrandText /> subset at a glance
           </a>
           .
         </p>
@@ -120,7 +143,15 @@ export default function Docs() {
                   <BrandText>{g.title}</BrandText>
                 </h2>
                 <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
-                  <BrandText>{g.body}</BrandText>
+                  {g.body
+                    .split("`")
+                    .map((part, index) =>
+                      index % 2 === 0 ? (
+                        <BrandText key={index}>{part}</BrandText>
+                      ) : (
+                        <code key={index}>{part}</code>
+                      )
+                    )}
                 </p>
                 <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
                   <code>
