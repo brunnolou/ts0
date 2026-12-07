@@ -194,7 +194,6 @@ function Studio({
           position: origin,
           revision: next.revision,
           layer: current.layer ?? inspection?.active,
-          site: undefined,
         }
       )
     })
@@ -227,7 +226,7 @@ function Studio({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [story])
 
-  const report = useStoryReport(
+  const { report, inspectedNode } = useStoryReport(
     story,
     snapshot,
     notice?.revision === revision ? notice.error : undefined,
@@ -391,6 +390,7 @@ function Studio({
                     <ElementInspector
                       targets={inspection.targets}
                       active={active}
+                      node={inspectedNode}
                       onSelect={(layer) => {
                         setHovered(undefined)
                         if (layer !== activeLayer) {

@@ -9,7 +9,7 @@ import "./story.css"
 
 function SharedStory({ story }: { story: Story }) {
   const snapshot = useSyncExternalStore(story.subscribe, story.read)
-  const report = useStoryReport(story, snapshot)
+  const { report } = useStoryReport(story, snapshot)
   return <main className="shared-story">{report}</main>
 }
 

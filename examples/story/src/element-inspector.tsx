@@ -9,8 +9,10 @@ import {
   setLiteralProp,
 } from "@ts0/core/source"
 import type { JsxEdit } from "@ts0/core/source"
+import type { ValidatedElementNode } from "@ts0/react"
 import { useId, useState } from "react"
 import { canOmitCatalogProp, catalogPropInfo } from "./catalog"
+import type { Row } from "./catalog"
 import type { InspectionTarget } from "./story-elements"
 import { entryName, inspectionRole } from "./story-elements"
 
@@ -18,6 +20,58 @@ type Edit = (update: () => JsxEdit) => void
 type LiteralProp = InspectionTarget["literalProps"][number]
 
 const proseTags = ["h1", "h2", "h3", "p"]
+
+function rowFieldOptions(
+  target: InspectionTarget,
+  node?: ValidatedElementNode
+) {
+  const name = target.element.name
+  if (target.usage || node?.type !== name) {
+    return
+  }
+  const table = name === "DataTable"
+  if (
+    !table &&
+    name !== "BarChart" &&
+    name !== "LineChart" &&
+    name !== "ScatterChart"
+  ) {
+    return
+  }
+  // The catalog has already validated each row of these components.
+  const rows = node.props.rows as readonly Row[]
+  const fields = new Set<string>()
+  const numeric = new Set<string>()
+  const text = new Set<string>()
+  for (const row of rows) {
+    for (const [key, value] of Object.entries(row)) {
+      fields.add(key)
+      if (typeof value === "number") {
+        numeric.add(key)
+      } else if (typeof value === "string") {
+        text.add(key)
+      }
+    }
+  }
+  const all = [...fields]
+  if (table) {
+    return new Map([
+      ["rowKey", all],
+      ["sort", all],
+    ])
+  }
+  const options = new Map([
+    ["x", all],
+    ["y", all.filter((key) => numeric.has(key))],
+  ])
+  if (name === "ScatterChart") {
+    options.set(
+      "pointLabel",
+      all.filter((key) => text.has(key))
+    )
+  }
+  return options
+}
 
 function LiteralInput({
   label,
@@ -63,16 +117,19 @@ function LiteralInput({
 function PropEditor({
   target,
   prop,
+  fields,
   onEdit,
 }: {
   target: InspectionTarget
   prop: LiteralProp
+  fields?: readonly string[]
   onEdit: Edit
 }) {
   const { element, usage } = target
   const { key, value } = prop
   const editable = !element.propEditsBlocked
   const info = usage ? undefined : catalogPropInfo(element.name, key)
+  const options = info?.kind === "enum" ? info.values : fields
   const removable = editable && (usage || info?.optional === true)
   const set = (next: LiteralProp["value"] | undefined) =>
     onEdit(() => setLiteralProp(element, key, next))
@@ -82,7 +139,7 @@ function PropEditor({
       <div className="inspector-control">
         {!editable || value === null ? (
           <code>{JSON.stringify(value)}</code>
-        ) : info?.kind === "enum" && typeof value === "string" ? (
+        ) : typeof value === "string" && options && options.length > 0 ? (
           <FieldControl
             render={
               <select
@@ -92,10 +149,8 @@ function PropEditor({
               />
             }
           >
-            {!info.values.includes(value) && (
-              <option value={value}>{value}</option>
-            )}
-            {info.values.map((option) => (
+            {!options.includes(value) && <option value={value}>{value}</option>}
+            {options.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
@@ -142,18 +197,21 @@ function PropEditor({
 function ElementInspector({
   targets,
   active,
+  node,
   onSelect,
   onEdit,
   onAsk,
 }: {
   targets: readonly InspectionTarget[]
   active: InspectionTarget
+  node?: ValidatedElementNode
   onSelect: (index: number) => void
   onEdit: Edit
   onAsk: () => void
 }) {
   const { element, text, literalProps, position, usage } = active
   const removeHint = useId()
+  const fields = rowFieldOptions(active, node)
   const dynamicProps = [
     ...new Set(
       element.attributes
@@ -240,6 +298,7 @@ function ElementInspector({
                   key={index}
                   target={active}
                   prop={prop}
+                  fields={fields?.get(prop.key)}
                   onEdit={onEdit}
                 />
               ))}

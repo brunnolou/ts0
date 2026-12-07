@@ -53,6 +53,12 @@ async function open(page) {
   assert.equal(await page.locator(".recharts-surface").count(), 3)
 }
 
+function optionValues(select) {
+  return select.evaluate((element) =>
+    Array.from(element.options, (option) => option.value)
+  )
+}
+
 async function exercise(page) {
   const table = page.getByRole("table", { name: "District observations" })
   assert.equal(await table.locator("tbody tr").count(), 24)
@@ -338,6 +344,44 @@ async function exercise(page) {
   await page.getByText("24 rows", { exact: true }).waitFor()
   assert.equal(await undo.isDisabled(), true)
   assert.match(await year.innerText(), /2024/)
+
+  await inspect.click()
+  const chartIn = (heading) =>
+    page.locator("figure").filter({ has: heading }).locator(".chart-meta")
+  await chartIn(
+    page.getByRole("heading", { name: /^Hot nights in \d{4}$/ })
+  ).click()
+  const fields = (name) => element.getByRole("combobox", { name, exact: true })
+  assert.deepEqual(await optionValues(fields("x")), ["zone", "nights"])
+  assert.deepEqual(await optionValues(fields("y")), ["nights"])
+  await fields("x").selectOption("nights")
+  await chip
+    .locator("code")
+    .filter({ hasText: /<BarChart\b[\s\S]*x="nights"/ })
+    .waitFor()
+  assert.match(
+    await savedSource(page),
+    /<BarChart\s+rows=\{bars\}\s+x="nights"/
+  )
+  assert.equal(await fields("x").inputValue(), "nights")
+
+  await chartIn(
+    page.getByRole("heading", { name: "Canopy and hot nights in 2024" })
+  ).click()
+  assert.deepEqual(await optionValues(fields("x")), [
+    "district",
+    "canopy",
+    "Harbor",
+    "Canal",
+    "Ridge",
+  ])
+  assert.deepEqual(await optionValues(fields("y")), [
+    "canopy",
+    "Harbor",
+    "Canal",
+    "Ridge",
+  ])
+  assert.deepEqual(await optionValues(fields("pointLabel")), ["district"])
 }
 
 async function measureSlider(page) {
@@ -362,7 +406,8 @@ async function measureSlider(page) {
 async function exerciseHybridInspector(page) {
   const source = [
     'import { Card } from "lib:card"',
-    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}<svg width={120} height={30}><text x={60} y={20} textAnchor="middle">Enum control</text></svg></article>',
+    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}<svg width={120} height={30}><text x={60} y={20} textAnchor="middle">Enum control</text></svg>{series.map(rows => <LineChart rows={rows} x="zone" y="nights" yLabel="Nights" />)}</article>',
+    'const series = [[{ zone: "First", nights: 1 }], [{ zone: "Second", nights: 2, days: 3 }]]',
   ].join("\n")
   const modules = {
     "lib:card":
@@ -559,6 +604,20 @@ async function exerciseHybridInspector(page) {
       .inputValue(),
     /export const Heading/
   )
+
+  const charts = page.locator(".story-preview .chart")
+  const y = panel.getByRole("combobox", { name: "y", exact: true })
+  await charts.first().locator(".chart-meta").click()
+  assert.deepEqual(await optionValues(y), ["nights"])
+  await charts.last().locator(".chart-meta").click()
+  assert.deepEqual(await optionValues(y), ["nights", "days"])
+  await y.selectOption("days")
+  await chip
+    .locator("code")
+    .filter({ hasText: /<LineChart\b[^>]*y="days"/ })
+    .waitFor()
+  assert.deepEqual(await optionValues(y), ["nights", "days"])
+  assert.equal(await charts.last().getAttribute("data-story-inspected"), "")
 }
 
 // Answers POST /api/chat with the UI message stream parts that the page's

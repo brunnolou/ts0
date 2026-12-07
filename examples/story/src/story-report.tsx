@@ -52,6 +52,23 @@ function sameOrigin(a: JsxElementSpan, b: JsxElementSpan) {
   )
 }
 
+function storySite(
+  sites: StorySites,
+  selected: NonNullable<Inspector["selected"]>
+) {
+  // Edits can shift generated IDs, so confirm the ID still points to this origin.
+  const exact =
+    selected.site === undefined ? undefined : sites.get(selected.site)
+  if (exact && sameOrigin(exact.position, selected.origin)) {
+    return exact
+  }
+  for (const site of sites.values()) {
+    if (sameOrigin(site.position, selected.origin)) {
+      return site
+    }
+  }
+}
+
 function matchesTarget(span: JsxElementSpan, target: SourceSpan) {
   return (
     sameSpan(span, target) ||
@@ -216,10 +233,16 @@ function useStoryReport(
       element?.setAttribute("data-story-hovered", "")
       hovered.current = element
     }
-    return element ? sites.get(element.dataset.storySite ?? "") : undefined
+    return element
+      ? sites.get(element.dataset.storySite ?? "")?.position
+      : undefined
   }
   const inspecting = inspector !== undefined && frame === undefined
   const selected = inspector?.selected
+  const selectedSite = useMemo(
+    () => selected && storySite(sites, selected),
+    [sites, selected]
+  )
   useLayoutEffect(() => {
     if (!inspecting) {
       hoverElement(null)
@@ -235,33 +258,18 @@ function useStoryReport(
         "[data-story-site]"
       ),
     ]
-    let inspectedNode: HTMLElement | SVGElement | undefined
-    if (selected.site) {
-      const exact = nodes.find(
-        (node) => node.dataset.storySite === selected.site
+    const inspectedNode =
+      selectedSite &&
+      nodes.find(
+        (node) => sites.get(node.dataset.storySite ?? "") === selectedSite
       )
-      const span = exact && sites.get(selected.site)
-      if (exact && span && sameOrigin(span, selected.origin)) {
-        inspectedNode = exact
-      }
-    }
-    if (!inspectedNode) {
-      inspectedNode = nodes.find((node) => {
-        const span = sites.get(node.dataset.storySite ?? "")
-        return span ? sameOrigin(span, selected.origin) : false
-      })
-    }
-    const markedInspected: (HTMLElement | SVGElement)[] = []
-    if (inspectedNode) {
-      inspectedNode.setAttribute("data-story-inspected", "")
-      markedInspected.push(inspectedNode)
-    }
+    inspectedNode?.setAttribute("data-story-inspected", "")
     const markedInstances: (HTMLElement | SVGElement)[] = []
     const target = selected.active
     if (target) {
       const matched = new Set<Element>()
       for (const node of nodes) {
-        const span = sites.get(node.dataset.storySite ?? "")
+        const span = sites.get(node.dataset.storySite ?? "")?.position
         if (!span || !matchesTarget(span, target)) {
           continue
         }
@@ -285,14 +293,12 @@ function useStoryReport(
       }
     }
     return () => {
-      for (const node of markedInspected) {
-        node.removeAttribute("data-story-inspected")
-      }
+      inspectedNode?.removeAttribute("data-story-inspected")
       for (const node of markedInstances) {
         node.removeAttribute("data-story-instance")
       }
     }
-  }, [inspecting, drafting, sites, selected, revision])
+  }, [inspecting, drafting, sites, selected, selectedSite, revision])
   const editing = useRef<ReturnType<typeof startTextEdit> | null>(null)
   const onEditingChange = inspector?.onEditingChange
   useLayoutEffect(
@@ -320,7 +326,8 @@ function useStoryReport(
     onMouseLeave: () => inspector.onHover(hoverElement(null)),
     onDoubleClickCapture: (event: MouseEvent) => {
       const element = markedElement(event)
-      const position = element && sites.get(element.dataset.storySite ?? "")
+      const position =
+        element && sites.get(element.dataset.storySite ?? "")?.position
       if (
         position &&
         element instanceof HTMLElement &&
@@ -403,7 +410,7 @@ function useStoryReport(
   }
 
   const diagnostic = frame ? undefined : (error ?? resetError)
-  return (
+  const reportElement = (
     <>
       {diagnostic && (
         <p className="inline-error" role="alert">
@@ -421,6 +428,7 @@ function useStoryReport(
       </div>
     </>
   )
+  return { report: reportElement, inspectedNode: selectedSite?.node }
 }
 
 export { useStoryReport }

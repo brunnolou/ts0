@@ -12,7 +12,7 @@ type MarkProps = {
   "data-story-site"?: string
 }
 type SourceOf = (node: Node) => JsxElementSpan | undefined
-type StorySites = Map<string, JsxElementSpan>
+type StorySites = Map<string, { position: JsxElementSpan; node: Node }>
 
 const catalogBlocks = new Set([
   "DataTable",
@@ -263,7 +263,7 @@ function markStoryTree(
     }
     if (position && sites) {
       const id = sites.size.toString(36)
-      sites.set(id, position)
+      sites.set(id, { position, node })
       marks["data-story-site"] = id
     }
     return childrenChanged

@@ -65,6 +65,29 @@ const createModularStory = () =>
   createStory(entry, undefined, undefined, modules)
 const noop = () => undefined
 
+function renderInspector(target: InspectionTarget, node: Node) {
+  return renderToStaticMarkup(
+    <ElementInspector
+      targets={[target]}
+      active={target}
+      node={node}
+      onSelect={noop}
+      onEdit={noop}
+      onAsk={noop}
+    />
+  )
+}
+
+function fieldOptions(html: string, field: string) {
+  const options = new RegExp(
+    `<select[^>]*aria-label="${field}"[^>]*>(.*?)</select>`
+  ).exec(html)?.[1]
+  return (
+    options &&
+    [...options.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1])
+  )
+}
+
 describe("Story Studio element inspection", () => {
   it("keeps a short DOM lookup ID and resolves the full seed breadcrumb", async () => {
     const story = await createStory()
@@ -89,10 +112,12 @@ describe("Story Studio element inspection", () => {
       )?.[1]
     expect(id).toBeDefined()
     expect(id!.length).toBeLessThan(4)
-    expect(sites.get(id!)).toEqual(origin)
+    const site = sites.get(id!)!
+    expect(site.position).toEqual(origin)
+    expect(site.node).toBe(heading)
     expect(origin.callSites).toHaveLength(2)
 
-    const { targets, active } = inspectElement(story.read(), sites.get(id!)!)!
+    const { targets, active } = inspectElement(story.read(), site.position)!
     expect(targets.map(({ element }) => element.name)).toEqual([
       "AfterSunset",
       "Section",
@@ -327,6 +352,84 @@ describe("Story Studio element inspection", () => {
       /<input[^>]*aria-label="textAnchor"/
     )
   })
+
+  it("offers the seed BarChart's evaluated fields and saves the chosen axis", async () => {
+    const story = await createStory()
+    const [bar] = findAll(story.read().tree, "BarChart")
+    const definition = trace(story, "BarChart").targets.at(-1)!
+    const html = renderInspector(definition, bar)
+    expect(fieldOptions(html, "x")).toEqual(["zone", "nights"])
+    expect(fieldOptions(html, "y")).toEqual(["nights"])
+
+    expect(
+      await apply(story, definition, () =>
+        setLiteralProp(definition.element, "x", "nights")
+      )
+    ).toMatchObject({ ok: true })
+    expect(story.read().source).toMatch(
+      /<BarChart\s+rows=\{bars\}\s+x="nights"/
+    )
+    const [updated] = findAll(story.read().tree, "BarChart")
+    expect(updated.props.x).toBe("nights")
+    expect(
+      renderInspector(trace(story, "BarChart").targets.at(-1)!, updated)
+    ).toContain('<option value="nights" selected="">nights</option>')
+  })
+
+  it("collects ScatterChart keys across sparse rows and filters them by value type", async () => {
+    const story = await createStory(`
+      const points = [
+        { label: "First", count: 1, mixed: false, shown: true },
+        { mixed: "Second", later: 2 },
+        { mixed: 3 },
+      ]
+      export const View = () => <ScatterChart rows={points} x="label" y="count" pointLabel="legacy" />
+    `)
+    const [scatter] = findAll(story.read().tree, "ScatterChart")
+    const [definition] = trace(story, "ScatterChart").targets
+    const html = renderInspector(definition, scatter)
+    expect(fieldOptions(html, "x")).toEqual([
+      "label",
+      "count",
+      "mixed",
+      "shown",
+      "later",
+    ])
+    expect(fieldOptions(html, "y")).toEqual(["count", "mixed", "later"])
+    expect(fieldOptions(html, "pointLabel")).toEqual([
+      "legacy",
+      "label",
+      "mixed",
+    ])
+    expect(html).toContain('<option value="legacy" selected="">legacy</option>')
+
+    const usage = renderInspector({ ...definition, usage: true }, scatter)
+    expect(usage).toMatch(/<input[^>]*aria-label="x"/)
+    const empty = renderInspector(definition, {
+      ...scatter,
+      props: { ...scatter.props, rows: [] },
+    })
+    expect(empty).toMatch(/<input[^>]*aria-label="y"/)
+  })
+
+  it.each([
+    ['"id:asc"', ["id:asc", "id", "value"]],
+    ['["id:asc"][0]', undefined],
+  ])(
+    "offers DataTable fields for literal rowKey and sort with sort=%s",
+    async (sort, sortOptions) => {
+      const story = await createStory(`
+        export const initialState = () => ({})
+        export const reducer = (state) => state
+        export const View = () => <DataTable label="Rows" rows={[{ id: "a", value: 1 }]} columns={[{ field: "value", label: "Value" }]} rowKey="id" sort={${sort}} onSort={{ type: "sort" }} />
+      `)
+      const [table] = findAll(story.read().tree, "DataTable")
+      const [definition] = trace(story, "DataTable").targets
+      const html = renderInspector(definition, table)
+      expect(fieldOptions(html, "rowKey")).toEqual(["id", "value"])
+      expect(fieldOptions(html, "sort")).toEqual(sortOptions)
+    }
+  )
 
   it("uses the compiler's line breaks in source navigation and Chat context", async () => {
     const story = await createStory(
