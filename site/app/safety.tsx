@@ -1,4 +1,36 @@
 import { BrandText } from "./brand"
+import { Icon } from "./icons"
+
+const repoDocs = "https://github.com/brunnolou/ts0/blob/main/docs/"
+
+const checks = [
+  {
+    stat: "360 cases",
+    title: "Attack corpus",
+    description:
+      "310 guest escape attempts and 50 hostile host inputs run on every test pass, verifying that host prototypes stay untouched.",
+  },
+  {
+    stat: "2,800 / run",
+    title: "Seeded fuzzing",
+    description:
+      "Generated guest programs exercise dangerous names, coercions and boundary shapes across fixed seeds, scaled to 161,000 in review.",
+  },
+  {
+    stat: "3 browsers + CSP",
+    title: "Cross-engine verification",
+    description: (
+      <>
+        CI tests in Chromium, Firefox and WebKit, including checks under{" "}
+        <code className="font-mono text-[12px]">
+          default-src &apos;none&apos;; script-src &apos;self&apos;
+        </code>
+        . CI also checks package import boundaries.
+      </>
+    ),
+  },
+] as const
+
 function Safety() {
   return (
     <section
@@ -78,6 +110,51 @@ function Safety() {
             invoice. A grant exposes only what its host implementation allows.
           </figcaption>
         </figure>
+      </div>
+      <div className="mx-[clamp(1.2rem,4vw,5rem)] border-x border-t border-rule bg-paper">
+        <div className="flex flex-wrap items-end justify-between gap-4 px-[clamp(1rem,3vw,3.8rem)] py-7">
+          <div>
+            <h3 className="text-xl font-medium tracking-tight">
+              Security testing &amp; reviews
+            </h3>
+            <p className="mt-2 max-w-[66ch] text-sm leading-relaxed text-muted">
+              Agent-run reviews found 0 Critical issues. All High and Medium
+              findings are fixed, and the 8 Low findings remain open.{" "}
+              <BrandText /> has not had an external audit.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+            <a
+              href={`${repoDocs}security-review.md`}
+              className="inline-flex items-center gap-1.5 text-accent hover:underline"
+            >
+              Read the security review
+              <Icon name="external" className="size-3.5" />
+            </a>
+            <a
+              href={`${repoDocs}limitations.md#security-posture`}
+              className="inline-flex items-center gap-1.5 text-muted hover:text-accent hover:underline"
+            >
+              Security posture
+              <Icon name="external" className="size-3.5" />
+            </a>
+          </div>
+        </div>
+        <ul className="grid gap-px border-t border-rule bg-rule md:grid-cols-3">
+          {checks.map(({ stat, title, description }) => (
+            <li key={title} className="bg-paper px-5 py-5 sm:p-6">
+              <p className="font-mono text-xs font-medium text-accent">
+                {stat}
+              </p>
+              <h4 className="mt-1.5 text-base font-medium tracking-tight">
+                {title}
+              </h4>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                {description}
+              </p>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )
