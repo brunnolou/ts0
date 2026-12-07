@@ -1,0 +1,65 @@
+import { Logo } from "./brand"
+import { ThemeToggle } from "./controls"
+import { Icon } from "./icons"
+
+const logoClass =
+  "shrink-0 [--logo-border:#272a30] [--logo-lettering:var(--brand)] dark:[--logo-border:#7b808b]"
+
+function Header() {
+  return (
+    <header className="relative z-10 flex min-h-18 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-rule bg-paper px-(--shell-gutter) py-3">
+      <a
+        href="/"
+        aria-label="ts0 home"
+        className="inline-flex items-center gap-3.5"
+      >
+        <Logo className={logoClass} />
+        <span className="hidden text-[15px] font-medium tracking-tight sm:inline">
+          TypeScript runtime
+        </span>
+      </a>
+      <nav
+        aria-label="Main navigation"
+        className="flex max-w-full flex-wrap items-center gap-2 text-xs font-medium min-[420px]:gap-4 sm:gap-8 sm:text-[13px]"
+      >
+        <a className="hover:text-accent" href="/#examples">
+          Examples
+        </a>
+        <a className="hover:text-accent" href="/#packages">
+          Packages
+        </a>
+        <a className="hover:text-accent" href="/compare/">
+          Compare
+        </a>
+        <a
+          className="inline-flex items-center gap-1.5 hover:text-accent"
+          href="/docs/"
+        >
+          Docs
+          <Icon name="arrow" className="hidden size-3.5 min-[420px]:block" />
+        </a>
+        <ThemeToggle />
+      </nav>
+    </header>
+  )
+}
+function Footer() {
+  return (
+    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-rule px-[clamp(1.2rem,4vw,5rem)] py-7 text-xs text-muted">
+      <a href="/" aria-label="ts0 home" className="flex items-center gap-3">
+        <Logo className={logoClass} />
+        <span>TypeScript runtime</span>
+      </a>
+      <span>Apache-2.0</span>
+    </footer>
+  )
+}
+function Cross({ side = "left" }: { side?: "left" | "right" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute -top-[5px] z-[1] h-[9px] w-[9px] before:absolute before:left-1 before:h-full before:w-px before:bg-muted after:absolute after:top-1 after:h-px after:w-full after:bg-muted ${side === "left" ? "-left-[5px]" : "-right-[5px]"}`}
+    />
+  )
+}
+export { Cross, Footer, Header }

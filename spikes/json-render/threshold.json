@@ -1,0 +1,54 @@
+{
+  "root": "panel",
+  "state": { "policy": { "threshold": 1, "escalated": false } },
+  "elements": {
+    "panel": {
+      "type": "Panel",
+      "props": {},
+      "children": ["threshold", "raise", "toggle", "reset"]
+    },
+    "threshold": {
+      "type": "Threshold",
+      "props": { "value": { "$state": "/policy/threshold" } },
+      "children": []
+    },
+    "raise": {
+      "type": "Button",
+      "props": { "label": "Raise" },
+      "on": { "press": { "action": "raise" } },
+      "children": []
+    },
+    "toggle": {
+      "type": "Button",
+      "props": { "label": "Toggle escalation" },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/policy/escalated",
+            "value": {
+              "$cond": { "$state": "/policy/escalated", "eq": true },
+              "$then": false,
+              "$else": true
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "reset": {
+      "type": "Button",
+      "props": { "label": "Reset" },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/policy",
+            "value": { "threshold": 1, "escalated": false }
+          }
+        }
+      },
+      "children": []
+    }
+  }
+}

@@ -1,0 +1,478 @@
+{
+  "slug": "iframe",
+  "measuredAt": "2026-12-07",
+  "environment": {
+    "os": "macOS 27.2.1",
+    "cpu": "Apple M4 Pro",
+    "node": "24.18.0",
+    "browser": "Chromium 159.0.8154.6"
+  },
+  "versions": {
+    "@ts0/core": "0.3.0-beta.0",
+    "@ts0/react": "0.3.0-beta.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "playwright": "1.65.2",
+    "esbuild": "0.28.2",
+    "sucrase": "3.35.1"
+  },
+  "metrics": [
+    {
+      "id": "bundle-gzip",
+      "label": "Bytes to show the first widget (gzip)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Production minified browser ESM, ES2022, gzip level 9 where applicable. Includes the shared TSX, each runtime and iframe CSS. The iframe host bundle includes Sucrase. Excludes the common React host and locally constructed srcdoc.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 45381
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 118380
+        }
+      ]
+    },
+    {
+      "id": "additional-gzip",
+      "label": "Widget source only (gzip)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Both hosts receive the same TSX source. Measures the source independently of the runtime and CSS.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 203
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 203
+        }
+      ]
+    },
+    {
+      "id": "bundle-raw",
+      "label": "Bytes to show the first widget (uncompressed)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Production minified browser ESM, ES2022, gzip level 9 where applicable. Includes the shared TSX, each runtime and iframe CSS. The iframe host bundle includes Sucrase. Excludes the common React host and locally constructed srcdoc.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 150297
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 432731
+        }
+      ]
+    },
+    {
+      "id": "additional-raw",
+      "label": "Widget source only (uncompressed)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Both hosts receive the same TSX source. Measures the source independently of the runtime and CSS.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 316
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 316
+        }
+      ]
+    },
+    {
+      "id": "first-render",
+      "label": "First widget appears",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Insertion to Chromium Element Timing renderTime of the last row. Includes ts0 compilation, or Sucrase transformation, iframe asset requests and JavaScript module loading. Each trial starts with a loaded host in a fresh browser context.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 23.05,
+          "p95": 31.7,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 50.85,
+          "p95": 66.9,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "mount-1",
+      "label": "Show 1 widget",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Insertion to a paint opportunity after all cards commit and all frame heights are applied. Measured using two requestAnimationFrame callbacks in a fresh context with a loaded host.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 27.2,
+          "p95": 31.8,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 60,
+          "p95": 77.4,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "memory-1",
+      "label": "JavaScript memory with 1 widget",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median of 10 trials. Sums CDP JSHeapUsedSize after garbage collection, once per distinct host and child renderer isolate.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 2059312
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 3216648
+        }
+      ]
+    },
+    {
+      "id": "renderers-1",
+      "label": "Rendering processes with 1 widget",
+      "unit": "count",
+      "better": "lower",
+      "method": "Median of 10 trials. CDP SystemInfo.getProcessInfo counts all browser renderers with one benchmark page open, including any spare renderers.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 3
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "mount-10",
+      "label": "Show 10 widgets",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Insertion to a paint opportunity after all cards commit and all frame heights are applied. Measured using two requestAnimationFrame callbacks in a fresh context with a loaded host.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 27.25,
+          "p95": 33.2,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 94.15,
+          "p95": 109.5,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "memory-10",
+      "label": "JavaScript memory with 10 widgets",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median of 10 trials. Sums CDP JSHeapUsedSize after garbage collection, once per distinct host and child renderer isolate.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 2557126
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 8045664
+        }
+      ]
+    },
+    {
+      "id": "renderers-10",
+      "label": "Rendering processes with 10 widgets",
+      "unit": "count",
+      "better": "lower",
+      "method": "Median of 10 trials. CDP SystemInfo.getProcessInfo counts all browser renderers with one benchmark page open, including any spare renderers.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 3
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "mount-50",
+      "label": "Show 50 widgets",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Insertion to a paint opportunity after all cards commit and all frame heights are applied. Measured using two requestAnimationFrame callbacks in a fresh context with a loaded host.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 28.2,
+          "p95": 32.9,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 261.55,
+          "p95": 293.2,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "memory-50",
+      "label": "JavaScript memory with 50 widgets",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median of 10 trials. Sums CDP JSHeapUsedSize after garbage collection, once per distinct host and child renderer isolate.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 4206524
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 29342244
+        }
+      ]
+    },
+    {
+      "id": "renderers-50",
+      "label": "Rendering processes with 50 widgets",
+      "unit": "count",
+      "better": "lower",
+      "method": "Median of 10 trials. CDP SystemInfo.getProcessInfo counts all browser renderers with one benchmark page open, including any spare renderers.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 3
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "scale-payload-raw",
+      "label": "Bytes to load 50 widgets (uncompressed)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median of 36 trials. Chromium fetched the scripts and styles again for each sandboxed frame in this test. An app can fetch the shared files once and embed them in each frame. Gzip is estimated from each file’s compressed size.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 150297
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 11449597
+        }
+      ]
+    },
+    {
+      "id": "scale-payload-gzip",
+      "label": "Bytes to load 50 widgets (gzip)",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median of 36 trials. Chromium fetched the scripts and styles again for each sandboxed frame in this test. An app can fetch the shared files once and embed them in each frame. Gzip is estimated from each file’s compressed size.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 45381
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 3543039
+        }
+      ]
+    },
+    {
+      "id": "update",
+      "label": "Update the widget’s value",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Host data change to two requestAnimationFrame callbacks after the host sees the new height. New text verified. Includes the iframe resize reply and one paint opportunity.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 58.35,
+          "p95": 64,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 77,
+          "p95": 80.4,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "label": "Click to host handler",
+      "unit": "us",
+      "better": "lower",
+      "method": "Chromium trace time from the approval click capture to verified host command delivery. A shared monotonic trace clock covers both documents.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 109,
+          "p95": 179,
+          "samples": 36
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 87.5,
+          "p95": 121,
+          "samples": 36
+        }
+      ]
+    },
+    {
+      "id": "glue",
+      "label": "Lines to connect the widget to the app",
+      "unit": "lines",
+      "better": "lower",
+      "method": "Nonblank source lines, excluding full-line comments, in the host and iframe integration modules. Shared presentation and benchmark instrumentation excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 56
+        },
+        {
+          "subject": "alternative",
+          "label": "iframe",
+          "value": 146
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "ssr",
+      "label": "Widget content in server HTML",
+      "ts0": "renderToString emitted the widget in the host HTML, including all 20 rows.",
+      "alternative": "Host HTML emitted the iframe and its srcdoc shell. The widget rendered in the child document after startup."
+    },
+    {
+      "id": "theme",
+      "label": "Light and dark modes",
+      "ts0": "The button inherited the host theme through shared CSS variables.",
+      "alternative": "The host sent the theme over postMessage. The child applied the same variables from its own stylesheet."
+    },
+    {
+      "id": "tab-order",
+      "label": "Tab between the app and widget",
+      "ts0": "Tab and Shift+Tab moved between the host and the widget button in document order.",
+      "alternative": "Chromium moved focus into and out of the sandboxed iframe with Tab and Shift+Tab."
+    },
+    {
+      "id": "modal",
+      "label": "Open a dialog and return focus",
+      "ts0": "The validated approve command opened a host dialog. Closing it restored focus to the widget button in the host DOM.",
+      "alternative": "The checked approve message opened the same host dialog. Closing it sent a focus message back to the iframe."
+    },
+    {
+      "id": "find",
+      "label": "Find widget text in the browser",
+      "ts0": "Chromium’s Find in Page scrolled to the matching row in the host document.",
+      "alternative": "Chromium’s Find in Page scrolled to the matching row inside the sandboxed iframe."
+    },
+    {
+      "id": "accessibility",
+      "label": "Widget text in the accessibility tree",
+      "ts0": "CDP found the heading, row text and Approve button in the host accessibility tree.",
+      "alternative": "CDP found the same heading, row text and Approve button in the iframe accessibility tree."
+    }
+  ],
+  "byteBreakdown": {
+    "ts0": {
+      "runtime": {
+        "raw": 149981,
+        "gzip": 45178
+      },
+      "widget": {
+        "raw": 316,
+        "gzip": 203
+      }
+    },
+    "iframe": {
+      "hostBridge": {
+        "raw": 207581,
+        "gzip": 48286
+      },
+      "frameRuntime": {
+        "raw": 224243,
+        "gzip": 69553
+      },
+      "frameCss": {
+        "raw": 591,
+        "gzip": 338
+      },
+      "frameDocument": {
+        "raw": 410,
+        "gzip": 263
+      },
+      "widget": {
+        "raw": 316,
+        "gzip": 203
+      }
+    }
+  }
+}

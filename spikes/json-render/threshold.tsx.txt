@@ -1,0 +1,31 @@
+type State = { threshold: number; escalated: boolean }
+type Action = { type: "raise" | "toggle" | "reset" }
+
+export function initialState(): State {
+  return { threshold: 1, escalated: false }
+}
+
+export function reducer(state: State, action: Action): State {
+  if (action.type === "raise") {
+    const step = state.escalated ? 2 : 1
+    return { ...state, threshold: Math.min(5, state.threshold + step) }
+  }
+  if (action.type === "toggle") {
+    return { ...state, escalated: !state.escalated }
+  }
+  if (action.type === "reset") {
+    return initialState()
+  }
+  return state
+}
+
+export function View(_data: unknown, state: State) {
+  return (
+    <Panel>
+      <Threshold value={state.threshold} />
+      <Button label="Raise" onPress={{ type: "raise" }} />
+      <Button label="Toggle escalation" onPress={{ type: "toggle" }} />
+      <Button label="Reset" onPress={{ type: "reset" }} />
+    </Panel>
+  )
+}

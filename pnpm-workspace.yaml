@@ -1,0 +1,14 @@
+packages:
+  - packages/*
+  - examples/*
+  - site
+  - spikes/*
+
+allowBuilds:
+  esbuild: true
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+
+catalog:
+  typescript: ~5.9.3

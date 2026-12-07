@@ -1,0 +1,2594 @@
+[
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 12,
+    "coolingSites": 0,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 25,
+    "coolingSites": 0,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 21,
+    "coolingSites": 0,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 17,
+    "coolingSites": 0,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 13,
+    "coolingSites": 0,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 26,
+    "coolingSites": 1,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 22,
+    "coolingSites": 1,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2013,
+    "hotNights": 23,
+    "canopy": 18,
+    "coolingSites": 1,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 17,
+    "canopy": 27,
+    "coolingSites": 0,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 23,
+    "coolingSites": 0,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 36,
+    "coolingSites": 0,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 32,
+    "coolingSites": 1,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 28,
+    "coolingSites": 1,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 24,
+    "coolingSites": 1,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 9,
+    "canopy": 37,
+    "coolingSites": 1,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2013,
+    "hotNights": 18,
+    "canopy": 33,
+    "coolingSites": 1,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 12,
+    "canopy": 42,
+    "coolingSites": 0,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 12,
+    "canopy": 38,
+    "coolingSites": 1,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 13,
+    "canopy": 34,
+    "coolingSites": 1,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 4,
+    "canopy": 47,
+    "coolingSites": 1,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 13,
+    "canopy": 43,
+    "coolingSites": 1,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 13,
+    "canopy": 39,
+    "coolingSites": 1,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 13,
+    "canopy": 35,
+    "coolingSites": 2,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2013,
+    "hotNights": 4,
+    "canopy": 48,
+    "coolingSites": 2,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 30,
+    "canopy": 12,
+    "coolingSites": 0,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 21,
+    "canopy": 25,
+    "coolingSites": 0,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 21,
+    "canopy": 21,
+    "coolingSites": 0,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 21,
+    "canopy": 17,
+    "coolingSites": 0,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 31,
+    "canopy": 13,
+    "coolingSites": 1,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 22,
+    "canopy": 26,
+    "coolingSites": 1,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 22,
+    "canopy": 22,
+    "coolingSites": 1,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2014,
+    "hotNights": 22,
+    "canopy": 18,
+    "coolingSites": 1,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 17,
+    "canopy": 27,
+    "coolingSites": 0,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 26,
+    "canopy": 23,
+    "coolingSites": 0,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 17,
+    "canopy": 36,
+    "coolingSites": 1,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 17,
+    "canopy": 32,
+    "coolingSites": 1,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 18,
+    "canopy": 28,
+    "coolingSites": 1,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 18,
+    "canopy": 24,
+    "coolingSites": 1,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 18,
+    "canopy": 37,
+    "coolingSites": 1,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2014,
+    "hotNights": 18,
+    "canopy": 33,
+    "coolingSites": 2,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 11,
+    "canopy": 42,
+    "coolingSites": 1,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 11,
+    "canopy": 38,
+    "coolingSites": 1,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 11,
+    "canopy": 34,
+    "coolingSites": 1,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 11,
+    "canopy": 47,
+    "coolingSites": 1,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 11,
+    "canopy": 43,
+    "coolingSites": 1,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 12,
+    "canopy": 39,
+    "coolingSites": 2,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 12,
+    "canopy": 35,
+    "coolingSites": 2,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2014,
+    "hotNights": 12,
+    "canopy": 48,
+    "coolingSites": 2,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 29,
+    "canopy": 12,
+    "coolingSites": 0,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 20,
+    "canopy": 25,
+    "coolingSites": 0,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 20,
+    "canopy": 21,
+    "coolingSites": 0,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 29,
+    "canopy": 17,
+    "coolingSites": 1,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 29,
+    "canopy": 13,
+    "coolingSites": 1,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 20,
+    "canopy": 26,
+    "coolingSites": 1,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 20,
+    "canopy": 22,
+    "coolingSites": 1,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2015,
+    "hotNights": 20,
+    "canopy": 18,
+    "coolingSites": 1,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 26,
+    "canopy": 27,
+    "coolingSites": 0,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 26,
+    "canopy": 23,
+    "coolingSites": 1,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 17,
+    "canopy": 36,
+    "coolingSites": 1,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 17,
+    "canopy": 32,
+    "coolingSites": 1,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 17,
+    "canopy": 28,
+    "coolingSites": 1,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 26,
+    "canopy": 24,
+    "coolingSites": 1,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 17,
+    "canopy": 37,
+    "coolingSites": 2,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2015,
+    "hotNights": 17,
+    "canopy": 33,
+    "coolingSites": 2,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 42,
+    "coolingSites": 1,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 38,
+    "coolingSites": 1,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 19,
+    "canopy": 34,
+    "coolingSites": 1,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 47,
+    "coolingSites": 1,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 43,
+    "coolingSites": 2,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 39,
+    "coolingSites": 2,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 19,
+    "canopy": 35,
+    "coolingSites": 2,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2015,
+    "hotNights": 10,
+    "canopy": 48,
+    "coolingSites": 2,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 27,
+    "canopy": 12,
+    "coolingSites": 0,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 18,
+    "canopy": 25,
+    "coolingSites": 0,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 27,
+    "canopy": 21,
+    "coolingSites": 1,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 27,
+    "canopy": 17,
+    "coolingSites": 1,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 28,
+    "canopy": 13,
+    "coolingSites": 1,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 19,
+    "canopy": 26,
+    "coolingSites": 1,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 19,
+    "canopy": 22,
+    "coolingSites": 1,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2016,
+    "hotNights": 28,
+    "canopy": 18,
+    "coolingSites": 2,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 25,
+    "canopy": 27,
+    "coolingSites": 1,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 26,
+    "canopy": 23,
+    "coolingSites": 1,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 17,
+    "canopy": 36,
+    "coolingSites": 1,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 17,
+    "canopy": 32,
+    "coolingSites": 1,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 26,
+    "canopy": 28,
+    "coolingSites": 1,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 26,
+    "canopy": 24,
+    "coolingSites": 2,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 17,
+    "canopy": 37,
+    "coolingSites": 2,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2016,
+    "hotNights": 17,
+    "canopy": 33,
+    "coolingSites": 2,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 8,
+    "canopy": 42,
+    "coolingSites": 1,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 17,
+    "canopy": 38,
+    "coolingSites": 1,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 18,
+    "canopy": 34,
+    "coolingSites": 1,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 9,
+    "canopy": 47,
+    "coolingSites": 2,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 9,
+    "canopy": 43,
+    "coolingSites": 2,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 18,
+    "canopy": 39,
+    "coolingSites": 2,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 18,
+    "canopy": 35,
+    "coolingSites": 2,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2016,
+    "hotNights": 9,
+    "canopy": 48,
+    "coolingSites": 2,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 12,
+    "coolingSites": 0,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 25,
+    "coolingSites": 1,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 21,
+    "coolingSites": 1,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 17,
+    "coolingSites": 1,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 13,
+    "coolingSites": 1,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 17,
+    "canopy": 26,
+    "coolingSites": 1,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 22,
+    "coolingSites": 2,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 18,
+    "coolingSites": 2,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 25,
+    "canopy": 27,
+    "coolingSites": 1,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 25,
+    "canopy": 23,
+    "coolingSites": 1,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 36,
+    "coolingSites": 1,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 25,
+    "canopy": 32,
+    "coolingSites": 1,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 25,
+    "canopy": 28,
+    "coolingSites": 2,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 24,
+    "coolingSites": 2,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 17,
+    "canopy": 37,
+    "coolingSites": 2,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2017,
+    "hotNights": 26,
+    "canopy": 33,
+    "coolingSites": 2,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 42,
+    "coolingSites": 1,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 38,
+    "coolingSites": 1,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 34,
+    "coolingSites": 2,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 7,
+    "canopy": 47,
+    "coolingSites": 2,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 43,
+    "coolingSites": 2,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 16,
+    "canopy": 39,
+    "coolingSites": 2,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 17,
+    "canopy": 35,
+    "coolingSites": 2,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2017,
+    "hotNights": 8,
+    "canopy": 48,
+    "coolingSites": 3,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 33,
+    "canopy": 12,
+    "coolingSites": 1,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 24,
+    "canopy": 25,
+    "coolingSites": 1,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 24,
+    "canopy": 21,
+    "coolingSites": 1,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 17,
+    "coolingSites": 1,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 13,
+    "coolingSites": 1,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 26,
+    "coolingSites": 2,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 22,
+    "coolingSites": 2,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 18,
+    "coolingSites": 2,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 27,
+    "coolingSites": 1,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 23,
+    "coolingSites": 1,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 36,
+    "coolingSites": 1,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 32,
+    "coolingSites": 2,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 28,
+    "coolingSites": 2,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 24,
+    "coolingSites": 2,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 37,
+    "coolingSites": 2,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2018,
+    "hotNights": 25,
+    "canopy": 33,
+    "coolingSites": 2,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 14,
+    "canopy": 42,
+    "coolingSites": 1,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 38,
+    "coolingSites": 2,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 34,
+    "coolingSites": 2,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 47,
+    "coolingSites": 2,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 43,
+    "coolingSites": 2,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 39,
+    "coolingSites": 2,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 15,
+    "canopy": 35,
+    "coolingSites": 3,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2018,
+    "hotNights": 6,
+    "canopy": 48,
+    "coolingSites": 3,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 32,
+    "canopy": 12,
+    "coolingSites": 1,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 23,
+    "canopy": 25,
+    "coolingSites": 1,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 23,
+    "canopy": 21,
+    "coolingSites": 1,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 23,
+    "canopy": 17,
+    "coolingSites": 1,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 32,
+    "canopy": 13,
+    "coolingSites": 2,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 23,
+    "canopy": 26,
+    "coolingSites": 2,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 23,
+    "canopy": 22,
+    "coolingSites": 2,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2019,
+    "hotNights": 24,
+    "canopy": 18,
+    "coolingSites": 2,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 24,
+    "canopy": 27,
+    "coolingSites": 1,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 33,
+    "canopy": 23,
+    "coolingSites": 1,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 24,
+    "canopy": 36,
+    "coolingSites": 2,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 25,
+    "canopy": 32,
+    "coolingSites": 2,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 25,
+    "canopy": 28,
+    "coolingSites": 2,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 34,
+    "canopy": 24,
+    "coolingSites": 2,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 25,
+    "canopy": 37,
+    "coolingSites": 2,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2019,
+    "hotNights": 25,
+    "canopy": 33,
+    "coolingSites": 3,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 13,
+    "canopy": 42,
+    "coolingSites": 2,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 13,
+    "canopy": 38,
+    "coolingSites": 2,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 22,
+    "canopy": 34,
+    "coolingSites": 2,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 13,
+    "canopy": 47,
+    "coolingSites": 2,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 14,
+    "canopy": 43,
+    "coolingSites": 2,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 14,
+    "canopy": 39,
+    "coolingSites": 3,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 14,
+    "canopy": 35,
+    "coolingSites": 3,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2019,
+    "hotNights": 14,
+    "canopy": 48,
+    "coolingSites": 3,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 30,
+    "canopy": 12,
+    "coolingSites": 1,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 21,
+    "canopy": 25,
+    "coolingSites": 1,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 22,
+    "canopy": 21,
+    "coolingSites": 1,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 31,
+    "canopy": 17,
+    "coolingSites": 2,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 31,
+    "canopy": 13,
+    "coolingSites": 2,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 22,
+    "canopy": 26,
+    "coolingSites": 2,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 22,
+    "canopy": 22,
+    "coolingSites": 2,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2020,
+    "hotNights": 31,
+    "canopy": 18,
+    "coolingSites": 2,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 33,
+    "canopy": 27,
+    "coolingSites": 1,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 33,
+    "canopy": 23,
+    "coolingSites": 2,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 24,
+    "canopy": 36,
+    "coolingSites": 2,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 24,
+    "canopy": 32,
+    "coolingSites": 2,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 33,
+    "canopy": 28,
+    "coolingSites": 2,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 34,
+    "canopy": 24,
+    "coolingSites": 2,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 25,
+    "canopy": 37,
+    "coolingSites": 3,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2020,
+    "hotNights": 25,
+    "canopy": 33,
+    "coolingSites": 3,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 12,
+    "canopy": 42,
+    "coolingSites": 2,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 21,
+    "canopy": 38,
+    "coolingSites": 2,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 21,
+    "canopy": 34,
+    "coolingSites": 2,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 12,
+    "canopy": 47,
+    "coolingSites": 2,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 12,
+    "canopy": 43,
+    "coolingSites": 3,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 12,
+    "canopy": 39,
+    "coolingSites": 3,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 22,
+    "canopy": 35,
+    "coolingSites": 3,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2020,
+    "hotNights": 12,
+    "canopy": 48,
+    "coolingSites": 3,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 29,
+    "canopy": 12,
+    "coolingSites": 1,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 25,
+    "coolingSites": 1,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 29,
+    "canopy": 21,
+    "coolingSites": 2,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 29,
+    "canopy": 17,
+    "coolingSites": 2,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 29,
+    "canopy": 13,
+    "coolingSites": 2,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 26,
+    "coolingSites": 2,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 30,
+    "canopy": 22,
+    "coolingSites": 2,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2021,
+    "hotNights": 30,
+    "canopy": 18,
+    "coolingSites": 3,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 33,
+    "canopy": 27,
+    "coolingSites": 2,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 33,
+    "canopy": 23,
+    "coolingSites": 2,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 24,
+    "canopy": 36,
+    "coolingSites": 2,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 33,
+    "canopy": 32,
+    "coolingSites": 2,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 33,
+    "canopy": 28,
+    "coolingSites": 2,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 33,
+    "canopy": 24,
+    "coolingSites": 3,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 24,
+    "canopy": 37,
+    "coolingSites": 3,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2021,
+    "hotNights": 24,
+    "canopy": 33,
+    "coolingSites": 3,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 19,
+    "canopy": 42,
+    "coolingSites": 2,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 38,
+    "coolingSites": 2,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 34,
+    "coolingSites": 2,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 11,
+    "canopy": 47,
+    "coolingSites": 3,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 11,
+    "canopy": 43,
+    "coolingSites": 3,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 39,
+    "coolingSites": 3,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 20,
+    "canopy": 35,
+    "coolingSites": 3,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2021,
+    "hotNights": 11,
+    "canopy": 48,
+    "coolingSites": 3,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 27,
+    "canopy": 12,
+    "coolingSites": 1,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 27,
+    "canopy": 25,
+    "coolingSites": 2,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 21,
+    "coolingSites": 2,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 17,
+    "coolingSites": 2,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 13,
+    "coolingSites": 2,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 26,
+    "coolingSites": 2,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 22,
+    "coolingSites": 3,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2022,
+    "hotNights": 28,
+    "canopy": 18,
+    "coolingSites": 3,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 32,
+    "canopy": 27,
+    "coolingSites": 2,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 32,
+    "canopy": 23,
+    "coolingSites": 2,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 32,
+    "canopy": 36,
+    "coolingSites": 2,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 33,
+    "canopy": 32,
+    "coolingSites": 2,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 33,
+    "canopy": 28,
+    "coolingSites": 3,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 33,
+    "canopy": 24,
+    "coolingSites": 3,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 24,
+    "canopy": 37,
+    "coolingSites": 3,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2022,
+    "hotNights": 33,
+    "canopy": 33,
+    "coolingSites": 3,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 18,
+    "canopy": 42,
+    "coolingSites": 2,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 18,
+    "canopy": 38,
+    "coolingSites": 2,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 18,
+    "canopy": 34,
+    "coolingSites": 3,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 9,
+    "canopy": 47,
+    "coolingSites": 3,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 18,
+    "canopy": 43,
+    "coolingSites": 3,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 19,
+    "canopy": 39,
+    "coolingSites": 3,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 19,
+    "canopy": 35,
+    "coolingSites": 3,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2022,
+    "hotNights": 10,
+    "canopy": 48,
+    "coolingSites": 4,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 35,
+    "canopy": 12,
+    "coolingSites": 2,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 26,
+    "canopy": 25,
+    "coolingSites": 2,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 26,
+    "canopy": 21,
+    "coolingSites": 2,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 26,
+    "canopy": 17,
+    "coolingSites": 2,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 35,
+    "canopy": 13,
+    "coolingSites": 2,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 26,
+    "canopy": 26,
+    "coolingSites": 3,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 27,
+    "canopy": 22,
+    "coolingSites": 3,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2023,
+    "hotNights": 27,
+    "canopy": 18,
+    "coolingSites": 3,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 32,
+    "canopy": 27,
+    "coolingSites": 2,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 41,
+    "canopy": 23,
+    "coolingSites": 2,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 32,
+    "canopy": 36,
+    "coolingSites": 2,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 32,
+    "canopy": 32,
+    "coolingSites": 3,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 32,
+    "canopy": 28,
+    "coolingSites": 3,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 33,
+    "canopy": 24,
+    "coolingSites": 3,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 33,
+    "canopy": 37,
+    "coolingSites": 3,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2023,
+    "hotNights": 33,
+    "canopy": 33,
+    "coolingSites": 3,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 42,
+    "coolingSites": 2,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 38,
+    "coolingSites": 3,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 34,
+    "coolingSites": 3,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 47,
+    "coolingSites": 3,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 43,
+    "coolingSites": 3,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 39,
+    "coolingSites": 3,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 35,
+    "coolingSites": 4,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2023,
+    "hotNights": 17,
+    "canopy": 48,
+    "coolingSites": 4,
+    "residentsPerHectare": 65
+  },
+  {
+    "district": "Bayfront",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 34,
+    "canopy": 12,
+    "coolingSites": 2,
+    "residentsPerHectare": 117
+  },
+  {
+    "district": "Breakwater",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 25,
+    "coolingSites": 2,
+    "residentsPerHectare": 134
+  },
+  {
+    "district": "Ferry Point",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 21,
+    "coolingSites": 2,
+    "residentsPerHectare": 151
+  },
+  {
+    "district": "Glassworks",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 34,
+    "canopy": 17,
+    "coolingSites": 2,
+    "residentsPerHectare": 125
+  },
+  {
+    "district": "Lighthouse",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 34,
+    "canopy": 13,
+    "coolingSites": 3,
+    "residentsPerHectare": 142
+  },
+  {
+    "district": "Marina",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 26,
+    "coolingSites": 3,
+    "residentsPerHectare": 159
+  },
+  {
+    "district": "Salt Quay",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 22,
+    "coolingSites": 3,
+    "residentsPerHectare": 133
+  },
+  {
+    "district": "West Pier",
+    "zone": "Harbor",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 18,
+    "coolingSites": 3,
+    "residentsPerHectare": 150
+  },
+  {
+    "district": "Canal Steps",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 41,
+    "canopy": 27,
+    "coolingSites": 2,
+    "residentsPerHectare": 96
+  },
+  {
+    "district": "Foundry",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 41,
+    "canopy": 23,
+    "coolingSites": 2,
+    "residentsPerHectare": 113
+  },
+  {
+    "district": "Lockside",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 32,
+    "canopy": 36,
+    "coolingSites": 3,
+    "residentsPerHectare": 130
+  },
+  {
+    "district": "Market Bend",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 32,
+    "canopy": 32,
+    "coolingSites": 3,
+    "residentsPerHectare": 104
+  },
+  {
+    "district": "Mill Court",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 32,
+    "canopy": 28,
+    "coolingSites": 3,
+    "residentsPerHectare": 121
+  },
+  {
+    "district": "Old Basin",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 41,
+    "canopy": 24,
+    "coolingSites": 3,
+    "residentsPerHectare": 95
+  },
+  {
+    "district": "Towpath",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 32,
+    "canopy": 37,
+    "coolingSites": 3,
+    "residentsPerHectare": 112
+  },
+  {
+    "district": "Warehouse Row",
+    "zone": "Canal",
+    "year": 2024,
+    "hotNights": 32,
+    "canopy": 33,
+    "coolingSites": 4,
+    "residentsPerHectare": 129
+  },
+  {
+    "district": "Cedar Hill",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 15,
+    "canopy": 42,
+    "coolingSites": 3,
+    "residentsPerHectare": 75
+  },
+  {
+    "district": "Fernbank",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 15,
+    "canopy": 38,
+    "coolingSites": 3,
+    "residentsPerHectare": 92
+  },
+  {
+    "district": "High Commons",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 34,
+    "coolingSites": 3,
+    "residentsPerHectare": 66
+  },
+  {
+    "district": "Juniper",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 16,
+    "canopy": 47,
+    "coolingSites": 3,
+    "residentsPerHectare": 83
+  },
+  {
+    "district": "Lookout",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 16,
+    "canopy": 43,
+    "coolingSites": 3,
+    "residentsPerHectare": 100
+  },
+  {
+    "district": "North Slope",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 16,
+    "canopy": 39,
+    "coolingSites": 4,
+    "residentsPerHectare": 74
+  },
+  {
+    "district": "Orchard",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 25,
+    "canopy": 35,
+    "coolingSites": 4,
+    "residentsPerHectare": 91
+  },
+  {
+    "district": "Pine Terrace",
+    "zone": "Ridge",
+    "year": 2024,
+    "hotNights": 16,
+    "canopy": 48,
+    "coolingSites": 4,
+    "residentsPerHectare": 65
+  }
+]

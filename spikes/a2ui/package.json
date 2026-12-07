@@ -1,0 +1,20 @@
+{
+  "name": "@ts0-spike/a2ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "pnpm --filter @ts0-spike/json-render spike"
+  },
+  "exports": {
+    "./host": "./host.mjs",
+    "./prompts": "./prompts.mjs"
+  },
+  "dependencies": {
+    "@a2ui/agent": "0.1.0",
+    "@a2ui/react": "0.15.0",
+    "@a2ui/web_core": "0.15.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "3.25.76"
+  }
+}

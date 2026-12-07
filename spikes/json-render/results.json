@@ -1,0 +1,336 @@
+{
+  "slug": "json-render",
+  "measuredAt": "2026-12-07",
+  "environment": {
+    "os": "Darwin 27.2.0",
+    "cpu": "Apple M4 Pro (arm64)",
+    "node": "v24.18.0",
+    "browser": "Chromium 159.0.8154.6"
+  },
+  "versions": {
+    "@ts0/core": "0.3.0-beta.0",
+    "@ts0/react": "0.3.0-beta.0",
+    "@json-render/core": "0.23.2",
+    "@json-render/react": "0.23.2",
+    "@a2ui/agent": "0.1.0",
+    "@a2ui/react": "0.15.0",
+    "@a2ui/web_core": "0.15.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "gpt-tokenizer": "4.1.2",
+    "zod": "4.6.7",
+    "zod (A2UI)": "3.25.76",
+    "esbuild": "0.28.2"
+  },
+  "inputsSha256": "67be56f590f02fc3121186f6a8a37a357933d867f74be5f80b2c001be5d31acf",
+  "metrics": [
+    {
+      "id": "bundle-gzip",
+      "label": "Browser bundle with React renderer, gzip",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Tree-shaken view, catalog and React adapter entry points. esbuild minified browser ESM, ES2022. React and React DOM external. gzip level 9.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 45008
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 113965
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 90842
+        }
+      ]
+    },
+    {
+      "id": "bundle-raw",
+      "label": "Browser bundle with React renderer, raw",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Tree-shaken view, catalog and React adapter entry points. esbuild minified browser ESM, ES2022. React and React DOM external.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 149534
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 520799
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 332511
+        }
+      ]
+    },
+    {
+      "id": "filtered-list-app-logic",
+      "label": "Logic the app must add · filtered list",
+      "unit": "lines",
+      "better": "lower",
+      "method": "Nonblank source lines for filtering, sorting, counting and computing elapsed minutes. Shared catalog, rendering and module exports are excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 10
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 9
+        }
+      ]
+    },
+    {
+      "id": "validated-view",
+      "label": "Validate the model output · filtered list",
+      "unit": "us",
+      "better": "lower",
+      "method": "Parse JSON and validate its structure and catalog references, or compile and run TSX and validate its component tree. Warm Node 24 process. JSON expressions and app logic run during rendering.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 60.96,
+          "p95": 93.25,
+          "samples": 2000
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 7.29,
+          "p95": 11,
+          "samples": 2000
+        }
+      ]
+    },
+    {
+      "id": "server-html",
+      "label": "Render to server HTML · filtered list",
+      "unit": "us",
+      "better": "lower",
+      "method": "Input text to identical React server HTML including validation of concrete component props on both paths. Warm Node process. The pinned A2UI React entry requires HTMLElement at import, so server HTML is unavailable for that renderer.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 64.04,
+          "p95": 83,
+          "samples": 2000
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 25.13,
+          "p95": 35.33,
+          "samples": 2000
+        }
+      ]
+    },
+    {
+      "id": "stateful-control-app-logic",
+      "label": "Logic the app must add · stateful control",
+      "unit": "lines",
+      "better": "lower",
+      "method": "Nonblank custom action source lines. json-render uses built-in setState for toggle and reset. A2UI dispatches three app-handled events. Shared catalog, rendering and module exports are excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 9
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 13
+        }
+      ]
+    },
+    {
+      "id": "filtered-list-browser-render",
+      "label": "Validate and render in Chromium · filtered list",
+      "unit": "us",
+      "better": "lower",
+      "method": "Input text to matching rendered content via a fresh React mount in a warm Chromium page. Includes payload validation, app logic and synchronous React commit. Excludes bundle loading, paint and interaction.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 75,
+          "p95": 130,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 40,
+          "p95": 65,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 160,
+          "p95": 240,
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "id": "stateful-control-browser-render",
+      "label": "Validate and render in Chromium · stateful control",
+      "unit": "us",
+      "better": "lower",
+      "method": "Input text to matching rendered content via a fresh React mount in a warm Chromium page. Includes payload validation, app logic and synchronous React commit. Excludes bundle loading, paint and interaction.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 90,
+          "p95": 160,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 35,
+          "p95": 70,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 105,
+          "p95": 200,
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "id": "filtered-list-output",
+      "label": "Model output tokens · filtered list",
+      "unit": "count",
+      "better": "lower",
+      "method": "o200k_base tokens. The displayed TSX, json-render’s requested JSONL patches and its minified spec, and A2UI’s minified Direct JSON wire messages. Shared app data is excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0, TSX",
+          "value": 171
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render, streamed patches",
+          "value": 197
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render, compact JSON",
+          "value": 145
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI, Direct JSON",
+          "value": 142
+        }
+      ]
+    },
+    {
+      "id": "filtered-list-instructions",
+      "label": "Instruction tokens · filtered list",
+      "unit": "count",
+      "better": "lower",
+      "method": "o200k_base tokens. ts0 uses the Story Studio guest reference and app contracts. json-render uses catalog.prompt() with app rules. A2UI uses the Agent SDK’s Direct JSON promptSnippet for the example catalog. The user request and API framing are excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 1310
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 3912
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 3559
+        }
+      ]
+    },
+    {
+      "id": "stateful-control-output",
+      "label": "Model output tokens · stateful control",
+      "unit": "count",
+      "better": "lower",
+      "method": "o200k_base tokens. The displayed TSX, json-render’s requested JSONL patches and its minified spec, and A2UI’s minified Direct JSON wire messages. Shared app data is excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0, TSX",
+          "value": 248
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render, streamed patches",
+          "value": 279
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render, compact JSON",
+          "value": 208
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI, Direct JSON",
+          "value": 154
+        }
+      ]
+    },
+    {
+      "id": "stateful-control-instructions",
+      "label": "Instruction tokens · stateful control",
+      "unit": "count",
+      "better": "lower",
+      "method": "o200k_base tokens. ts0 uses the Story Studio guest reference and app contracts. json-render uses catalog.prompt() with app rules. A2UI uses the Agent SDK’s Direct JSON promptSnippet for the example catalog. The user request and API framing are excluded.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 1298
+        },
+        {
+          "subject": "alternative",
+          "label": "json-render",
+          "value": 3875
+        },
+        {
+          "subject": "alternative",
+          "label": "A2UI",
+          "value": 3616
+        }
+      ]
+    }
+  ]
+}

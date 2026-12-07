@@ -1,0 +1,4 @@
+const orderId = await request.orderId()
+const cents = await shop.getOrderTotal(orderId)
+const approved = await shop.askManager(orderId)
+return approved ? cents : 0

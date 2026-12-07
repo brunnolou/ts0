@@ -1,0 +1,667 @@
+import { useChat } from "@ai-sdk/react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible"
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input"
+import { Textarea } from "@ui-sdk/react/textarea"
+import {
+  DefaultChatTransport,
+  getToolName,
+  isToolUIPart,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai"
+import type { FileUIPart, UIMessage } from "ai"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import type { FormEvent } from "react"
+import { imageTypes, maxImageFileBytes, prepareChatImage } from "./chat-images"
+import { chatRequest, hostedChatBodyBytes } from "./chat-request"
+import { selectionLabel, userParts } from "./chat-selection"
+import type { StorySelection } from "./chat-selection"
+import { errorText } from "./story"
+import type { Story, StoryError, StorySnapshot } from "./story"
+import { streamedWrite } from "./story-preview"
+import type { StoryPreview } from "./story-preview"
+import { executeTool } from "./story-tools"
+import { persist } from "./storage"
+
+const api = import.meta.env.DEV ? "/api/chat" : "/api/chat/"
+const repository = "https://github.com/brunnolou/ts0"
+const writeTools = new Set(["edit_story", "write_story"])
+
+class ChatLimitError extends Error {
+  constructor(readonly daily: boolean) {
+    super(
+      daily
+        ? "The demo has reached its daily chat limit. Try again after midnight UTC. The report still works."
+        : "You've reached the chat limit for now. Wait a few minutes, then retry. Your message is still here."
+    )
+  }
+}
+
+const transport = new DefaultChatTransport({
+  api,
+  async fetch(input, init) {
+    const response = await fetch(input, init)
+    if (response.status === 429) {
+      throw new ChatLimitError(
+        response.headers.get("X-Story-Chat-Limit") === "daily"
+      )
+    }
+    return response
+  },
+  prepareSendMessagesRequest: ({ messages }) => ({
+    body: chatRequest(
+      completeMessages(messages),
+      import.meta.env.DEV ? 1024 * 1024 : hostedChatBodyBytes
+    ),
+  }),
+})
+const prompts = [
+  "Give the story a sharper opening.",
+  "Focus the table on the Canal.",
+  "Add a chart for cooling sites.",
+]
+const Markdown = lazy(() => import("markdown-to-jsx/react"))
+const markdownOptions = {
+  disableParsingRawHTML: true,
+  forceWrapper: true,
+  overrides: { img: () => null },
+}
+
+function isStoryError(value: unknown): value is StoryError {
+  if (!value || typeof value !== "object") {
+    return false
+  }
+  const error = value as Partial<StoryError>
+  return (
+    typeof error.code === "string" &&
+    typeof error.message === "string" &&
+    (error.line === null || typeof error.line === "number") &&
+    (error.column === null || typeof error.column === "number")
+  )
+}
+
+function toolFailure(output: unknown) {
+  if (output && typeof output === "object" && "error" in output) {
+    return isStoryError(output.error)
+      ? errorText(output.error)
+      : typeof output.error === "string"
+        ? output.error
+        : null
+  }
+  return null
+}
+
+function completeMessages(messages: UIMessage[]) {
+  const complete = messages.filter((message) =>
+    message.parts.every(
+      (part) =>
+        !isToolUIPart(part) ||
+        part.state === "output-available" ||
+        part.state === "output-error"
+    )
+  )
+  const latestImage = complete.findLastIndex(({ parts }) =>
+    parts.some(({ type }) => type === "file")
+  )
+  return complete.map((message, index) =>
+    index < latestImage
+      ? {
+          ...message,
+          parts: message.parts.filter(({ type }) => type !== "file"),
+        }
+      : message
+  )
+}
+
+function Sources({ parts }: { parts: UIMessage["parts"] }) {
+  const sources = parts.flatMap((part) => {
+    if (part.type !== "source-url") {
+      return []
+    }
+    const url = URL.parse(part.url)
+    return url && (url.protocol === "https:" || url.protocol === "http:")
+      ? [{ url: url.href, label: part.title || url.hostname }]
+      : []
+  })
+  const unique = [
+    ...new Map(sources.map((source) => [source.url, source])).values(),
+  ]
+  if (!unique.length) {
+    return null
+  }
+  return (
+    <ul className="chat-sources" aria-label="Web sources">
+      {unique.slice(0, 6).map(({ label, url }) => (
+        <li key={url}>
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            {label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ToolCall({
+  name,
+  error,
+  finished,
+}: {
+  name: string
+  error: string | null
+  finished: boolean
+}) {
+  const failed = error !== null
+  const [disclosure, setDisclosure] = useState({ failed, open: failed })
+  if (disclosure.failed !== failed) {
+    setDisclosure({ failed, open: failed })
+  }
+  return (
+    <Collapsible
+      className="tool-call"
+      open={disclosure.open}
+      onOpenChange={(open) => setDisclosure({ failed, open })}
+    >
+      <CollapsibleTrigger>
+        <code>{name}</code>
+        <span>{failed ? "Rejected" : finished ? "Done" : "Running"}</span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <p>
+          {error ?? (finished ? "Tool finished." : "Waiting for tool input.")}
+        </p>
+      </CollapsiblePanel>
+    </Collapsible>
+  )
+}
+
+function Version({
+  revision,
+  history,
+  onRestore,
+}: {
+  revision: number | undefined
+  history: StorySnapshot["history"]
+  onRestore: (index: number) => void
+}) {
+  if (revision === undefined) {
+    return null
+  }
+  return revision === history.at ? (
+    <p className="message-version">Current version</p>
+  ) : (
+    <Button className="message-version" onClick={() => onRestore(revision)}>
+      Restore this version
+    </Button>
+  )
+}
+
+function Messages({
+  messages,
+  streaming,
+  history,
+  onRestore,
+}: {
+  messages: UIMessage[]
+  streaming: boolean
+  history: StorySnapshot["history"]
+  onRestore: (index: number) => void
+}) {
+  // A later revision of the same message replaces an earlier one.
+  const revisions = new Map(
+    history.revisions.flatMap(({ message }, index) =>
+      message === undefined ? [] : [[message, index] as const]
+    )
+  )
+  return messages.map((message) => (
+    <div key={message.id} className={`message message-${message.role}`}>
+      <p className="message-author">
+        {message.role === "user" ? "You" : "Story assistant"}
+      </p>
+      {message.parts.map((part, index) => {
+        if (part.type === "file") {
+          return (
+            <img
+              key={index}
+              className="chat-image"
+              src={part.url}
+              alt={part.filename || "Attached image"}
+            />
+          )
+        }
+        if (part.type === "text") {
+          if (
+            message.role === "user" &&
+            message.parts.findIndex(({ type }) => type === "text") < index
+          ) {
+            return (
+              <p className="message-context" key={index}>
+                {part.text}
+              </p>
+            )
+          }
+          if (message.role === "assistant") {
+            return (
+              <Suspense
+                key={index}
+                fallback={<p className="message-text">{part.text}</p>}
+              >
+                <Markdown
+                  className="message-markdown"
+                  options={{
+                    ...markdownOptions,
+                    optimizeForStreaming:
+                      streaming &&
+                      message === messages.at(-1) &&
+                      part.state === "streaming",
+                  }}
+                >
+                  {part.text}
+                </Markdown>
+              </Suspense>
+            )
+          }
+          return (
+            <p className="message-text" key={index}>
+              {part.text}
+            </p>
+          )
+        }
+        if (!isToolUIPart(part)) {
+          return null
+        }
+        const error =
+          part.state === "output-error"
+            ? part.errorText
+            : part.state === "output-available"
+              ? toolFailure(part.output)
+              : null
+        const name = getToolName(part)
+        const finished =
+          part.state === "output-available" || part.state === "output-error"
+        return (
+          <ToolCall
+            key={part.toolCallId}
+            name={name === "web_search" ? "Browse the web" : name}
+            error={error}
+            finished={finished}
+          />
+        )
+      })}
+      <Sources parts={message.parts} />
+      <Version
+        revision={revisions.get(message.id)}
+        history={history}
+        onRestore={onRestore}
+      />
+    </div>
+  ))
+}
+
+function Chat({
+  story,
+  preview,
+  initial,
+  storage,
+  selection,
+  onSelectionClear,
+  onRestore,
+}: {
+  story: Story
+  preview: StoryPreview
+  initial: UIMessage[]
+  storage?: Storage
+  selection?: StorySelection
+  onSelectionClear: () => void
+  onRestore: (index: number) => void
+}) {
+  const { history } = useSyncExternalStore(story.subscribe, story.read)
+  const [text, setText] = useState("")
+  const [files, setFiles] = useState<File[]>([])
+  const [image, setImage] = useState<{ file: File; part: FileUIPart | null }>()
+  const [attachmentError, setAttachmentError] = useState("")
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [unreachable, setUnreachable] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+  const persisted = useRef(initial)
+  const { messages, sendMessage, addToolOutput, status, stop, error } = useChat(
+    {
+      transport,
+      messages: initial,
+      sendAutomaticallyWhen({ messages }) {
+        const lastUser = messages.findLastIndex(
+          (message) => message.role === "user"
+        )
+        const steps = messages
+          .slice(lastUser + 1)
+          .flatMap(({ parts }) => parts)
+          .filter((part) => isToolUIPart(part) && !part.providerExecuted)
+        return (
+          steps.length < 16 &&
+          lastAssistantMessageIsCompleteWithToolCalls({ messages })
+        )
+      },
+      async onToolCall({ toolCall }) {
+        if (
+          !toolCall.dynamic &&
+          !toolCall.providerExecuted &&
+          !writeTools.has(toolCall.toolName)
+        ) {
+          void addToolOutput({
+            tool: toolCall.toolName,
+            toolCallId: toolCall.toolCallId,
+            output: await executeTool(story, toolCall.toolName, toolCall.input),
+          })
+        }
+      },
+    }
+  )
+
+  const busy = status === "submitted" || status === "streaming"
+  const lastMessage = messages.at(-1)
+  const pendingWrite = lastMessage?.parts
+    .filter(isToolUIPart)
+    .find(
+      (part) =>
+        !part.providerExecuted &&
+        part.state === "input-available" &&
+        writeTools.has(getToolName(part))
+    )
+  const hasWebContext =
+    !!pendingWrite &&
+    messages.some(({ parts }) =>
+      parts.some(
+        (part) => part.type === "source-url" || part.type === "tool-web_search"
+      )
+    )
+  const decidedWrites = useRef(new Set<string>())
+  const decideWrite = useCallback(
+    async (approve: boolean) => {
+      if (!pendingWrite || decidedWrites.current.has(pendingWrite.toolCallId)) {
+        return
+      }
+      decidedWrites.current.add(pendingWrite.toolCallId)
+      const name = getToolName(pendingWrite)
+      // Settle the write first, so the accepted story replaces the preview.
+      const output = approve
+        ? await executeTool(story, name, pendingWrite.input, lastMessage!.id)
+        : { error: "The user declined this change. Do not retry it." }
+      void addToolOutput({
+        tool: name,
+        toolCallId: pendingWrite.toolCallId,
+        output,
+      })
+    },
+    [addToolOutput, lastMessage, pendingWrite, story]
+  )
+
+  useEffect(() => {
+    if (status === "ready" && pendingWrite && !hasWebContext) {
+      void decideWrite(true)
+    }
+  }, [status, pendingWrite, hasWebContext, decideWrite])
+
+  const write = streamedWrite(messages.at(-1), busy)
+  useEffect(() => {
+    if (write && status !== "error") {
+      preview.show(write.id, write.source, write.complete)
+    } else {
+      preview.clear()
+    }
+  }, [preview, status, write?.id, write?.source, write?.complete])
+
+  const file = files[0]
+  const attachment = file && image?.file === file ? image.part : null
+  const processingImage = !!(file && image?.file !== file)
+  const canSend = !!(
+    enabled &&
+    !busy &&
+    (!pendingWrite || status === "error") &&
+    !processingImage &&
+    (!file || attachment) &&
+    (text.trim() || attachment)
+  )
+
+  useEffect(() => {
+    if (!file) {
+      return
+    }
+    let active = true
+    void prepareChatImage(file).then(
+      (part) => {
+        if (active) {
+          setImage({ file, part })
+        }
+      },
+      () => {
+        if (active) {
+          setImage({ file, part: null })
+          setAttachmentError(
+            "This image could not be opened. Try another image."
+          )
+        }
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [file])
+
+  useEffect(() => {
+    const request = new AbortController()
+    void fetch(api, { signal: request.signal })
+      .then(async (response) => {
+        const config = await response.json()
+        if (!response.ok || typeof config.enabled !== "boolean") {
+          throw new Error("Missing chat configuration.")
+        }
+        setEnabled(config.enabled)
+      })
+      .catch(() => {
+        if (!request.signal.aborted) {
+          setUnreachable(true)
+        }
+      })
+    return () => request.abort()
+  }, [])
+
+  const turnRunning = useRef(false)
+  useEffect(
+    () =>
+      story.subscribe(() =>
+        persist(
+          storage,
+          story,
+          persisted.current,
+          turnRunning.current || story.stale()
+        )
+      ),
+    [story, storage]
+  )
+  useEffect(() => {
+    turnRunning.current = busy
+    if (!busy) {
+      persisted.current = completeMessages(messages)
+      persist(storage, story, persisted.current)
+    }
+    if (scroll.current && busy) {
+      scroll.current.scrollTop = scroll.current.scrollHeight
+    }
+  }, [busy, messages, story, storage])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (canSend) {
+      void sendMessage({
+        parts: userParts(
+          text.trim() || "Describe this image.",
+          attachment,
+          selection
+        ),
+      })
+      onSelectionClear()
+      setText("")
+      setFiles([])
+      setImage(undefined)
+      setAttachmentError("")
+    }
+  }
+
+  const availability =
+    unreachable || enabled === false
+      ? import.meta.env.DEV && !unreachable
+        ? "Add OPENAI_API_KEY to examples/story/.env.local, then restart Vite."
+        : "Chat is unavailable right now. The report still works."
+      : null
+
+  return (
+    <aside className="assistant" aria-label="Story assistant">
+      <header className="assistant-header">
+        <h2>Story assistant</h2>
+        <p>Ask for an edit to the story, charts, or data.</p>
+        <p>
+          <a href={repository}>View the source on GitHub</a>
+        </p>
+      </header>
+      <div className="assistant-content" ref={scroll} aria-live="polite">
+        {messages.length > 0 ? (
+          <Messages
+            messages={messages}
+            streaming={status === "streaming"}
+            history={history}
+            onRestore={onRestore}
+          />
+        ) : (
+          <div className="prompt-list">
+            {prompts.map((prompt) => (
+              <Button
+                key={prompt}
+                disabled={!enabled}
+                onClick={() => setText(prompt)}
+              >
+                {prompt}
+              </Button>
+            ))}
+          </div>
+        )}
+        {status === "ready" && pendingWrite && hasWebContext && (
+          <div className="tool-call">
+            <p>
+              Review the proposed change. This conversation used web sources.
+            </p>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+              {JSON.stringify(pendingWrite.input, null, 2)}
+            </pre>
+            <div className="composer-actions">
+              <Button onClick={() => void decideWrite(false)}>
+                Decline change
+              </Button>
+              <Button onClick={() => void decideWrite(true)}>
+                Apply change
+              </Button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <div className="inline-error" role="alert">
+            <p>{error.message}</p>
+            {error instanceof ChatLimitError && !error.daily && (
+              <Button className="chat-retry" onClick={() => sendMessage()}>
+                Retry
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      <form className="composer" onSubmit={submit}>
+        {availability && <p className="availability">{availability}</p>}
+        {attachmentError && (
+          <p className="inline-error" role="alert">
+            {attachmentError}
+          </p>
+        )}
+        {file && (
+          <div className="chat-attachment">
+            {attachment && (
+              <img className="chat-image" src={attachment.url} alt="" />
+            )}
+            <span>{processingImage ? "Preparing image…" : file.name}</span>
+            <Button
+              type="button"
+              aria-label="Remove image"
+              onClick={() => {
+                setFiles([])
+                setImage(undefined)
+                setAttachmentError("")
+              }}
+            >
+              Remove
+            </Button>
+          </div>
+        )}
+        {selection && (
+          <div className="chat-selection">
+            <span>{selectionLabel(selection)}</span>
+            <code>{selection.text}</code>
+            <Button
+              type="button"
+              aria-label="Remove selected element"
+              onClick={onSelectionClear}
+            >
+              Remove
+            </Button>
+          </div>
+        )}
+        <Textarea
+          aria-label="Ask for a story edit"
+          value={text}
+          onValueChange={setText}
+          submitShortcut="enter"
+          disabled={!enabled}
+          placeholder="Ask for an edit…"
+          rows={2}
+        />
+        <div className="composer-actions">
+          <FileInput
+            accept={imageTypes}
+            maxSize={maxImageFileBytes}
+            value={files}
+            disabled={!enabled || busy}
+            onValueChange={(next) => {
+              setAttachmentError("")
+              setFiles(next)
+            }}
+            onReject={() =>
+              setAttachmentError("Choose a PNG, JPEG, or WebP under 10 MB.")
+            }
+          >
+            <FileInputTrigger>
+              {file ? "Replace image" : "Attach image"}
+            </FileInputTrigger>
+          </FileInput>
+          {busy ? (
+            <Button onClick={stop}>Stop</Button>
+          ) : (
+            <Button type="submit" aria-keyshortcuts="Enter" disabled={!canSend}>
+              Send
+            </Button>
+          )}
+        </div>
+      </form>
+    </aside>
+  )
+}
+
+export { Chat }

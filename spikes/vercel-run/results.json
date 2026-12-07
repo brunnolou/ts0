@@ -1,0 +1,328 @@
+{
+  "slug": "vercel-run",
+  "measuredAt": "2026-12-07",
+  "environment": {
+    "os": "macOS 27.2.1",
+    "cpu": "Apple M4 Pro",
+    "node": "24.18.0"
+  },
+  "versions": {
+    "@ts0/core": "0.3.0-beta.0",
+    "run": "2.1.14",
+    "esbuild": "0.28.2"
+  },
+  "metrics": [
+    {
+      "id": "installed-bytes",
+      "label": "Installed package size",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Sum of unpacked regular file lengths in the ts0 publish tarball and installed Run package. Node 24 supplies native type stripping, so Run's optional TypeScript peer is outside this count.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 462320
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 1521381
+        }
+      ]
+    },
+    {
+      "id": "cold-start",
+      "label": "Get the first result from a new Node process",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Parent spawn to first stdout byte after the checked order summary. Each sample starts a new Node process.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 31.515,
+          "p95": 33.245,
+          "samples": 24
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 123.23,
+          "p95": 131.69,
+          "samples": 24
+        }
+      ]
+    },
+    {
+      "id": "warm-invocation",
+      "label": "Run a tool program, warm",
+      "unit": "ms",
+      "better": "lower",
+      "method": "ts0 reuses a compiled task. Run reuses a warm worker and creates a fresh QuickJS context.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.030187,
+          "p95": 0.056,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 2.7131,
+          "p95": 3.5472,
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "id": "warm-fresh",
+      "label": "Compile and run the tool program, warm",
+      "unit": "ms",
+      "better": "lower",
+      "method": "ts0 compiles the source and calls the new task each time. Run runs the same source in a fresh QuickJS context in a warm worker.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.090812,
+          "p95": 0.15075,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 2.7131,
+          "p95": 3.5472,
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "id": "warm-sync",
+      "label": "Run with synchronous host functions, warm",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Same CPU-only host functions and summary. ts0 uses a compiled rule with imports. Run uses syncHostFunctions in a fresh QuickJS context in a warm worker.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.016083,
+          "p95": 0.028584,
+          "samples": 240
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 2.6426,
+          "p95": 3.2881,
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "id": "host-round-trip",
+      "label": "One host function call",
+      "unit": "us",
+      "better": "lower",
+      "method": "Host clock delta between two marker effects around 128 calls to the same host function, divided by 128. Includes guest loop and one marker round trip. Excludes compilation and context startup.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.88314,
+          "p95": 1.139,
+          "samples": 60
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 70.663,
+          "p95": 80.118,
+          "samples": 60
+        }
+      ]
+    },
+    {
+      "id": "throughput-sequential",
+      "label": "Tool programs per second, one caller",
+      "unit": "per-second",
+      "better": "higher",
+      "method": "Order summaries per second across 64 invocations in each batch, one caller at a time.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 102580,
+          "p95": 109970,
+          "samples": 20
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 376.41,
+          "p95": 397.68,
+          "samples": 20
+        }
+      ]
+    },
+    {
+      "id": "throughput-concurrent",
+      "label": "Tool programs per second, eight callers",
+      "unit": "per-second",
+      "better": "higher",
+      "method": "Order summaries per second across 64 invocations in each batch, eight callers with at most one outstanding invocation each.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 108260,
+          "p95": 117610,
+          "samples": 20
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 1945.8,
+          "p95": 2048.1,
+          "samples": 20
+        }
+      ]
+    },
+    {
+      "id": "suspend",
+      "label": "Pause for approval",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Run to an in-process checkpoint with the source compiled ahead for ts0. The sample includes creating and serializing the journal or producing the signed token.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.0785,
+          "p95": 0.12212,
+          "samples": 60
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 12.436,
+          "p95": 13.84,
+          "samples": 60
+        }
+      ]
+    },
+    {
+      "id": "resume",
+      "label": "Resume after approval",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Warm activation from a saved journal or signed token to the final result with approval resolved. No storage I/O.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.055812,
+          "p95": 0.076542,
+          "samples": 60
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 3.1637,
+          "p95": 4.0794,
+          "samples": 60
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-bytes",
+      "label": "Saved state while paused",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Median UTF-8 bytes at suspension. Compact ts0 journal text or Run's signed continuation token. Excludes separate approval inbox metadata.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 1259
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 2884
+        }
+      ]
+    },
+    {
+      "id": "loop-stop",
+      "label": "Reject an infinite loop",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Elapsed host time to reject the same while loop. ts0 rejects it during compilation. Run accepts it and reaches a configured 30 ms guest execution timeout.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.030604,
+          "p95": 0.054667,
+          "samples": 24
+        },
+        {
+          "subject": "alternative",
+          "label": "Run",
+          "value": 86.224,
+          "p95": 91.483,
+          "samples": 24
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "browser-bundle",
+      "label": "Bundle for a browser",
+      "ts0": "esbuild produces 124436 bytes of minified ES2022 ESM and 36090 bytes at gzip-9. The bundle contains JavaScript only.",
+      "alternative": "esbuild cannot resolve Node built-ins (node:async_hooks, node:buffer, node:crypto, node:events, node:module, node:os, node:worker_threads). Run requires Node worker APIs beyond the Web APIs in browsers and web-only edge runtimes."
+    },
+    {
+      "id": "determinism",
+      "label": "Read the clock and generate a random number",
+      "ts0": "Compile rejects Date.now() (UNKNOWN_IDENTIFIER) and Math.random() (UNKNOWN_IDENTIFIER).",
+      "alternative": "Both calls are available. The approval replay regenerated the exact clock and random values passed into the interrupted call."
+    },
+    {
+      "id": "runaway-loop",
+      "label": "Stop an infinite loop",
+      "ts0": "Compile refuses while (true) with DISALLOWED_SYNTAX.",
+      "alternative": "RUN_CPU_TIMEOUT with a 30 ms guest execution limit and a 500 ms wall-clock limit."
+    },
+    {
+      "id": "fuel-budget",
+      "label": "Run four nested loops",
+      "ts0": "FUEL_EXCEEDED at the default 100000 fuel units.",
+      "alternative": "Returns 65,536 with default limits."
+    },
+    {
+      "id": "source-size",
+      "label": "Run source with a 128 KiB comment",
+      "ts0": "Refused with SOURCE_LIMIT. Default source limit is 65,536 UTF-16 code units.",
+      "alternative": "Accepted. Default source limit is 256 KiB."
+    },
+    {
+      "id": "boundary-payloads",
+      "label": "Send and return large strings",
+      "ts0": "16 KiB returned successfully. The incoming host reply was refused at 128 KiB (MEMORY_LIMIT), 2 MiB (MEMORY_LIMIT), and 5 MiB (MEMORY_LIMIT). The memory meter is in engine units.",
+      "alternative": "16 KiB returned successfully. A 128 KiB host reply was accepted, and a 5 MiB host reply was refused (RUN_SERIALIZATION_ERROR). A 2 MiB host reply reached the guest, which could neither send it back as a host argument (RUN_USER_SOURCE_ERROR) nor return it as a result (RUN_SERIALIZATION_ERROR)."
+    },
+    {
+      "id": "approval-replay",
+      "label": "Resume after approval",
+      "ts0": "The pending effect resumed with the same stable key and replayed all four recorded reads.",
+      "alternative": "A signed continuation resolved the interruption by ID and replayed all four recorded reads."
+    }
+  ]
+}

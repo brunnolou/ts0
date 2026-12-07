@@ -1,0 +1,8 @@
+type Order = { unitCents: number; quantity: number }
+
+export function price(order: Order): number {
+  if (order.quantity >= 10) {
+    return Math.round(order.unitCents * order.quantity * 0.9);
+  }
+  return order.unitCents * order.quantity;
+}

@@ -1,0 +1,145 @@
+import { BrandText } from "../brand"
+import type { Metadata } from "next"
+import { Footer, Header } from "../chrome"
+import { Install } from "../controls"
+import { syntaxLines } from "../syntax"
+import { Highlight } from "../highlight"
+import { Icon } from "../icons"
+
+const metadata: Metadata = { title: "API guide" }
+const guides = [
+  {
+    name: "core",
+    title: "Compile a rule",
+    body: "compile() accepts TypeScript source and returns a program. Arguments and return values pass through the host boundary. The guest has no ambient globals. Grant capabilities through imports and set limits on fuel, memory, or source length.",
+    code: 'import { compile } from "@ts0/core"\n\nconst program = compile(\n  "export const double = (n: number) => n * 2"\n)\nprogram.call("double", [21]) // 42',
+  },
+  {
+    name: "async",
+    title: "Await a host effect",
+    body: "The app registers getQuote() under the name app:shipping. That name exists inside the guest program. When the guest calls getQuote(), ts0 passes control to the registered host function and waits for its reply.",
+    code: 'import { compileAsync } from "@ts0/core/async"\n\nconst source = `import { getQuote } from "app:shipping"\nexport async function estimate(id) {\n  const quote = await getQuote(id)\n  return quote.priceCents\n}`\nconst task = compileAsync(source, {\n  effects: { "app:shipping": { getQuote: async () => ({ priceCents: 1240 }) } }\n})\nawait task.call("estimate", ["1042"]) // 1240',
+  },
+  {
+    name: "durable",
+    title: "Resume a durable run",
+    body: "The durable runner records completed effects. When an effect returns pending, the run suspends. The host stores the journal and calls runDurable() again when a decision arrives. Fence appends by run ID and position, and deduplicate external writes by effect key.",
+    code: 'import { createRun, runDurable } from "@ts0/core/durable"\n\nconst identity = { runId: "job-42", scope: "app:v1" }\nconst journal = createRun(task, "estimate", ["1042"], identity)\n// Persist journal. Supply a fenced append from your store.\nawait runDurable(task, { ...identity, journal, append })',
+  },
+  {
+    name: "react",
+    title: "Stream React sections",
+    body: "Define a catalog of components and props. streamTsxSections reads fenced TSX chunks, emits a layout, and delivers each completed, validated section. Map accepted trees to your React components with renderTree().",
+    code: 'import { defineCatalog, streamTsxSections } from "@ts0/react"\n\nconst catalog = defineCatalog({\n  components: { Text: { props: {}, children: true } }\n})\nconst stream = streamTsxSections(chunks, {\n  catalog, slots: ["summary"]\n})',
+  },
+  {
+    name: "react-view",
+    title: "Stream one React view",
+    body: "streamTsxView reads one program while the model writes it. When more top-level declarations settle, so that no later text can change them, it emits a validated frame of them. A component tag that has not arrived yet renders the catalog component named by pending. Frames never call host functions. The last event compiles the whole source with the normal rules and carries the view.",
+    code: 'import { renderTree, streamTsxView } from "@ts0/react"\n\nfor await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton"\n})) {\n  if (event.type === "frame") setPreview(renderTree(event.tree, components))\n  if (event.type === "view") setView(event.view)\n}',
+  },
+  {
+    name: "dom",
+    title: "Scope an element",
+    body: "createDomScope() binds the host's driver and patch policy. Attach a named slot with explicit grants. During a turn the guest can measure an allowed slot. The scope validates the full revision before flush() applies it.",
+    code: 'import { createDomScope } from "@ts0/dom"\n\nconst scope = createDomScope(driver, policy)\nscope.attach("pane", pane, { read: true, write: true })\nconst revision = scope.run(input, reduce, project)\nscope.flush(revision)',
+  },
+  {
+    name: "style",
+    title: "Validate a style",
+    body: "Pass an inline declaration map through styleAttribute() to validate and serialize it. sanitizeStyle() returns a frozen map of canonical properties for a rendering adapter.",
+    code: 'import { styleAttribute } from "@ts0/style"\n\nconst css = styleAttribute({\n  backgroundColor: "tomato", width: 120\n})',
+  },
+  {
+    name: "react-controls",
+    title: "Use controlled React components",
+    body: "Register UI SDK components in a React catalog. Declare controlled props such as value and open and pair them with prop.action() callbacks. The guest reducer owns the values and the UI SDK handles keyboard and focus behavior.",
+    code: 'import { compileTsxView, defineCatalog, prop, Ts0View } from "@ts0/react"\nimport { Switch } from "@ui-sdk/react/switch"\n\nconst catalog = defineCatalog({\n  components: { Switch: { props: {\n    "aria-label": prop.string(),\n    checked: prop.boolean(),\n    onCheckedChange: prop.action(prop.boolean()),\n  } } }\n})\nconst view = compileTsxView(source, { catalog })\nconst control = <Ts0View view={view} data={data} components={{ Switch }} />',
+  },
+]
+export { metadata }
+export default function Docs() {
+  return (
+    <>
+      <Header />
+      <main className="mx-[clamp(1.2rem,4vw,5rem)] border-x border-rule px-[clamp(1rem,4vw,5rem)] py-12 md:py-18">
+        <h1 className="text-[clamp(3rem,6vw,6rem)] font-medium leading-none tracking-[-.04em]">
+          API guide.
+        </h1>
+        <p className="mt-6 max-w-[58ch] text-lg leading-relaxed text-muted">
+          Start with one guest function. Add effects, views and UI capabilities
+          as your application needs them.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Install />
+          <span className="text-sm text-muted">
+            Published sync API · core 0.1.0
+          </span>
+        </div>
+        <p className="mt-5 max-w-[68ch] text-sm leading-relaxed text-muted">
+          Examples below use the workspace packages. Async and durable execution
+          are previews. See the{" "}
+          <a
+            href="/#picker"
+            className="text-accent underline underline-offset-2"
+          >
+            region picker
+          </a>{" "}
+          or{" "}
+          <a
+            href="/workbench/"
+            className="text-accent underline underline-offset-2"
+          >
+            open the workbench
+          </a>
+          .
+        </p>
+        <div className="mt-12 grid grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-[minmax(12rem,.45fr)_minmax(0,1fr)]">
+          <nav
+            aria-label="API guide"
+            className="flex flex-wrap gap-x-5 gap-y-2 md:sticky md:top-6 md:flex-col"
+          >
+            {guides.map((g) => (
+              <a
+                className="w-fit text-sm text-muted hover:text-accent"
+                href={`#${g.name}`}
+                key={g.name}
+              >
+                <BrandText>{g.title}</BrandText>
+              </a>
+            ))}
+          </nav>
+          <div className="min-w-0">
+            {guides.map((g) => (
+              <section
+                key={g.name}
+                id={g.name}
+                className="scroll-mt-6 border-t border-rule py-8 first:pt-5"
+              >
+                <h2 className="text-3xl font-normal tracking-tight">
+                  <BrandText>{g.title}</BrandText>
+                </h2>
+                <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
+                  <BrandText>{g.body}</BrandText>
+                </p>
+                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
+                  <code>
+                    <Highlight code={g.code} lines={syntaxLines(g.code)} />
+                  </code>
+                </pre>
+              </section>
+            ))}
+            <a
+              className="inline-flex items-center gap-3 text-sm font-semibold text-accent"
+              href="/#examples"
+            >
+              Try the examples
+              <Icon name="arrow" />
+            </a>
+          </div>
+        </div>
+      </main>
+      <Footer />
+    </>
+  )
+}

@@ -1,0 +1,13 @@
+import { listOrders, getOrderTotal } from "shop"
+
+export async function totalOpenOrders(customerId: string) {
+  const orders = await listOrders(customerId)
+  let total = 0
+  for (const order of orders) {
+    if (order.status === "open") {
+      const cents = await getOrderTotal(order.id)
+      total = total + cents
+    }
+  }
+  return total
+}

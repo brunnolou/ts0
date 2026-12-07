@@ -1,0 +1,690 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
+import { chromium } from "playwright"
+import ts from "typescript"
+import {
+  metricRatio,
+  metricValue,
+  ts0First,
+} from "../site/app/compare/metric-format.ts"
+
+const root = new URL("../site/dist/", import.meta.url)
+const deployment = JSON.parse(
+  await readFile(new URL("../vercel.json", import.meta.url), "utf8")
+)
+const headers = Object.fromEntries(
+  deployment.headers[0].headers.map(({ key, value }) => [key, value])
+)
+async function serveAsset(route) {
+  const { pathname } = new URL(route.request().url())
+  if (pathname === "/api/chat/") {
+    assert.equal(route.request().method(), "GET")
+    await route.fulfill({ json: { enabled: true }, headers })
+    return
+  }
+  const file = new URL(
+    "." + pathname + (pathname.endsWith("/") ? "index.html" : ""),
+    root
+  )
+  await route.fulfill({ path: fileURLToPath(file), headers })
+}
+
+async function verifyBrandFont(page) {
+  const violations = await page.evaluate(() => {
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT
+    )
+    const range = document.createRange()
+    const violations = []
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const match = /\bts0\b/.exec(node.data)
+      const parent = node.parentElement
+      if (
+        !match ||
+        !parent ||
+        parent.closest("code, pre, script, style, title, desc, .sr-only")
+      ) {
+        continue
+      }
+      const { fontFamily, visibility } = getComputedStyle(parent)
+      if (
+        /^["']?Geist\s*Pixel\s*Square\b/.test(fontFamily) ||
+        visibility !== "visible"
+      ) {
+        continue
+      }
+      range.setStart(node, match.index)
+      range.setEnd(node, match.index + match[0].length)
+      const { width, height } = range.getBoundingClientRect()
+      if (width === 0 || height === 0) {
+        continue
+      }
+      let ancestor = parent
+      while (ancestor && getComputedStyle(ancestor).opacity !== "0") {
+        ancestor = ancestor.parentElement
+      }
+      if (!ancestor) {
+        const excerpt = node.data.slice(
+          Math.max(0, match.index - 50),
+          match.index + 53
+        )
+        violations.push(`${excerpt.trim()} (font: ${fontFamily})`)
+      }
+    }
+    return violations
+  })
+  assert.equal(
+    violations.length,
+    0,
+    `${new URL(page.url()).pathname} has visible ts0 outside Geist Pixel Square:\n${violations.join("\n")}`
+  )
+}
+
+async function verifyComparisons(page) {
+  assert.equal(metricValue(1755.9276, "per-second"), "1,756/s")
+  assert.equal(metricValue(0.6025, "ms"), "603 µs")
+  assert.equal(metricValue(0.00785, "ms"), "7.85 µs")
+  assert.equal(metricValue(58.5, "us"), "58.5 µs")
+  assert.equal(metricValue(3.3057, "ms"), "3.31 ms")
+  assert.equal(metricValue(9_999, "bytes"), "9,999 B")
+  assert.equal(metricValue(10_000, "bytes"), "10 kB")
+  assert.equal(metricValue(42_535, "bytes"), "42.5 kB")
+  assert.equal(metricValue(4_172_444, "bytes"), "4.17 MB")
+  assert.equal(metricValue(2027, "lines"), "2,027 lines")
+  assert.equal(metricValue(1283, "count"), "1,283")
+
+  const hub = "/compare/"
+  await page.setViewportSize({ width: 375, height: 812 })
+  const visit = async (path) => {
+    const response = await page.goto(`https://ts0.test${path}`)
+    assert(response?.ok(), path)
+    assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, path)
+    assert((await page.getByRole("table").count()) > 0, path)
+    assert.equal(
+      await page.locator('link[rel="canonical"]').getAttribute("href"),
+      `https://ts0.dev${path}`
+    )
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      ),
+      `${path} overflows at 375 px`
+    )
+    await verifyBrandFont(page)
+  }
+
+  await visit(hub)
+  const paths = await page
+    .getByRole("heading", { name: "Comparisons", exact: true })
+    .locator("..")
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => new URL(link.href).pathname))
+  assert(paths.length > 0)
+  const criteria = await page
+    .getByRole("heading", { name: "Compare the trade-offs", exact: true })
+    .locator("..")
+    .getByRole("table")
+    .all()
+  assert(criteria.length > 0)
+  for (const criterion of criteria) {
+    const options = await criterion.getByRole("rowheader").allTextContents()
+    assert.equal(options.length, paths.length + 1, "Every criterion lists all")
+    assert.equal(options[0], "ts0", "Every criterion lists ts0 first")
+  }
+  const sitemap = await readFile(new URL("sitemap.xml", root), "utf8")
+  for (const path of ["/", "/docs/", "/workbench/", "/story/", hub, ...paths]) {
+    assert(sitemap.includes(`<loc>https://ts0.dev${path}</loc>`), path)
+  }
+  for (const path of paths) {
+    await visit(path)
+    const howTo = await page.locator("#how-to-use pre code").allTextContents()
+    assert(howTo.length >= 2, `${path} is missing a how-to snippet`)
+    for (const source of howTo) {
+      for (const { fileName } of ts.preProcessFile(source, true, true)
+        .importedFiles) {
+        assert(
+          /^@ts0\/[\w-]+(?:\/[\w.-]+)*$/.test(fileName) ||
+            fileName === "react" ||
+            fileName === "react-dom",
+          `${path} how-to imports "${fileName}"`
+        )
+      }
+    }
+    const useCases = page
+      .getByRole("heading", { name: "Use cases", exact: true })
+      .locator("..")
+    const ids = await useCases
+      .locator("[data-use-case]")
+      .evaluateAll((cards) => cards.map((card) => card.dataset.useCase))
+    assert(
+      ids.length >= 3 && ids.length <= 4,
+      `${path} must pick 3 or 4 use cases`
+    )
+    assert.equal(new Set(ids).size, ids.length, `${path} repeats a use case`)
+    const faq = JSON.parse(
+      await page.locator('script[type="application/ld+json"]').textContent()
+    )
+    assert.equal(faq["@type"], "FAQPage")
+    assert(faq.mainEntity.length > 0)
+    for (const { name, acceptedAnswer } of faq.mainEntity) {
+      assert(await page.getByText(name, { exact: true }).isVisible())
+      assert(
+        await page.getByText(acceptedAnswer.text, { exact: true }).isVisible()
+      )
+    }
+
+    const slug = path.split("/")[2]
+    const results = JSON.parse(
+      await readFile(
+        new URL(`../spikes/${slug}/results.json`, import.meta.url),
+        "utf8"
+      )
+    )
+    if (slug === "json-render") {
+      const keyCharts = page.locator("main > header [data-key-stat-chart]")
+      assert.equal(await keyCharts.count(), 2)
+      const bundle = keyCharts.filter({
+        hasText: "Browser bundle with React renderer, gzip",
+      })
+      const bundleSizes = results.metrics.find(({ id }) => id === "bundle-gzip")
+      const [ts0, ...alternatives] = ts0First(bundleSizes.values)
+      const ratios = alternatives.map(
+        ({ value, label }) =>
+          `${metricRatio(value, ts0.value)} smaller than ${label}`
+      )
+      for (const ratio of ratios) {
+        assert(
+          (await page.locator("main > header > p").textContent()).includes(
+            ratio
+          )
+        )
+        assert(
+          (
+            await page
+              .locator('meta[name="description"]')
+              .getAttribute("content")
+          ).includes(ratio)
+        )
+      }
+      assert.deepEqual(
+        await bundle.locator("[data-metric-ratio]").allTextContents(),
+        ratios.map((ratio) => ratio.replace("smaller than", "smaller vs"))
+      )
+      const instructions = keyCharts.filter({ hasText: "Instruction tokens" })
+      const instructionRatios = await instructions
+        .locator("[data-metric-ratio]")
+        .allTextContents()
+      assert.deepEqual(
+        instructionRatios.map((text) => text.replace(/^[\d.]+× /, "")),
+        ["fewer vs json-render", "fewer vs A2UI"]
+      )
+      assert.match(
+        await page.locator("main > header > p").textContent(),
+        /prompt instructions use [\d.]+× fewer tokens than either catalog’s/
+      )
+    }
+    assert.equal(
+      await page.locator("[data-metric-chart]").count(),
+      results.metrics.length,
+      `${path} must chart every measured metric`
+    )
+    const charts = page.locator("[data-metric-chart], [data-key-stat-chart]")
+    for (const chart of await charts.all()) {
+      const keyStat = await chart.getAttribute("data-key-stat-chart")
+      const id = keyStat ?? (await chart.getAttribute("data-metric-chart"))
+      const metric = results.metrics.find((metric) => metric.id === id)
+      assert(metric, id)
+      const primary = await chart.getAttribute("data-key-stat-label")
+      const values = ts0First(metric.values).filter(
+        ({ subject, label }) =>
+          !keyStat || subject === "alternative" || label === primary
+      )
+      if (metric.unit === "bytes") {
+        assert.deepEqual(
+          await chart
+            .getByRole("img")
+            .evaluateAll((bars) =>
+              bars.map((bar) => bar.getAttribute("aria-label"))
+            ),
+          values.map(
+            ({ label, value }) => `${label}, ${value.toLocaleString("en-US")} B`
+          )
+        )
+      }
+      const labels = await chart
+        .locator("[data-metric-value]")
+        .allTextContents()
+      assert.deepEqual(
+        labels,
+        values.map(({ value }) => metricValue(value, metric.unit))
+      )
+      assert.deepEqual(
+        await chart.locator("small").allTextContents(),
+        (keyStat ? [] : values)
+          .filter(({ p95 }) => p95 !== undefined)
+          .map(
+            ({ p95, samples }) =>
+              `p95 ${metricValue(p95, metric.unit)} · n = ${samples.toLocaleString("en-US")}`
+          )
+      )
+      const widths = await chart
+        .locator("svg rect")
+        .evaluateAll((bars) => bars.map((bar) => bar.width.baseVal.value))
+      assert.equal(widths.length, values.length)
+      for (const [index, { value }] of values.entries()) {
+        assert(value === 0 ? widths[index] === 0 : widths[index] >= 2, id)
+      }
+      for (const { label } of values) {
+        assert(
+          (await chart.getByText(label, { exact: true }).count()) > 0,
+          label
+        )
+      }
+    }
+  }
+}
+
+const browser = await chromium.launch()
+try {
+  const page = await browser.newPage({ reducedMotion: "no-preference" })
+  const errors = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text())
+    }
+  })
+  await page.route("https://ts0.test/**", serveAsset)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined })
+  })
+  await page.clock.install()
+  await page.goto("https://ts0.test/")
+  await verifyBrandFont(page)
+  const index = page.getByRole("navigation", { name: "Example index" })
+  const visit = (id) => index.locator(`a[href="#${id}"]`).click()
+  const restart = (id) =>
+    page
+      .locator(`#${id}`)
+      .getByRole("button", { name: "Restart example", exact: true })
+      .click()
+  assert.equal(await page.locator("#backend article").count(), 3)
+  assert.equal(await page.locator("#frontend article").count(), 4)
+  const accountRows = page
+    .getByRole("table", { name: "Account queue" })
+    .locator("tbody tr")
+  const diagram = page.locator("main figure").first()
+  assert.equal(await diagram.getByRole("button").count(), 0)
+  assert.equal(
+    await diagram.locator("svg g[stroke-dasharray] > line").count(),
+    12
+  )
+  const logos = page.locator('use[href="/favicon.svg#ts0-mark"]')
+  assert.equal(await logos.count(), 4)
+  assert(
+    (
+      await logos.evaluateAll((marks) =>
+        marks.map((mark) => mark.getBBox().width)
+      )
+    ).every((width) => width > 0)
+  )
+  const trace = page.getByRole("img", { name: "Components of a runtime call" })
+  const graph = await trace.elementHandle()
+  assert.equal(await trace.count(), 1)
+  assert.equal(
+    await graph.evaluate((svg) => svg.getAnimations({ subtree: true }).length),
+    0
+  )
+  const stages = page.getByRole("group", { name: "Runtime stage" })
+  const compile = stages.getByRole("radio", { name: "Compile" })
+  assert(await compile.isChecked())
+  await trace.hover()
+  await page.locator("#runtime [data-flow-ready]").waitFor()
+  const openingPackets = await graph.evaluate((svg) =>
+    svg.getAnimations({ subtree: true }).map((animation) => animation.playState)
+  )
+  assert.equal(openingPackets.length, 2)
+  assert(openingPackets.every((state) => state !== "paused"))
+  await compile.focus()
+  for (const [label, heading] of [
+    ["Call", "Run a named export"],
+    ["Await", "Wait for a host reply"],
+    ["Replay", "Resume a suspended run"],
+  ]) {
+    await page.keyboard.press("ArrowRight")
+    assert(await stages.getByRole("radio", { name: label }).isChecked())
+    await page.getByRole("heading", { name: heading }).waitFor()
+    assert(await graph.evaluate((svg) => svg.isConnected))
+  }
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Inspect the journal" })
+      .getAttribute("href"),
+    "#durable"
+  )
+
+  assert(
+    await page
+      .locator("#runtime-panel-replay pre code span")
+      .first()
+      .isVisible()
+  )
+  await page.locator("#runtime [data-flow-ready]").waitFor()
+  const iterations = await trace
+    .locator("[data-runtime-packet]")
+    .evaluateAll((packets) =>
+      packets
+        .filter(
+          (packet) => getComputedStyle(packet.parentElement).display !== "none"
+        )
+        .map((packet) => getComputedStyle(packet).animationIterationCount)
+    )
+  assert.deepEqual(iterations, ["2", "2"])
+
+  await visit("sort")
+  await accountRows.first().filter({ hasText: "Orbit Studio" }).waitFor()
+  await restart("sort")
+  await accountRows.first().filter({ hasText: "Relay Systems" }).waitFor()
+  const original = await accountRows.allTextContents()
+  const typingPrompt = page
+    .locator('#sort p > span[aria-hidden="true"]')
+    .first()
+  await page.waitForFunction(
+    (el) => {
+      const prefix =
+        el.firstChild?.nodeType === Node.TEXT_NODE
+          ? el.firstChild.textContent
+          : ""
+      return prefix.length > 0 && prefix.length < el.textContent.length
+    },
+    await typingPrompt.elementHandle()
+  )
+  await accountRows.first().filter({ hasText: "Orbit Studio" }).waitFor()
+  const sorted = await accountRows.allTextContents()
+  assert.match(sorted[0], /Orbit Studio/)
+  assert.deepEqual(sorted.toSorted(), original.toSorted())
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await visit("await")
+  await restart("await")
+  await page.getByText("Requesting quote", { exact: true }).waitFor()
+  // While the host answers, the guest is paused on its await line.
+  assert.match(
+    await page.locator("#await [data-active-line]").innerText(),
+    /await getQuote\(order\)/
+  )
+  assert(await page.locator("#await [data-pending]").isVisible())
+  const guestState = page.locator("#await [data-guest-state]")
+  assert.equal(await guestState.innerText(), "Paused at await")
+  await page.getByText("€12.40", { exact: true }).waitFor()
+  assert.equal(await page.locator("#await [data-pending]").count(), 0)
+  assert.equal(await guestState.innerText(), "Returned")
+
+  await page.getByLabel("Parcel weight").selectOption("8")
+  await restart("await")
+  await page.getByText("€24.80", { exact: true }).waitFor()
+
+  await visit("durable")
+  const guestCode = page.locator('#durable [aria-label="Guest source"] code')
+  const completeCode = await guestCode.allTextContents()
+  for (const [decision, result] of [
+    ["Reject", "Release held"],
+    ["Approve", "Release published"],
+  ]) {
+    if (decision === "Approve") {
+      await restart("durable")
+    }
+    await page.getByText("Awaiting approval", { exact: true }).waitFor()
+    assert.deepEqual(await guestCode.allTextContents(), completeCode)
+    assert.match(
+      await page.locator("[data-active-line]").textContent(),
+      /await approval/
+    )
+    const journal = page.getByRole("group", { name: "Execution journal" })
+    assert.equal(await journal.getByRole("listitem").count(), 2)
+    await page.getByLabel("Review comment").fill("Test decision")
+    await page.getByRole("button", { name: decision, exact: true }).click()
+    await page.getByText(result, { exact: true }).waitFor()
+    const records = JSON.parse(
+      await journal.locator("details pre").textContent()
+    ).slice(1)
+    assert.deepEqual(
+      records.map((r) => (r[0] === "effect" ? r[2] : r[0])),
+      [
+        "request",
+        "approval",
+        "record",
+        decision === "Approve" ? "publish" : "hold",
+        "done",
+      ]
+    )
+    const receipt = page
+      .getByText("Incoming approval payload")
+      .locator("..")
+      .locator("pre")
+    assert.deepEqual(JSON.parse(await receipt.textContent()), {
+      approved: decision === "Approve",
+      comment: "Test decision",
+    })
+  }
+
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await visit("react")
+  const dashboard = page.getByRole("group", { name: "Operations dashboard" })
+  const slots = dashboard.locator("[data-dashboard-slot]")
+  const loadingSlots = slots.and(page.locator('[aria-busy="true"]'))
+  const orderCount = dashboard.getByText("1,284", { exact: true })
+  const region = dashboard.getByText("EU West", { exact: true })
+  assert.equal(await slots.count(), 4)
+  await region.waitFor()
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+  await restart("react")
+  await loadingSlots.last().waitFor()
+  assert.equal(await loadingSlots.count(), 4)
+  const pendingHeight = (await dashboard.boundingBox()).height
+  await page.clock.runFor(2000)
+  await orderCount.waitFor()
+  assert.equal(await slots.first().getAttribute("aria-busy"), null)
+  assert.equal(await slots.last().getAttribute("aria-busy"), "true")
+  await restart("react")
+  await orderCount.waitFor({ state: "detached" })
+  // Give the old stream time to emit its next widget while the replay types its prompt.
+  await page.clock.runFor(1000)
+  assert.equal(
+    await loadingSlots.count(),
+    4,
+    "A cancelled stream updated a slot"
+  )
+  await page.clock.resume()
+  await region.waitFor()
+  assert.equal(await loadingSlots.count(), 0)
+  assert(await orderCount.isVisible())
+  assert(
+    await dashboard
+      .getByRole("img", { name: "Order volume over twelve intervals" })
+      .isVisible()
+  )
+  assert(await dashboard.getByText("76%", { exact: true }).isVisible())
+  assert.equal((await dashboard.boundingBox()).height, pendingHeight)
+
+  await visit("view")
+  const view = page.locator("#view")
+  const preview = view.getByRole("group", { name: "Live preview" })
+  const pending = preview.locator("[data-pending]")
+  const restock = preview.getByText("Restock Insulated bottle: 9 left")
+  await restart("view")
+  await pending.first().waitFor()
+  // Restarting mid-stream aborts the old stream and clears the preview.
+  await restart("view")
+  await preview.getByText("The first frame appears").waitFor()
+  await pending.first().waitFor()
+  assert.equal(await restock.count(), 0)
+  await view.getByRole("button", { name: "200 tokens per second" }).click()
+  await view.getByText("Report complete").waitFor()
+  await restock.waitFor()
+  assert.equal(await pending.count(), 0)
+  assert.match(await view.locator("dl").innerText(), /\b(\d+) \/ \1\b/)
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await visit("picker")
+  const picker = page.getByRole("combobox", { name: "Serving region" })
+  await picker.press("e")
+  await picker.getByText("Europe", { exact: true }).waitFor()
+  assert.equal(await picker.getAttribute("aria-expanded"), "false")
+  await picker.press("Enter")
+  await page.getByRole("option", { name: "Europe", selected: true }).waitFor()
+  await page.keyboard.press("Escape")
+  await page.getByRole("listbox").waitFor({ state: "hidden" })
+  assert(await picker.evaluate((element) => element === document.activeElement))
+  await restart("picker")
+  await picker.getByText("Choose a region", { exact: true }).waitFor()
+
+  await visit("dom")
+  const results = page.getByRole("list", { name: "Test results" })
+  const nextFailure = page.getByRole("button", { name: "Next failure" })
+  const offset = () => results.evaluate((list) => list.scrollTop)
+  assert.equal(await offset(), 0)
+  const offsets = []
+  for (const name of [
+    "Apply store credit",
+    "Refund an order",
+    "Apply store credit",
+  ]) {
+    await nextFailure.click()
+    const current = results
+      .locator('[aria-current="true"]')
+      .filter({ hasText: name })
+    await current.waitFor()
+    assert(
+      await current.evaluate((row) => {
+        const item = row.getBoundingClientRect()
+        const list = row.parentElement.getBoundingClientRect()
+        return item.top >= list.top - 1 && item.bottom <= list.bottom + 1
+      })
+    )
+    offsets.push(await offset())
+  }
+  assert(offsets[0] > 0 && offsets[1] > offsets[0] && offsets[2] < offsets[1])
+  await restart("dom")
+  await results.locator("[aria-current]").waitFor({ state: "detached" })
+  assert.equal(await offset(), 0)
+  await nextFailure.click()
+  await results
+    .locator('[aria-current="true"]')
+    .getByText("Apply store credit")
+    .waitFor()
+  // Every example has run in ts0 and reports the time it spent there.
+  const times = await page.locator("[data-ts0-time]").allInnerTexts()
+  assert.equal(times.length, 7)
+  for (const time of times) {
+    assert.match(time, /^(< 0\.1|\d+(\.\d)?) ms$/)
+  }
+  await page.getByRole("button", { name: "Copy pnpm add @ts0/core" }).click()
+  assert.equal(
+    await page.evaluate(() => getSelection()?.toString()),
+    "pnpm add @ts0/core"
+  )
+
+  const systemDark = await browser.newPage({
+    javaScriptEnabled: false,
+    colorScheme: "dark",
+  })
+  await systemDark.route("https://ts0.test/**", serveAsset)
+  await systemDark.goto("https://ts0.test/")
+  assert.equal(
+    await systemDark
+      .locator("body")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(24, 26, 32)"
+  )
+
+  const firstKeyword = '[aria-label="Guest source"] code span'
+  const firstPaintColor = await systemDark
+    .locator(firstKeyword)
+    .first()
+    .evaluate((el) => getComputedStyle(el).color)
+  const brandColor = await systemDark
+    .getByRole("link", { name: "Read the docs", exact: true })
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  assert.equal(firstPaintColor, brandColor)
+  await systemDark.goto("https://ts0.test/docs/")
+  const lastSnippet = "#react-controls pre code span"
+  assert.equal(
+    await systemDark.locator(lastSnippet).first().textContent(),
+    "import"
+  )
+  assert.equal(
+    await systemDark
+      .locator(lastSnippet)
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+    firstPaintColor
+  )
+
+  const savedDark = await browser.newPage({
+    colorScheme: "light",
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "https://ts0.test",
+          localStorage: [{ name: "ts0-theme", value: "dark" }],
+        },
+      ],
+    },
+  })
+  await savedDark.route("https://ts0.test/**", serveAsset)
+  await savedDark.route("**/_next/**/*.js", (route) => route.abort())
+  await savedDark.goto("https://ts0.test/")
+  assert.equal(
+    await savedDark
+      .locator("body")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(24, 26, 32)"
+  )
+  await page.setViewportSize({ width: 320, height: 780 })
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  )
+  await page.getByRole("link", { name: "Browse the example apps." }).click()
+  const apps = page.getByRole("region", { name: "Example apps" })
+  assert.equal(
+    await apps.getByRole("link", { name: /^ts0\.app/ }).getAttribute("href"),
+    "https://ts0.app/"
+  )
+  await apps.getByRole("link", { name: /Story Studio/ }).click()
+  assert.equal(new URL(page.url()).pathname, "/story/")
+  await page
+    .getByRole("heading", { name: "When the city can’t cool down" })
+    .waitFor()
+  await page.getByRole("switch", { name: "Harbor" }).click()
+  await page.getByText("8 rows", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "Chat", exact: true }).click()
+  await page
+    .getByRole("textbox", { name: "Ask for a story edit", disabled: false })
+    .waitFor()
+  await page.goto("https://ts0.test/docs/")
+  assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  )
+  await verifyBrandFont(page)
+  await verifyComparisons(page)
+  await page.goto("https://ts0.test/404.html")
+  assert(
+    await page.getByRole("heading", { name: "Page not found" }).isVisible()
+  )
+  await verifyBrandFont(page)
+  assert.deepEqual(errors, [])
+  console.log(
+    "Seven live examples, Story Studio, theme, clipboard, mobile docs, comparisons and CSP passed."
+  )
+} finally {
+  await browser.close()
+}

@@ -1,0 +1,26 @@
+{
+  "now": 1800000,
+  "incidents": [
+    {
+      "id": "queue",
+      "title": "Queue delay",
+      "severity": 1,
+      "open": true,
+      "openedAt": 1620000
+    },
+    {
+      "id": "cache",
+      "title": "Cache alert",
+      "severity": 4,
+      "open": false,
+      "openedAt": 0
+    },
+    {
+      "id": "api",
+      "title": "API outage",
+      "severity": 3,
+      "open": true,
+      "openedAt": 1140000
+    }
+  ]
+}

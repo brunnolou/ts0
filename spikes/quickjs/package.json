@@ -1,0 +1,15 @@
+{
+  "name": "@ts0-spike/quickjs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node measure.mjs"
+  },
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@ts0/core": "workspace:*",
+    "quickjs-emscripten": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "sucrase": "3.35.1"
+  }
+}

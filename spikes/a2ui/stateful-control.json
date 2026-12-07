@@ -1,0 +1,40 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "widget",
+      "catalogId": "https://example.com/catalogs/control.json",
+      "dataModel": { "policy": { "threshold": 1, "escalated": false } },
+      "components": [
+        {
+          "id": "root",
+          "component": "Panel",
+          "children": ["value", "raise", "toggle", "reset"]
+        },
+        {
+          "id": "value",
+          "component": "Threshold",
+          "value": { "@path": "/policy/threshold" }
+        },
+        {
+          "id": "raise",
+          "component": "Button",
+          "label": "Raise",
+          "onPress": { "event": { "name": "raise" } }
+        },
+        {
+          "id": "toggle",
+          "component": "Button",
+          "label": "Toggle escalation",
+          "onPress": { "event": { "name": "toggle" } }
+        },
+        {
+          "id": "reset",
+          "component": "Button",
+          "label": "Reset",
+          "onPress": { "event": { "name": "reset" } }
+        }
+      ]
+    }
+  }
+]

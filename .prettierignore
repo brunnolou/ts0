@@ -1,0 +1,10 @@
+node_modules
+.pnpm-store/
+pnpm-lock.yaml
+**/dist/
+**/coverage/
+/packages/core/.vitest/
+/site/.next/
+/site/out/
+/site/next-env.d.ts
+/.agents/skills/

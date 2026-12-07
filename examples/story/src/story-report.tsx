@@ -1,0 +1,286 @@
+import { renderTree } from "@ts0/react"
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react"
+import type {
+  ClipboardEvent,
+  FocusEvent,
+  KeyboardEvent,
+  MouseEvent,
+} from "react"
+import { components } from "./components"
+import { errorText } from "./story"
+import type { Story, StoryError, StorySnapshot } from "./story"
+import { markStoryTree } from "./story-changes"
+import type { StoryDraft } from "./story-preview"
+import type { TextEdit } from "./text-edit"
+
+type Inspector = {
+  onEdit: (edit: TextEdit) => void
+  onHover: (line: number | undefined) => void
+  onPick: (line: number) => void
+}
+
+function markedElement(event: MouseEvent) {
+  const target = event.target
+  return target instanceof Element
+    ? target.closest<HTMLElement | SVGElement>("[data-story-line]")
+    : null
+}
+
+// Keep React's original text nodes intact while the browser owns the edit.
+function startTextEdit(
+  element: HTMLElement,
+  revision: number,
+  onEdit: Inspector["onEdit"]
+) {
+  const before = element.textContent
+  const children = [...element.childNodes]
+  element.replaceChildren(before)
+  element.setAttribute("contenteditable", "plaintext-only")
+  element.focus()
+  window.getSelection()?.selectAllChildren(element)
+  function restore() {
+    element.removeEventListener("beforeinput", preventBreak)
+    element.removeAttribute("contenteditable")
+    element.replaceChildren(...children)
+  }
+  function preventBreak(event: InputEvent) {
+    if (["insertParagraph", "insertLineBreak"].includes(event.inputType)) {
+      event.preventDefault()
+    }
+  }
+  element.addEventListener("beforeinput", preventBreak)
+  return {
+    element,
+    restore,
+    commit() {
+      const after = element.textContent.replace(/\r\n|[\r\n]/g, " ")
+      restore()
+      onEdit({
+        revision,
+        line: Number(element.dataset.storyLine),
+        column: Number(element.dataset.storyColumn),
+        before,
+        after,
+      })
+    },
+  }
+}
+
+function useStoryReport(
+  story: Story,
+  snapshot: StorySnapshot,
+  resetError?: StoryError,
+  inspector?: Inspector,
+  draft?: StoryDraft
+) {
+  const [failure, setFailure] = useState<{
+    revision: number
+    error: StoryError
+  } | null>(null)
+  const errorReports = useRef(0)
+  const { revision } = snapshot
+  const { tree, changes, sourceOf } = snapshot
+  // A streamed frame is shown in place of the report, inert and unmarked.
+  const frame = draft?.frame
+  const drafting = frame !== undefined
+  const inspected = useRef<HTMLElement | SVGElement | null>(null)
+  // Runs again when the report replaces a draft, so its marks are observed.
+  const observeChanges = useCallback(
+    (preview: HTMLDivElement | null) => {
+      if (!preview || drafting || !changes?.size) {
+        return
+      }
+      const observer = new IntersectionObserver((entries) => {
+        for (const { isIntersecting, target } of entries) {
+          if (isIntersecting) {
+            target.setAttribute("data-story-change-active", "")
+            observer.unobserve(target)
+          }
+        }
+      })
+      for (const target of preview.querySelectorAll(
+        "[data-story-change]:not([data-story-change-active])"
+      )) {
+        observer.observe(target)
+      }
+      return () => observer.disconnect()
+    },
+    [tree, changes, drafting]
+  )
+  const error = failure?.revision === revision ? failure.error : null
+  const [sheet] = useState(() => new CSSStyleSheet())
+  useLayoutEffect(() => {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+        (active) => active !== sheet
+      )
+    }
+  }, [sheet])
+  const css = frame?.css ?? snapshot.css
+  useLayoutEffect(() => {
+    sheet.replaceSync(css)
+  }, [sheet, css])
+  function report(error: StoryError | null) {
+    if (story.read().revision === revision) {
+      if (error) {
+        errorReports.current++
+      }
+      setFailure(error && { revision, error })
+    }
+  }
+  const preview = frame
+    ? renderTree(frame.tree, components)
+    : renderTree(tree, components, {
+        onError: ({ code, message, span }) =>
+          report({
+            code,
+            message,
+            line: span?.line ?? null,
+            column: span?.column ?? null,
+          }),
+        onAction: (action) => {
+          const reportsAtDispatch = errorReports.current
+          void story.dispatch(revision, action).then((result) => {
+            if (!result) {
+              return
+            }
+            if (!result.ok) {
+              report(result.error)
+            } else if (errorReports.current === reportsAtDispatch) {
+              report(null)
+            }
+          })
+        },
+      })
+
+  function inspect(element: HTMLElement | SVGElement | null) {
+    if (inspected.current !== element) {
+      inspected.current?.removeAttribute("data-story-inspected")
+      element?.setAttribute("data-story-inspected", "")
+      inspected.current = element
+    }
+    return element === null ? undefined : Number(element.dataset.storyLine)
+  }
+  const inspecting = inspector !== undefined && frame === undefined
+  useLayoutEffect(() => {
+    if (!inspecting) {
+      inspect(null)
+    }
+  }, [inspecting])
+  const editing = useRef<ReturnType<typeof startTextEdit> | null>(null)
+  useLayoutEffect(
+    () => () => {
+      editing.current?.restore()
+      editing.current = null
+    },
+    [inspecting, revision, drafting]
+  )
+  function finishEdit(action: "commit" | "restore") {
+    const edit = editing.current
+    editing.current = null
+    edit?.[action]()
+  }
+  const inspection = inspecting && {
+    "data-inspecting": "",
+    onMouseOver: (event: MouseEvent) =>
+      inspector.onHover(inspect(markedElement(event))),
+    onMouseLeave: () => inspector.onHover(inspect(null)),
+    onDoubleClickCapture: (event: MouseEvent) => {
+      const element = markedElement(event)
+      if (
+        element instanceof HTMLElement &&
+        !element.childElementCount &&
+        element.textContent &&
+        !editing.current
+      ) {
+        event.preventDefault()
+        editing.current = startTextEdit(element, revision, inspector.onEdit)
+      }
+    },
+    onBlurCapture: (event: FocusEvent) => {
+      const edit = editing.current
+      if (event.target === edit?.element) {
+        // A blur from a draft or a remount discards the edit.
+        const leftInPlace =
+          edit.element.isConnected && !edit.element.closest("[inert]")
+        finishEdit(leftInPlace ? "commit" : "restore")
+      }
+    },
+    onPasteCapture: (event: ClipboardEvent) => {
+      if (event.target === editing.current?.element) {
+        event.preventDefault()
+        const text = event.clipboardData
+          .getData("text/plain")
+          .replace(/\r\n|[\r\n]/g, " ")
+        document.execCommand("insertText", false, text)
+      }
+    },
+    // Tab still moves focus. Other keys would change controls behind the inspector.
+    onKeyDownCapture: (event: KeyboardEvent) => {
+      if (event.target === editing.current?.element) {
+        event.stopPropagation()
+        if (
+          !event.nativeEvent.isComposing &&
+          (event.key === "Enter" || event.key === "Escape")
+        ) {
+          event.preventDefault()
+          finishEdit(event.key === "Enter" ? "commit" : "restore")
+        }
+        return
+      }
+      if (event.key !== "Tab") {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
+    onPointerDownCapture: (event: MouseEvent) => {
+      event.stopPropagation()
+      if (event.target !== editing.current?.element) {
+        finishEdit("commit")
+        event.preventDefault()
+      }
+    },
+    onClickCapture: (event: MouseEvent) => {
+      event.stopPropagation()
+      // The caret moves on pointer down, so the click itself is never needed.
+      event.preventDefault()
+      if (event.target === editing.current?.element) {
+        return
+      }
+      const line = inspect(markedElement(event))
+      if (line !== undefined) {
+        inspector.onPick(line)
+      }
+    },
+  }
+
+  const diagnostic = frame ? undefined : (error ?? resetError)
+  return (
+    <>
+      {diagnostic && (
+        <p className="inline-error" role="alert">
+          {errorText(diagnostic)}
+        </p>
+      )}
+      <div
+        className="story-preview"
+        ref={observeChanges}
+        inert={frame !== undefined}
+        data-draft={frame ? "" : undefined}
+        {...inspection}
+      >
+        {frame ? (
+          preview
+        ) : (
+          <Fragment key={revision}>
+            {markStoryTree(tree, preview, changes, sourceOf)}
+          </Fragment>
+        )}
+      </div>
+    </>
+  )
+}
+
+export { useStoryReport }
+export type { Inspector }

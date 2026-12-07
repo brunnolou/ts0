@@ -1,0 +1,289 @@
+# @ts0/core
+
+Beta. Until v1 a release can break the previous one, with no migration path.
+
+Zero-dependency, deterministic, fuel- and memory-metered ts0 (TypeScript-subset) compiler and synchronous sandboxed runtime.
+
+## Features
+
+- Zero `eval`, zero `Function`, zero ambient globals, zero external dependencies.
+- Inline TypeScript type erasure with identical semantics in Node, Edge workers, and strict-CSP browsers.
+- Unified fuel, memory, and stack ledger (`maxSourceLength`, `maxFuel`, `maxMemory`) with values bounded by construction.
+- Capability-based host `imports` with static `program.imports` / `program.exports` inspection and $O(\Delta)$ `WeakMap` structural sharing across calls.
+
+## Usage
+
+Install with `pnpm add @ts0/core@0.3.0-beta.0`.
+
+<!-- consumer: core.ts -->
+
+```ts
+import { compile, type Arg, type Limits } from "@ts0/core"
+
+const limits: Limits = { maxFuel: 20_000, maxMemory: 16_384 }
+
+const program = compile(
+  `
+  export function sumPositive(xs: readonly number[]): number {
+    let total = 0
+    for (const x of xs) {
+      if (x > 0) {
+        total = total + x
+      }
+    }
+    return total
+  }
+`,
+  { limits }
+)
+
+const result: Arg = program.call("sumPositive", [[3, -1, 7]])
+// => 10
+
+export { result }
+```
+
+## Agent skill
+
+The package ships a `ts0` skill for coding agents at
+`skills/ts0/SKILL.md`, with task guides and this version's guest reference
+and limitations. Point an agent at
+`node_modules/@ts0/core/skills/ts0/SKILL.md`, or run `npx skills sync` to link
+it into the project's agent skills. Sync finds it through `@ts0/core` or
+`@ts0/react`. To install it from GitHub, run
+`npx skills add brunnolou/ts0 --skill ts0`.
+
+## API
+
+- `compile(source, options?)` -> `Program`
+- Unknown fields in `options` or `options.limits` raise `INVALID_LIMIT` and suggest a supported spelling.
+- A string in `options.imports` names an element type usable only as a JSX tag. With `jsx: true`, a tag bound to that import constructs a `{ type, props, children }` descriptor in the VM. String entries require `jsx: true`. Function imports remain callable.
+- Set `options.implicitImports` to a module-to-names map such as `{ "@ui": ["Text"] }` to make selected `options.imports` bindings available without an import declaration. Guest bindings take precedence. Referenced bindings appear in `Program.imports`.
+- `Program.exports`: sorted exported function names
+- `Program.imports` is a static dependency list of referenced host functions and element types. It is sorted and deduplicated by `{ module, name }`, using the imported name for aliases.
+- `Program.call(exportName, args?)`: accepts top-level `Arg` (`Data | undefined`) values (nested arrays forbid `undefined`; `undefined`-valued record fields are omitted across the boundary) and returns deeply frozen `Arg`
+- `Program.callWithMetrics(exportName, args?)` returns the same value in a `CallResult` with frozen `CallMetrics` containing `fuelUsed`, `maxFuel`, `peakMemory`, and `maxMemory`. Memory is measured in engine units, and the peak includes argument and result conversion.
+- `currentCallSpan()` returns the frozen, 1-based `SourceSpan` of the guest call site during a synchronous host import. Outside that import it returns `undefined`.
+- `program.jsxElementSpan(value)` returns the frozen, 1-based `SourceSpan` of the opening `<` for an intrinsic or imported element record from that program. Copies, deserialized records, fragments and records from other programs return `undefined`.
+- `Ts0Error`: structured compile/runtime/boundary error with `code: Ts0ErrorCode`, derived `category: Ts0ErrorCategory`, and optional 1-based `{ line, column }` point `span`
+- Import result conversion errors use the guest call-site span. Exported guest result conversion errors include `phase: "guest-result"`. Exceptions from inside the host callback propagate unchanged.
+
+Guest arguments and import replies are already-decoded data. Cap untrusted
+payload bytes at the transport before decoding, and cap record members and
+array entries before constructing containers when the decoder supports it.
+Apply these caps to remote replies before reading and decoding the full
+response. Native reflection materializes all own keys, including symbols
+and non-enumerable keys, before the engine can reject a wide record. The
+engine's memory ledger measures its own units.
+
+The argument list and fresh arrays crossing into the guest each cost one
+fuel unit per 16 entries, rounded up. Eligible frozen engine results reused
+by reference still bypass traversal.
+
+String `includes()`, `indexOf()`, `lastIndexOf()`, and `split()` charge fuel
+before the native search for its worst case: one unit per 16 character
+comparisons, counted as the needle length times the candidate positions. A
+one-character needle costs one unit per 16 characters searched.
+
+Array sorting and reversing use the immutable `toSorted()` and `toReversed()` methods. Unknown JSX component diagnostics can suggest names from explicit and implicit imports.
+
+String casing follows the host's Unicode tables. Pin the exact host runtime
+when `toUpperCase()` or `toLowerCase()` informs a decision that must agree
+across deployments.
+
+JSX descriptors retain child array structure, booleans and numbers. Between JSX tags, `undefined` becomes `null`, including inside nested child arrays.
+
+<!-- consumer: core-jsx-import.ts -->
+
+```ts
+import { compile } from "@ts0/core"
+
+const program = compile(
+  'import { Card } from "ui"; export const View = () => <Card title="Hi" />',
+  { jsx: true, imports: { ui: { Card: "card" } } }
+)
+const value = program.call("View")
+const span =
+  value !== null && typeof value === "object"
+    ? program.jsxElementSpan(value)
+    : undefined
+
+export { value, span }
+```
+
+## Decoding a named export
+
+Bind the name once and decode each result in trusted host code. The guest's
+return annotation guides authoring and is erased at compile time.
+
+<!-- consumer: core-bind.ts -->
+
+```ts
+import type { Arg, Program } from "@ts0/core"
+
+function bindExport<T>(
+  program: Program,
+  name: string,
+  decode: (value: Arg) => T
+) {
+  if (!program.exports.includes(name)) {
+    throw new Error(`Missing guest export "${name}".`)
+  }
+  return (...args: readonly Arg[]): T => decode(program.call(name, args))
+}
+
+export { bindExport }
+```
+
+[Boundary identity](../../docs/boundary-identity.md) explains when an input
+reference survives a call. Use the [guest reference](../../docs/guest-reference.md)
+when authoring guest code. The meter reports successful calls in engine units.
+The memory charge depends on guest execution and boundary values, with a one-unit
+conversion charge for reusable engine-produced arguments and import replies.
+Host callback time and host heap are outside the meter.
+
+## Source tools
+
+`@ts0/core/source` supports streamed programs and in-place edits.
+
+- `declarationPrefixLength(source, { jsx?, limits? })` measures the syntax that no appended text can change. It returns the offset after the last settled top-level declaration, or 0. A declaration is settled when every token read to decide it was scanned without reading past the end, and no earlier `<` still waits for its lookahead. The offset never shrinks as text is appended, and the declarations before it parse the same in every longer source. An error that more text could still change is deferred. An error raised from settled tokens, and every input, limit and `TROJAN_SOURCE` error, throws as `compile` reports it. Only scanning and parsing run, so compile the slice to find binding and runtime errors such as `DUPLICATE_BINDING`.
+- `compilePreview(source, options?)` is `compile` plus `jsxFallback`, an element type name. Each capitalized JSX tag whose name, or member root, resolves to nothing becomes `{ type: jsxFallback, props: {}, children: [] }`, and its attributes and children are not evaluated. Any other reference to an unknown name still raises `UNKNOWN_IDENTIFIER`. It requires `jsx: true`. Grant a preview only inert element types, so it never calls the host.
+
+- `jsxLiterals(source, { jsx?, limits? })` scans and parses only. It takes the same `jsx` and `limits` options as `compile`, so pass `{ jsx: true }` for TSX. It returns frozen literals in source order. Each has an `element` with the written tag name and 1-based opening line and column, a cooked `value`, and UTF-16 offsets `start` (inclusive) and `end` (exclusive). A `"prop"` has a `key`. A `"child"` can be text or a braced literal. Containers admit a single primitive literal, including a signed negative number. Parentheses, templates, expressions and shorthand props are skipped. A fragment written as an element's child gives its literals to that element. Literals in any other fragment are skipped.
+- To edit a heading in place, match the rendered heading’s opening line and column to a child in `jsxLiterals(source, { jsx: true })`. Pass that child and the new title to `replaceLiteral(child, title)`. It returns the source the child came from with only that literal rewritten. It keeps the surrounding source and indentation, and escapes the replacement when necessary. It accepts only a literal that `jsxLiterals` returned, and a string, finite number, boolean or null.
+
+<!-- consumer: core-source.ts -->
+
+```ts
+import { compilePreview, declarationPrefixLength } from "@ts0/core/source"
+
+const partial =
+  "export const View = () => <Later />\nconst a = 1\nfunction Later("
+const ready = partial.slice(0, declarationPrefixLength(partial, { jsx: true }))
+const preview = compilePreview(ready, { jsx: true, jsxFallback: "skeleton" })
+const tree = preview.call("View")
+
+export { ready, tree }
+```
+
+## Async calls
+
+Use `compileAsync` from `@ts0/core/async` for exported async guest functions. Call `program.call(name, args, { signal })` or `program.callWithMetrics(name, args, { signal })` in memory. Both return promises. Guest errors reject with `Ts0Error`, handler failures reject with the original thrown value, and cancellation rejects with the signal's reason.
+
+In an async guest function, every host call is awaited as a statement or as a whole initializer, assignment or return value. Effect grants are functions. Effects can return plain data or ordinary native promises from the current realm. Inputs and replies cross by value. The in-memory effect context contains the zero-based occurrence index and signal. Each call shares one fuel, memory, stack and effect budget across all awaits. No journal is needed for an in-memory call.
+
+This example uses a native dialog with a `method="dialog"` form and a confirmation button with `value="delete"`.
+
+<!-- consumer: core-async.ts -->
+
+```ts
+import { compileAsync } from "@ts0/core/async"
+
+function confirmThenDelete(
+  dialog: HTMLDialogElement,
+  deleteRow: (id: string) => Promise<void>
+) {
+  const program = compileAsync(
+    `import { confirm, erase } from "host"
+     export async function remove(id: string) {
+       const approved = await confirm()
+       if (!approved) { return false }
+       await erase(id)
+       return true
+     }`,
+    {
+      effects: {
+        host: {
+          confirm: () =>
+            new Promise<boolean>((resolve) => {
+              dialog.returnValue = ""
+              dialog.addEventListener(
+                "close",
+                () => {
+                  resolve(dialog.returnValue === "delete")
+                },
+                { once: true }
+              )
+              dialog.showModal()
+            }),
+          erase: (_context, id) => {
+            if (typeof id !== "string") {
+              throw new Error("Expected a row ID.")
+            }
+            return deleteRow(id)
+          },
+        },
+      },
+    }
+  )
+  return (id: string, signal?: AbortSignal) =>
+    program.call("remove", [id], { signal })
+}
+
+export { confirmThenDelete }
+```
+
+## Durable runs
+
+Import `createRun` and `runDurable` from `@ts0/core/durable` to run a program compiled by `compileAsync` with a journal. Persist `createRun(program, exportName, args, { runId, scope })` before dispatch. Activate with `runDurable(program, { journal, runId, scope, append, signal })`. The runner reads the export and canonical arguments from the manifest. Supply an async append that fences by run ID and expected position.
+
+Durable effect contexts also carry `runId`, a stable `key`, and the opaque `pending` value. Narrow the context with `"runId" in ctx` to use these fields. After saving a wait request, return `ctx.pending`. A later activation replays committed replies, then calls the pending effect with the same key.
+
+The runner requires authoritative, correctly keyed history. Equivalent resume behavior also depends on a compatible host runtime and equivalent live replies or recovered destination outcomes. Pin the runtime and include its identity, build and policy in `scope`. Route outstanding runs to the deployment that created them. Resuming with a different scope raises `JOURNAL_SCOPE` before effects are dispatched. The approval example includes Node, V8, ICU and Unicode versions in its scope. [Durable approval runtime scope](../../examples/durable-approval/cli.mjs#L29)
+
+A committed terminal receipt closes the run. `terminal: false` covers an effect throw or rejection, an activation abort, and failed or refused journal storage, including an unknown commit outcome. Reload authoritative history before retrying or reconciling. Effects may run again if their reply was never committed. Deduplicate writes at their destination using the effect key. The host owns the journal, current authorization, exclusive ownership, and decisions about when to wake, abandon, or retry.
+
+The runner accepts up to 8 MiB of UTF-8 journal text. It charges the compact encoding against a separate 8 MiB run budget and reserves room for a terminal failure. Use compact JSON in storage. The direct ESM entries share the same execution guard. The [approval example](../../examples/durable-approval) shows a file-backed adapter and restart tests.
+
+<!-- consumer: core-durable.ts -->
+
+```ts
+import type { compile } from "@ts0/core"
+
+async function verifyDurable(compileSync: typeof compile) {
+  const view = compileSync("export function view() { return 7 }")
+  const { compileAsync } = await import("@ts0/core/async")
+  const { createRun, runDurable } = await import("@ts0/core/durable")
+  const task = compileAsync(
+    'import { read } from "tools"; export async function run() { return await read() }',
+    {
+      effects: {
+        tools: {
+          read: () => {
+            try {
+              view.call("view")
+            } catch (error) {
+              if (error instanceof Error && "code" in error) {
+                return String(error.code)
+              }
+            }
+            return "unguarded"
+          },
+        },
+      },
+    }
+  )
+  const identity = { runId: "example-run", scope: "example:policy-v1" }
+  if ((await task.call("run")) !== "REENTRY_FORBIDDEN") {
+    throw new Error("The in-memory call must use the shared execution guard.")
+  }
+  const journal = createRun(task, "run", [], identity)
+  const records = JSON.parse(journal) as unknown[]
+  const result = await runDurable(task, {
+    ...identity,
+    journal,
+    async append({ expectedPosition, record }) {
+      if (expectedPosition !== records.length - 1) {
+        return false
+      }
+      records.push(record)
+      return true
+    },
+  })
+  if (result.status !== "done" || result.value !== "REENTRY_FORBIDDEN") {
+    throw new Error("The packed entries must share the active execution guard.")
+  }
+}
+
+export { verifyDurable }
+```

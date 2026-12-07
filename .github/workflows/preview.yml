@@ -1,0 +1,49 @@
+name: VPS preview
+run-name: VPS preview for CI ${{ github.event.workflow_run.id }}
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && pnpm build:site
+      - name: Package both projects
+        id: package
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          staging=$(mktemp -d)
+          mv site/dist "$staging/site"
+          mv examples/url-app/dist "$staging/url-app"
+          jq -n --arg branch "$BRANCH" --arg sha "$HEAD_SHA" '{branch: $branch, sha: $sha}' > "$staging/manifest.json"
+          tar --format=ustar -cf "$RUNNER_TEMP/preview.tar" -C "$staging" manifest.json site url-app
+          branch_hash=$(printf '%s' "$BRANCH" | sha256sum | cut -d ' ' -f 1)
+          printf 'name=ts0-preview-%s-%s\n' "$HEAD_SHA" "$branch_hash" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ runner.temp }}/preview.tar
+          if-no-files-found: error
+          retention-days: 30

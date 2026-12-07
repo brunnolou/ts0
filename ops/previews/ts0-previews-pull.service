@@ -1,0 +1,18 @@
+[Unit]
+Description=Pull ts0 static previews from GitHub Actions
+Wants=network-online.target
+After=network-online.target
+ConditionFileNotEmpty=/etc/ts0-previews/env
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/ts0-previews/env
+ExecStart=/usr/bin/python3 /etc/ts0-previews/pull.py
+TimeoutStartSec=10min
+MemoryMax=128M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/ts0-previews /data/coolify/proxy/dynamic

@@ -1,0 +1,35 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "widget",
+      "catalogId": "https://example.com/catalogs/list.json",
+      "components": [
+        { "id": "root", "component": "Panel", "children": ["summary", "list"] },
+        {
+          "id": "summary",
+          "component": "Summary",
+          "count": { "@path": "/openCount" }
+        },
+        {
+          "id": "list",
+          "component": "List",
+          "children": { "path": "/rows", "componentId": "row" }
+        },
+        {
+          "id": "row",
+          "component": "IncidentRow",
+          "title": { "@path": "title" },
+          "severity": { "@path": "severity" },
+          "minutes": {
+            "@call": "minutesOpen",
+            "args": {
+              "now": { "@path": "/now" },
+              "openedAt": { "@path": "openedAt" }
+            }
+          }
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,92 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "./shell.css";
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-face: var(--face);
+  --color-shade: var(--shade);
+  --color-edge: var(--edge);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--shell-brand-ink);
+  --color-brand-shade: color-mix(in oklab, var(--brand) 78%, black);
+  --color-brand-edge: var(--brand-edge);
+  --color-accent: var(--accent);
+  --font-pixel: var(--font-geist-pixel-square), monospace;
+}
+:root {
+  color-scheme: light;
+  --paper: var(--shell-paper);
+  --ink: var(--shell-ink);
+  --muted: var(--shell-muted);
+  --rule: var(--shell-rule);
+  --face: #f3f4f1;
+  --shade: #d7dad8;
+  --edge: #bbc0c0;
+  --brand: var(--shell-brand);
+  --brand-edge: var(--shell-brand-edge);
+  --accent: var(--shell-accent);
+  @variant dark {
+    color-scheme: dark;
+    --face: #30343e;
+    --shade: #262a31;
+    --edge: #1e2128;
+  }
+}
+
+@custom-variant diagram-motion (@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference));
+
+@theme inline {
+  --animate-plate-rise: plate-rise 740ms cubic-bezier(0.25, 0.65, 0.35, 1)
+    var(--step) backwards;
+  --animate-guide-grow: guide-grow 560ms ease-out var(--step) backwards;
+  --animate-leader-draw: leader-draw 380ms ease-out calc(var(--step) + 80ms)
+    backwards;
+  --animate-layer-label: layer-label 420ms ease-out calc(var(--step) + 210ms)
+    backwards;
+
+  @keyframes plate-rise {
+    from {
+      opacity: 0;
+      transform: translateY(26px);
+    }
+  }
+  @keyframes guide-grow {
+    from {
+      clip-path: inset(100% -1px 0) fill-box;
+    }
+    to {
+      clip-path: inset(-1px) fill-box;
+    }
+  }
+  @keyframes leader-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes layer-label {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+  }
+}
+
+@theme inline {
+  --animate-runtime-packet: 1700ms linear var(--packet-delay, 0ms) 2 both
+    var(--packet-name, none);
+}
+
+@keyframes runtime-packet {
+  from {
+    stroke-dashoffset: 0.11;
+  }
+  47%,
+  to {
+    stroke-dashoffset: -1;
+  }
+}

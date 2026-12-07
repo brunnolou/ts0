@@ -1,0 +1,15 @@
+{
+  "name": "@ts0-spike/iframe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node run.mjs"
+  },
+  "dependencies": {
+    "@ts0/core": "workspace:*",
+    "@ts0/react": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sucrase": "3.35.1"
+  }
+}

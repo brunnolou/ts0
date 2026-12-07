@@ -1,0 +1,14 @@
+{
+  "name": "@ts0-spike/js-interpreters",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node run.mjs"
+  },
+  "dependencies": {
+    "@ts0/core": "workspace:*",
+    "js-interpreter": "6.0.2",
+    "sucrase": "3.35.1",
+    "sval": "0.6.12"
+  }
+}

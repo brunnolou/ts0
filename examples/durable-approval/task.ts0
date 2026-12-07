@@ -1,0 +1,11 @@
+import { readDoc, draftChange, approve, writeDoc } from "documents"
+
+export async function edit(id: string) {
+  const document = await readDoc(id)
+  const proposal = await draftChange(document)
+  const decision = await approve(proposal)
+  if (decision.status !== "approved") {
+    return { status: decision.status }
+  }
+  return await writeDoc(proposal, decision.key)
+}

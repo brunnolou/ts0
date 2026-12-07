@@ -1,0 +1,12 @@
+{
+  "name": "@ts0-spike/vercel-run",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node spike.mjs"
+  },
+  "dependencies": {
+    "@ts0/core": "workspace:*",
+    "run": "2.1.14"
+  }
+}

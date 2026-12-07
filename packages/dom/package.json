@@ -1,0 +1,72 @@
+{
+  "name": "@ts0/dom",
+  "version": "0.3.0-beta.0",
+  "license": "Apache-2.0",
+  "description": "Zero-dependency, schema-validated, deterministic scoped DOM driver for ts0 Malleable UI.",
+  "homepage": "https://github.com/brunnolou/ts0/tree/main/packages/dom#readme",
+  "bugs": {
+    "url": "https://github.com/brunnolou/ts0/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunnolou/ts0.git",
+    "directory": "packages/dom"
+  },
+  "keywords": [
+    "ts0",
+    "dom",
+    "sandbox",
+    "malleable-ui",
+    "deterministic",
+    "ssr"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "guest.d.ts",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./guest": {
+      "types": "./guest.d.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./guest": {
+        "types": "./guest.d.ts"
+      }
+    }
+  },
+  "peerDependencies": {
+    "@ts0/core": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@ts0/core": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "size": "node benchmark/size.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts --bundle --packages=external --format=esm --platform=neutral --target=es2022 --outfile=dist/index.js && tsc -p tsconfig.build.json",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@ts0/core": "workspace:*",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:",
+    "vitest": "^5.0.3"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "root": "panel",
+  "elements": {
+    "panel": { "type": "Panel", "props": {}, "children": ["summary", "list"] },
+    "summary": {
+      "type": "Summary",
+      "props": { "count": { "$state": "/openCount" } },
+      "children": []
+    },
+    "list": {
+      "type": "List",
+      "props": {},
+      "repeat": { "statePath": "/incidents", "key": "id" },
+      "visible": { "$item": "open", "eq": true },
+      "children": ["incident"]
+    },
+    "incident": {
+      "type": "IncidentRow",
+      "props": {
+        "title": { "$item": "title" },
+        "severity": { "$item": "severity" },
+        "minutes": {
+          "$computed": "minutesOpen",
+          "args": {
+            "now": { "$state": "/now" },
+            "openedAt": { "$item": "openedAt" }
+          }
+        }
+      },
+      "children": []
+    }
+  }
+}

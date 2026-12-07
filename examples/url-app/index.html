@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Open a link to run a ts0 TSX page in your browser."
+    />
+    <link rel="icon" href="/favicon.svg" />
+    <title>ts0.app</title>
+  </head>
+  <body class="bg-stone-50 font-sans text-stone-900 antialiased">
+    <main id="empty" class="mx-auto max-w-lg px-6 pt-20 pb-24 sm:pt-36">
+      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">
+        No program in this link
+      </h1>
+      <p class="mt-4 leading-relaxed text-stone-700">
+        Share a TypeScript app in a link. ts0 runs it in a sandbox in your
+        browser.
+      </p>
+      <p class="mt-8 text-sm font-medium">
+        Try the same Hello World app both ways.
+      </p>
+      <ul class="mt-2 border-b border-stone-300">
+        <li
+          class="flex items-baseline justify-between gap-4 border-t border-stone-300 py-3"
+        >
+          <a
+            class="font-medium text-emerald-800 underline underline-offset-4 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-4"
+            href="#=export%20function%20initialState()%20%7B%0A%20%20return%200%0A%7D%0A%0Aexport%20function%20reducer(count%2C%20action)%20%7B%0A%20%20return%20action.type%20%3D%3D%3D%20%22hello%22%20%3F%20count%20%2B%201%20%3A%20count%0A%7D%0A%0Aexport%20function%20View(data%2C%20count)%20%7B%0A%20%20return%20(%0A%20%20%20%20%3Cmain%20className%3D%22min-h-screen%20bg-amber-50%20px-6%20py-24%20font-sans%20text-stone-900%22%3E%0A%20%20%20%20%20%20%3Cdiv%20className%3D%22mx-auto%20max-w-sm%22%3E%0A%20%20%20%20%20%20%20%20%3Ch1%20className%3D%22text-5xl%20font-semibold%20tracking-tight%22%3EHello%2C%20world!%3C%2Fh1%3E%0A%20%20%20%20%20%20%20%20%3Cbutton%20className%3D%22mt-8%20rounded-full%20bg-stone-900%20px-5%20py-3%20text-sm%20font-semibold%20text-white%22%20onClick%3D%7B%7B%20type%3A%20%22hello%22%20%7D%7D%3ESay%20hello%3C%2Fbutton%3E%0A%20%20%20%20%20%20%20%20%3Cp%20className%3D%22mt-4%20text-sm%20text-stone-600%22%3EGreetings%3A%20%7Bcount%7D%3C%2Fp%3E%0A%20%20%20%20%20%20%3C%2Fdiv%3E%0A%20%20%20%20%3C%2Fmain%3E%0A%20%20)%0A%7D"
+            >Uncompressed</a
+          >
+          <small class="text-sm tabular-nums text-stone-600"
+            >1046 characters</small
+          >
+        </li>
+        <li
+          class="flex items-baseline justify-between gap-4 border-t border-stone-300 py-3"
+        >
+          <a
+            class="font-medium text-emerald-800 underline underline-offset-4 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-4"
+            href="#=g.H4sIAAAAAAAAE21RTW-CQBC98yteOWnqFm3VtAbsoYf21EuT3lcYZeOyS5ZBMYb_3iwYoqa3mcnM-5hHTWkdY1ublJU1UEaxkvqHJdNojHMAOOLaGUyDNgjobt1RVqfkRqmtDU8gu-nNWT964lNJSJIEYU5a2xDv6G7wiBlWff0fwa-i4yiTLCf9zg32KACAuJDKINWyqr5lQUlYKCNyUaWOyGCzE7LYkBOLKcpGLFGexPMcW2tYVNJUYGpYVGwNibfpNFx3mECcqcMNaCNkzRaFbMRRVMWwCMT57HqzA1w0-sJBhdpYnYGdTPfK7ASrXc7h-sv_YYKjdTp7iKN8dgW4qZntrScWr3C2NhllYltr7Y0Nqr2zhXf2crFT3JP76TFXTCGs-dAq3SfnM3wqqyGStl3_yBO6Lo56DVeiyjs984Hr6oVL_8JPR8TK7KoVzl1qbRyVw2OjTB36Jo58dL4eB-0fEELz6IoCAAA"
+            >Gzip</a
+          >
+          <small class="text-sm tabular-nums text-stone-600"
+            >507 characters</small
+          >
+        </li>
+      </ul>
+    </main>
+    <a
+      class="brand fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
+      href="https://ts0.dev/"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Visit ts0.dev (opens in a new tab)"
+    >
+      <img src="/favicon.svg" width="36" height="36" alt="" />
+    </a>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,430 @@
+{
+  "slug": "quickjs",
+  "measuredAt": "2026-12-07",
+  "environment": {
+    "os": "macOS 27.2.1",
+    "cpu": "Apple M4 Pro",
+    "memory": "24 GiB",
+    "node": "24.18.0",
+    "browser": "Chromium 159.0.8154.6"
+  },
+  "versions": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@ts0/core": "0.3.0-beta.0",
+    "quickjs-emscripten": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "sucrase": "3.35.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2"
+  },
+  "inputsSha256": "1e670005b688cfd9df84e8315d3a9019e2368ea3da2dd280e5e57fd954a292f4",
+  "metrics": [
+    {
+      "id": "bundle-gzip",
+      "label": "Browser bundle size, gzip",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "esbuild minify, browser ESM, ES2022. QuickJS includes JS glue and the shared release-sync .wasm. TypeScript setups also include the Sucrase module. gzip -9 per file.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 36090
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 247871
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal + Sucrase)",
+          "value": 295372
+        }
+      ]
+    },
+    {
+      "id": "bundle-gzip-default",
+      "label": "Browser bundle size with default QuickJS, gzip",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "esbuild minify, browser ESM, ES2022. QuickJS includes JS glue and the shared release-sync .wasm. TypeScript setups also include the Sucrase module. gzip -9 per file.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 36090
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 247878
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default + Sucrase)",
+          "value": 295379
+        }
+      ]
+    },
+    {
+      "id": "bundle-raw",
+      "label": "Browser bundle size, uncompressed",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "esbuild minify, browser ESM, ES2022. QuickJS includes JS glue and the shared release-sync .wasm. TypeScript setups also include the Sucrase module.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 124436
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 554602
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 554689
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal + Sucrase)",
+          "value": 760765
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default + Sucrase)",
+          "value": 760852
+        }
+      ]
+    },
+    {
+      "id": "installed",
+      "label": "Installed package size",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Logical file bytes, including transitive production dependencies once per setup. ts0 counts the workspace build's published files.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 451181
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 1524417
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 9238152
+        }
+      ]
+    },
+    {
+      "id": "strip-gzip",
+      "label": "Extra bytes for TypeScript input, gzip",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Additional Sucrase bundle, compressed with gzip -9. TypeScript input needs no separate bundle in ts0.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0
+        },
+        {
+          "subject": "alternative",
+          "label": "Sucrase",
+          "value": 47501
+        }
+      ]
+    },
+    {
+      "id": "strip-raw",
+      "label": "Extra bytes for TypeScript input, uncompressed",
+      "unit": "bytes",
+      "better": "lower",
+      "method": "Additional uncompressed Sucrase bundle. TypeScript input needs no separate bundle in ts0.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0
+        },
+        {
+          "subject": "alternative",
+          "label": "Sucrase",
+          "value": 206163
+        }
+      ]
+    },
+    {
+      "id": "cold-chromium",
+      "label": "First result in Chromium, JavaScript input",
+      "unit": "ms",
+      "better": "lower",
+      "method": "QuickJS starts with JavaScript that already has its types removed. ts0 compiles the original pricing rule with its types. 5 warm-ups per setup. Fresh page and browser context for each sample. From loader start through dynamic import and first result. Assets are served locally with cache disabled.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 4.925,
+          "p95": 5.46,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 13.21,
+          "p95": 17.175,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 13.22,
+          "p95": 16.035,
+          "samples": 35
+        }
+      ]
+    },
+    {
+      "id": "cold-chromium-typescript",
+      "label": "First result in Chromium, TypeScript input",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Same TypeScript pricing rule. QuickJS uses Sucrase and includes the WASM compile and context creation. 5 warm-ups per setup. Fresh page and browser context for each sample. From loader start through dynamic import and first result. Assets are served locally with cache disabled.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 4.925,
+          "p95": 5.46,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 17.19,
+          "p95": 19.9,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 17.27,
+          "p95": 22.08,
+          "samples": 35
+        }
+      ]
+    },
+    {
+      "id": "cold-node",
+      "label": "First result in Node, JavaScript input",
+      "unit": "ms",
+      "better": "lower",
+      "method": "QuickJS starts with JavaScript that already has its types removed. ts0 compiles the original pricing rule with its types. 5 warm-ups per setup. Fresh Node process for each sample. Time begins before dynamic import, after process launch. OS file caches may be warm.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 5.759,
+          "p95": 6.538,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 11.436,
+          "p95": 12.628,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 12.306,
+          "p95": 15.267,
+          "samples": 35
+        }
+      ]
+    },
+    {
+      "id": "cold-node-typescript",
+      "label": "First result in Node, TypeScript input",
+      "unit": "ms",
+      "better": "lower",
+      "method": "Same TypeScript pricing rule. QuickJS uses Sucrase and includes the WASM compile and context creation. 5 warm-ups per setup. Fresh Node process for each sample. Time begins before dynamic import, after process launch. OS file caches may be warm.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 5.759,
+          "p95": 6.538,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (minimal)",
+          "value": 28.852,
+          "p95": 31.809,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (default)",
+          "value": 29.809,
+          "p95": 34.636,
+          "samples": 35
+        }
+      ]
+    },
+    {
+      "id": "compile-corpus",
+      "label": "Compile three sample programs",
+      "unit": "ms",
+      "better": "lower",
+      "method": "ts0 compiles TypeScript. QuickJS evaluates JavaScript with types already removed. The programs calculate a price, summarize records, and update state. 10 repeats per sample, 20 warm-ups. The browser and engine are already running.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.028,
+          "p95": 0.045,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS",
+          "value": 0.033,
+          "p95": 0.04,
+          "samples": 100
+        }
+      ]
+    },
+    {
+      "id": "compile-corpus-typescript",
+      "label": "Compile three sample programs from TypeScript",
+      "unit": "ms",
+      "better": "lower",
+      "method": "ts0 compiles TypeScript. QuickJS uses Sucrase before evaluating the code. The Sucrase value shows just the time to remove types. The programs calculate a price, summarize records, and update state. 10 repeats per sample, 20 warm-ups. The browser and engine are already running.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.028,
+          "p95": 0.045,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS",
+          "value": 0.072,
+          "p95": 0.094,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "Sucrase",
+          "value": 0.031,
+          "p95": 0.044,
+          "samples": 100
+        }
+      ]
+    },
+    {
+      "id": "record-call",
+      "label": "Filter, sort and summarize 1,000 records",
+      "unit": "ms",
+      "better": "lower",
+      "method": "One warm call per sample after 20 warm-ups. Includes host-to-guest and guest-to-host conversion. QuickJS receives JSON over one string handle or makes per-record handles. Both paths use vm.dump() for the result.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 0.925,
+          "p95": 1.18,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (JSON)",
+          "value": 0.68,
+          "p95": 0.75,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS (value handles)",
+          "value": 0.745,
+          "p95": 0.875,
+          "samples": 100
+        }
+      ]
+    },
+    {
+      "id": "loop-throughput",
+      "label": "Arithmetic loop iterations per second",
+      "unit": "per-second",
+      "better": "higher",
+      "method": "Same 10000 iterations per call. 5 warm calls per sample after 20 warm-ups. The loop exhausts ts0's default fuel. The timed ts0 run raises fuel to the 1,000,000 hard ceiling.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 6631302.632,
+          "p95": 6770480.713,
+          "samples": 100
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS",
+          "value": 26954177.62,
+          "p95": 27932960.559,
+          "samples": 100
+        }
+      ]
+    },
+    {
+      "id": "runaway-stop",
+      "label": "Time to stop a runaway program",
+      "unit": "ms",
+      "better": "lower",
+      "method": "5 warm-ups. Timing starts at evalCode() or program.call() and includes the error back to the host. QuickJS uses a 10 ms deadline and ts0 uses a fuel limit.",
+      "values": [
+        {
+          "subject": "ts0",
+          "label": "ts0",
+          "value": 1.05,
+          "p95": 1.22,
+          "samples": 35
+        },
+        {
+          "subject": "alternative",
+          "label": "QuickJS",
+          "value": 10.11,
+          "p95": 10.13,
+          "samples": 35
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "csp",
+      "label": "Run under a strict browser content policy",
+      "ts0": "The pricing rule ran under script-src 'self' and returned 13500 with no browser errors.",
+      "alternative": "Both QuickJS setups ran after adding 'wasm-unsafe-eval'. The original policy blocked them. failed to asynchronously prepare wasm: CompileError: WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\"."
+    },
+    {
+      "id": "runaway",
+      "label": "Runaway code",
+      "ts0": "Nested for...of stopped at 100,000 fuel. FUEL_EXCEEDED: Fuel limit exceeded.",
+      "alternative": "for (;;) {} stopped by the runtime interrupt handler at a 10 ms deadline. InternalError: interrupted"
+    }
+  ]
+}

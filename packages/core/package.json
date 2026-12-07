@@ -1,0 +1,78 @@
+{
+  "name": "@ts0/core",
+  "version": "0.3.0-beta.0",
+  "license": "Apache-2.0",
+  "description": "Zero-dependency, deterministic, fuel- and memory-metered ts0 (TypeScript-subset) engine.",
+  "homepage": "https://github.com/brunnolou/ts0#readme",
+  "bugs": {
+    "url": "https://github.com/brunnolou/ts0/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunnolou/ts0.git",
+    "directory": "packages/core"
+  },
+  "keywords": [
+    "ts0",
+    "typescript",
+    "tsx",
+    "sandbox",
+    "runtime",
+    "vm",
+    "malleable-ui",
+    "ai-ui",
+    "zero-eval",
+    "agents"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./async": "./src/async.ts",
+    "./durable": "./src/durable.ts",
+    "./source": "./src/source.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./async": {
+        "types": "./dist/async.d.ts",
+        "default": "./dist/async.js"
+      },
+      "./durable": {
+        "types": "./dist/durable.d.ts",
+        "default": "./dist/durable.js"
+      },
+      "./source": {
+        "types": "./dist/source.d.ts",
+        "default": "./dist/source.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "lint:imports": "node ../../scripts/check-imports.mjs",
+    "test": "vitest run",
+    "size": "node benchmark/size.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts src/async.ts src/durable.ts src/source.ts --bundle --splitting --packages=external --format=esm --platform=neutral --target=es2022 --outdir=dist && tsc -p tsconfig.build.json",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "5.1.2",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:",
+    "vitest": "5.1.2"
+  }
+}

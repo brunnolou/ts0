@@ -1,0 +1,28 @@
+name: ts0-previews
+services:
+  static:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    entrypoint: [nginx, -g, "daemon off;"]
+    user: "101:101"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    memswap_limit: 64m
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - /srv/ts0-previews:/previews:ro
+      - /etc/ts0-previews/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      coolify:
+        aliases: [ts0-previews-static]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+networks:
+  coolify:
+    external: true

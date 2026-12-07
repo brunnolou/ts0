@@ -1,0 +1,1098 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdir, readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
+import { chromium, firefox, webkit } from "playwright"
+import { createServer, preview } from "vite"
+import { readStoryFragment } from "../src/story-share.ts"
+
+const root = fileURLToPath(new URL("../", import.meta.url))
+const seedSource = await readFile(
+  new URL("../src/seed-story.tsx", import.meta.url),
+  "utf8"
+)
+const output = new URL("../output/", import.meta.url)
+execFileSync("pnpm", ["build", "--mode", "story-smoke"], {
+  cwd: root,
+  stdio: "inherit",
+})
+const server = await createServer({
+  root,
+  mode: "story-smoke",
+  envDir: false,
+  optimizeDeps: { include: ["@ui-sdk/react/agent"] },
+  server: { host: "127.0.0.1", port: 0 },
+})
+await server.listen()
+const url = server.resolvedUrls.local[0]
+await mkdir(output, { recursive: true })
+const production = await preview({
+  root,
+  mode: "story-smoke",
+  envDir: false,
+  preview: {
+    host: "127.0.0.1",
+    port: 0,
+    headers: {
+      "Content-Security-Policy":
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
+    },
+  },
+})
+const productionUrl = production.resolvedUrls.local[0]
+
+async function open(page) {
+  await page.goto(url)
+  await page
+    .getByRole("heading", { name: "When the city can’t cool down" })
+    .waitFor()
+  await page.getByText("Add OPENAI_API_KEY", { exact: false }).waitFor({
+    state: "attached",
+  })
+  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  assert.equal(await page.locator(".recharts-surface").count(), 3)
+}
+
+async function exercise(page) {
+  const table = page.getByRole("table", { name: "District observations" })
+  assert.equal(await table.locator("tbody tr").count(), 24)
+  const zone = (name, checked) => page.getByRole("switch", { name, checked })
+  const undo = page.getByRole("button", { name: "Undo last filter change" })
+  assert.equal(await undo.isDisabled(), true)
+  await page.locator('[data-slot="field-label"]').getByText("Harbor").click()
+  await page.getByText("8 rows", { exact: true }).waitFor()
+  await zone("Canal").click()
+  await page.getByText("16 rows", { exact: true }).waitFor()
+  await zone("Harbor", true).waitFor()
+  await zone("Canal", true).waitFor()
+  assert.deepEqual(
+    (await table.locator("tbody td:nth-child(2)").allTextContents()).sort(),
+    [...Array(8).fill("Canal"), ...Array(8).fill("Harbor")]
+  )
+
+  const finalStep = page.locator('[data-step="2024"]')
+  await finalStep.evaluate((node) => node.scrollIntoView({ block: "center" }))
+  await page
+    .getByRole("heading", { name: "Hot nights in 2024", exact: true })
+    .waitFor()
+  await page.locator('[data-step="2024"][aria-current="step"]').waitFor()
+  await undo.click()
+  await page.getByText("8 rows", { exact: true }).waitFor()
+  await zone("Harbor", true).waitFor()
+  await zone("Canal", false).waitFor()
+  assert.deepEqual(
+    await table.locator("tbody td:nth-child(2)").allTextContents(),
+    Array(8).fill("Harbor")
+  )
+
+  const sort = table.getByRole("button", { name: "Hot nights" })
+  for (const [direction, key] of [
+    ["ascending", "Enter"],
+    ["descending", "Space"],
+  ]) {
+    await sort.press(key)
+    await table
+      .getByRole("columnheader", { name: "Hot nights" })
+      .and(table.locator(`[aria-sort="${direction}"]`))
+      .waitFor()
+  }
+
+  const year = page.getByRole("combobox", { name: "Year" })
+  const yearList = page.getByRole("listbox")
+  const waitForYearOpen = (open) =>
+    page.waitForFunction(
+      (expected) =>
+        ((saved) => saved?.history[saved.at].state.yearOpen)(
+          JSON.parse(localStorage.getItem("ts0-story"))
+        ) === expected,
+      open
+    )
+  await year.press("Enter")
+  await yearList.waitFor()
+  await waitForYearOpen(true)
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("role") === "option"
+  )
+  await page.keyboard.press("Home")
+  for (let index = 0; index < 4; index++) {
+    await page.keyboard.press("ArrowDown")
+  }
+  await page.keyboard.press("Enter")
+  await yearList.waitFor({ state: "hidden" })
+  await waitForYearOpen(false)
+  assert.match(await year.innerText(), /2017/)
+
+  const slider = page.getByRole("slider", { name: "Minimum canopy (%)" })
+  await slider.press("End")
+  await page.getByText("0 rows", { exact: true }).waitFor()
+  await slider.press("Home")
+  await page.getByText("8 rows", { exact: true }).waitFor()
+  await slider.press("ArrowRight")
+  await page.waitForFunction(
+    () =>
+      ((saved) => saved.history[saved.at].state.coverage)(
+        JSON.parse(localStorage.getItem("ts0-story"))
+      ) === 5
+  )
+  assert.equal(await slider.inputValue(), "5")
+  const coolingSites = page.getByRole("switch", { name: "Has a cooling site" })
+  await coolingSites.click()
+  await page
+    .getByRole("switch", { name: "Has a cooling site", checked: true })
+    .waitFor()
+
+  await year.click()
+  await yearList.waitFor()
+  await waitForYearOpen(true)
+  await page.reload()
+  await yearList.waitFor()
+  const selectedYear = page.getByRole("option", {
+    name: "2017",
+    selected: true,
+  })
+  await waitForYearOpen(true)
+  await selectedYear.press("Escape")
+  await yearList.waitFor({ state: "hidden" })
+  await waitForYearOpen(false)
+  assert.equal(
+    await year.evaluate((node) => node === document.activeElement),
+    true
+  )
+  await zone("Harbor", true).waitFor()
+  await zone("Canal", false).waitFor()
+  await page
+    .getByRole("switch", { name: "Has a cooling site", checked: true })
+    .waitFor()
+  assert.equal(await slider.inputValue(), "5")
+  assert.match(await year.innerText(), /2017/)
+  assert.equal(await undo.isEnabled(), true)
+
+  const sparkline = page.getByRole("img", {
+    name: "Canal hot nights per district, one point per year",
+  })
+  const drawn = await sparkline.evaluate((svg) => {
+    const line = svg.querySelector("polyline")
+    const title = svg.querySelector("circle > title")
+    return {
+      namespace: line.namespaceURI,
+      titleNamespace: title?.namespaceURI,
+      headTitles: document.head.querySelectorAll("title").length,
+      width: line.getBoundingClientRect().width,
+      stroke: getComputedStyle(line).stroke,
+    }
+  })
+  assert.deepEqual(
+    {
+      ...drawn,
+      width: drawn.width > 100,
+      stroke: /^rgb\((150, 59, 40|255, 154, 121)\)$/.test(drawn.stroke),
+    },
+    {
+      namespace: "http://www.w3.org/2000/svg",
+      titleNamespace: "http://www.w3.org/2000/svg",
+      headTitles: 1,
+      width: true,
+      stroke: true,
+    }
+  )
+
+  await page.getByRole("tab", { name: "Source" }).click()
+  const sourceView = page.getByRole("region", { name: "Story source" })
+  await sourceView.getByText("function Figure(", { exact: false }).waitFor()
+  assert.equal(
+    await page.getByRole("textbox", { name: "Story source" }).count(),
+    0
+  )
+  await page.getByRole("tab", { name: "Preview" }).click()
+
+  const inspect = page.getByRole("button", { name: "Inspect" })
+  await inspect.click()
+  const pane = page.locator(".inspect-layout .source-view")
+  const active = pane.locator(".source-line[data-active]")
+  await pane.waitFor()
+  const heading = page.locator(".story-preview h1")
+  const original = await heading.textContent()
+  const title = "The city after dark"
+  await heading.dblclick()
+  await page.keyboard.insertText(title)
+  await page.keyboard.press("Enter")
+  await page.getByRole("heading", { name: title, exact: true }).waitFor()
+  assert.equal(await heading.getAttribute("contenteditable"), null)
+  assert.ok((await savedSource(page)).includes(title))
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("heading", { name: original, exact: true }).waitFor()
+  await heading.dblclick()
+  await page.keyboard.insertText(title)
+  await page.keyboard.press("Escape")
+  assert.equal(await heading.textContent(), original)
+  assert.equal(await heading.getAttribute("contenteditable"), null)
+  assert.ok(!(await savedSource(page)).includes(title))
+  await page.locator("figure figcaption").first().hover()
+  assert.match(await active.textContent(), /<figcaption /)
+  await sparkline.locator("circle").hover()
+  assert.match(await active.textContent(), /<circle/)
+  await zone("Harbor", true).click()
+  assert.match(await active.textContent(), /<Switch/)
+  await zone("Harbor", true).waitFor()
+  await undo.hover()
+  assert.match(await active.textContent(), /<Button/)
+  const canopy = await slider.inputValue()
+  await slider.focus()
+  await slider.press("End")
+  assert.equal(await slider.inputValue(), canopy)
+  await table.locator("tbody td").first().click()
+  assert.match(await active.textContent(), /<DataTable/)
+  assert.ok(
+    await pane.locator(".source-body").evaluate((node) => node.scrollTop > 0)
+  )
+  assert.deepEqual(
+    await page.evaluate(() =>
+      ((saved) => saved.history[saved.at].state.zones)(
+        JSON.parse(localStorage.getItem("ts0-story"))
+      )
+    ),
+    ["Harbor"]
+  )
+  await inspect.click()
+  await pane.waitFor({ state: "hidden" })
+  assert.equal(await page.locator("[data-story-inspected]").count(), 0)
+  await inspect.click()
+  await pane.waitFor()
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 700, height: viewport.height })
+  await page
+    .locator(".story-preview[data-inspecting]")
+    .waitFor({ state: "detached" })
+  await page.setViewportSize(viewport)
+  assert.equal(await inspect.getAttribute("aria-pressed"), "false")
+
+  await page.getByRole("button", { name: "Reset" }).click()
+  await zone("Harbor", false).waitFor()
+  await page.getByText("24 rows", { exact: true }).waitFor()
+  assert.equal(await undo.isDisabled(), true)
+  assert.match(await year.innerText(), /2024/)
+}
+
+async function measureSlider(page) {
+  const { elapsed, coverage, result } = await page.evaluate(async () => {
+    const { createStory } = await import("/src/story.ts")
+    const story = await createStory()
+    const start = performance.now()
+    const result = await story.dispatch(story.read().revision, {
+      type: "setCoverage",
+      value: 5,
+    })
+    const elapsed = performance.now() - start
+    return { elapsed, coverage: story.read().state.coverage, result }
+  })
+  assert.deepEqual(result, { ok: true })
+  assert.equal(coverage, 5)
+  console.log(
+    `Seed slider reducer, view, metrics and CSS admission: ${elapsed.toFixed(2)} ms`
+  )
+}
+
+// Answers POST /api/chat with the UI message stream parts that the page's
+// window.respondToChat(send, finish, request) sends. Requests count from 1.
+async function mockChat(page) {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window)
+    window.chatRequests = []
+    window.fetch = (input, init) => {
+      if (input !== "/api/chat") {
+        return fetch(input, init)
+      }
+      if (init?.method !== "POST") {
+        return Promise.resolve(Response.json({ enabled: true }))
+      }
+      const request = window.chatRequests.push(JSON.parse(init.body))
+      const encoder = new TextEncoder()
+      const body = new ReadableStream({
+        start(controller) {
+          const send = (part) =>
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(part)}\n\n`)
+            )
+          const finish = () => {
+            send({ type: "finish" })
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+            controller.close()
+          }
+          window.respondToChat(send, finish, request)
+        },
+      })
+      return Promise.resolve(
+        new Response(body, {
+          headers: {
+            "content-type": "text/event-stream",
+            "x-vercel-ai-ui-message-stream": "v1",
+          },
+        })
+      )
+    }
+  })
+}
+
+async function exerciseChat(page) {
+  await mockChat(page)
+  await page.addInitScript(() => {
+    window.respondToChat = (send, finish, request) => {
+      if (request > 1) {
+        const id = "confirmation"
+        send({ type: "start-step" })
+        send({ type: "text-start", id })
+        send({ type: "text-delta", id, delta: "Done." })
+        send({ type: "text-end", id })
+        send({ type: "finish-step" })
+        finish()
+        return
+      }
+      const id = "reply"
+      send({ type: "start" })
+      send({
+        type: "tool-input-available",
+        toolCallId: "search",
+        toolName: "web_search",
+        providerExecuted: true,
+        input: {},
+      })
+      send({
+        type: "tool-output-available",
+        toolCallId: "search",
+        providerExecuted: true,
+        output: {
+          action: { type: "openPage", url: "https://example.com/" },
+        },
+      })
+      send({
+        type: "source-url",
+        sourceId: "source",
+        url: "https://example.com/",
+        title: "Example source",
+      })
+      send({ type: "text-start", id })
+      send({
+        type: "text-delta",
+        id,
+        delta: "**Report updated**\n\n1. First",
+      })
+      window.editStory = () =>
+        send({
+          type: "tool-input-available",
+          toolCallId: "edit",
+          toolName: "edit_story",
+          input: {
+            find: "Average hot nights per district",
+            replace: "Hot nights by district",
+          },
+        })
+      window.finishChat = () => {
+        send({
+          type: "text-delta",
+          id,
+          delta:
+            "\n2. Second\n\n```ts\nconst total = 24\n```\n\n![Map](/map.png)",
+        })
+        send({ type: "text-end", id })
+        finish()
+      }
+    }
+  })
+  await page.goto(url)
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await page
+    .getByRole("button", { name: "Focus the table on the Canal." })
+    .click()
+  assert.equal(await prompt.inputValue(), "Focus the table on the Canal.")
+  const promptChanged = await page.evaluate(async () => {
+    const { createAgent } = await import("/@id/@ui-sdk/react/agent")
+    return createAgent().act({
+      steps: [
+        {
+          ref: "Ask for a story edit",
+          action: "setValue",
+          args: ["Keep **this**"],
+        },
+      ],
+    })
+  })
+  assert.equal(promptChanged.ok, true, promptChanged.error?.message)
+  await prompt.press("End")
+  await prompt.press("Shift+Enter")
+  await prompt.pressSequentially("on a new line")
+  const draft = "Keep **this**\non a new line"
+  assert.equal(await prompt.inputValue(), draft)
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 24
+    const context = canvas.getContext("2d")
+    context.fillStyle = "#00f"
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL("image/png").split(",")[1]
+  })
+  const chooser = page.waitForEvent("filechooser")
+  await page.getByRole("button", { name: "Attach image" }).click()
+  await (
+    await chooser
+  ).setFiles({
+    name: "reference.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  })
+  await page.locator(".chat-attachment img").waitFor()
+  await prompt.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+  assert.equal(await page.evaluate(() => window.chatRequests.length), 0)
+  await prompt.press("Enter")
+  assert.equal(await prompt.inputValue(), "")
+  assert.equal(
+    await page.locator(".message-user .message-text").textContent(),
+    draft
+  )
+  await page
+    .locator(".message-assistant strong")
+    .getByText("Report updated")
+    .waitFor()
+  await page.getByRole("button", { name: "Stop" }).waitFor()
+  await page.getByRole("link", { name: "Example source" }).waitFor()
+  await page.getByRole("img", { name: "reference.png", exact: true }).waitFor()
+  await prompt.fill("Draft while streaming")
+  await prompt.press("Enter")
+  assert.equal(await prompt.inputValue(), "Draft while streaming")
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.chatRequests.map(
+        ({ messages }) =>
+          messages.at(-1).parts.find(({ type }) => type === "text").text
+      )
+    ),
+    [draft]
+  )
+  const attachment = await page.evaluate(() =>
+    window.chatRequests[0].messages
+      .at(-1)
+      .parts.find(({ type }) => type === "file")
+  )
+  assert.equal(attachment.mediaType, "image/jpeg")
+  assert.match(attachment.url, /^data:image\/jpeg;base64,/)
+  await page.evaluate(() => window.editStory())
+  const changedFigure = page.locator("figure h3[data-story-change]")
+  await page.evaluate(() => window.finishChat())
+  const apply = page.getByRole("button", { name: "Apply change" })
+  await apply.waitFor()
+  assert.equal(await changedFigure.count(), 0)
+  await apply.click()
+  await changedFigure.getByText("Hot nights by district").waitFor()
+  const tool = page.getByRole("button", { name: "edit_story Done" })
+  await tool.press("Enter")
+  await page.getByText("Tool finished.", { exact: true }).waitFor()
+  assert.equal(await tool.getAttribute("aria-expanded"), "true")
+  await tool.press("Space")
+  await page.getByText("Tool finished.", { exact: true }).waitFor({
+    state: "hidden",
+  })
+  assert.equal(await page.locator("[data-story-change]").count(), 1)
+  assert.equal(
+    await changedFigure.getAttribute("data-story-change-active"),
+    null
+  )
+  await changedFigure.scrollIntoViewIfNeeded()
+  await changedFigure.and(page.locator("[data-story-change-active]")).waitFor()
+  assert.equal(
+    await changedFigure.evaluate((el) => getComputedStyle(el).animationName),
+    "story-change"
+  )
+  await page.waitForFunction(
+    (node) => node.getAnimations().length === 0,
+    await changedFigure.elementHandle()
+  )
+  await page.getByRole("button", { name: "Send" }).waitFor()
+  const reply = page
+    .locator(".message-assistant")
+    .filter({ hasText: "Report updated" })
+  assert.deepEqual(await reply.locator("ol li").allTextContents(), [
+    "First",
+    "Second",
+  ])
+  assert.match(
+    await reply.locator("pre code").textContent(),
+    /const total = 24/
+  )
+  assert.equal(await reply.locator("img").count(), 0)
+  await page.getByRole("switch", { name: "Harbor" }).click()
+  await page.getByText("8 rows", { exact: true }).waitFor()
+  await page.getByRole("tab", { name: "Source" }).click()
+  const changedLines = page.locator(".source-line[data-changed]")
+  assert.equal(await changedLines.count(), 1)
+  assert.match(await changedLines.textContent(), /<h3 /)
+}
+
+async function savedSource(page) {
+  const saved = JSON.parse(
+    await page.evaluate(() => localStorage.getItem("ts0-story"))
+  )
+  return saved ? saved.history[saved.at].source : seedSource
+}
+
+async function exerciseStreaming(page) {
+  const retitled = seedSource.replace(
+    "When the city can’t cool down",
+    "A report after dusk"
+  )
+  await mockChat(page)
+  await page.addInitScript((source) => {
+    window.respondToChat = (send, finish, request) => {
+      if (request % 2 === 0) {
+        send({ type: "start-step" })
+        send({ type: "text-start", id: "done" })
+        send({ type: "text-delta", id: "done", delta: "Done." })
+        send({ type: "text-end", id: "done" })
+        send({ type: "finish-step" })
+        finish()
+        return
+      }
+      // The first write streams on demand. The second one is rejected.
+      const toolCallId = `write-${request}`
+      const write =
+        request === 1
+          ? source
+          : source.replace("<h1 ", '<h1 data-rejected="1" ')
+      const json = JSON.stringify({ source: write })
+      const deltas = json.match(/[^]{1,256}/g)
+      send({ type: "start" })
+      send({
+        type: "tool-input-start",
+        toolCallId,
+        toolName: "write_story",
+      })
+      window.sendDeltas = (end) => {
+        for (const inputTextDelta of deltas.splice(0, end)) {
+          send({ type: "tool-input-delta", toolCallId, inputTextDelta })
+        }
+      }
+      window.finishWrite = () => {
+        window.sendDeltas(deltas.length)
+        send({
+          type: "tool-input-available",
+          toolCallId,
+          toolName: "write_story",
+          input: { source: write },
+        })
+        finish()
+      }
+      if (request > 1) {
+        window.finishWrite()
+      }
+    }
+  }, retitled)
+  await page.goto(url)
+  const heading = (name) => page.getByRole("heading", { name, level: 1 })
+  await heading("When the city can’t cool down").waitFor()
+  const rows = (count) => page.getByText(`${count} rows`, { exact: true })
+  await page.getByRole("switch", { name: "Harbor" }).click()
+  await rows(8).waitFor()
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await prompt.fill("Retitle the story.")
+  await prompt.press("Enter")
+  await page.waitForFunction(() => typeof window.sendDeltas === "function")
+
+  // The view and two sections have arrived. The rest are placeholders.
+  const draft = page.locator(".story-preview[data-draft]")
+  await page.evaluate(
+    (end) => window.sendDeltas(end),
+    Math.ceil(retitled.indexOf("function CanalTrend(") / 256) + 6
+  )
+  await draft.locator(".story-pending").first().waitFor()
+  await page.getByRole("status").getByText("Writing the report…").waitFor()
+  await draft.getByRole("heading", { name: "A report after dusk" }).waitFor()
+  assert.equal(await draft.getAttribute("inert"), "")
+  assert.ok((await draft.locator(".story-pending").count()) >= 3)
+  await page.screenshot({
+    path: fileURLToPath(new URL("chromium-streaming.png", output)),
+  })
+  assert.equal(await savedSource(page), seedSource)
+
+  await page.evaluate(() => window.finishWrite())
+  await page.locator(".story-preview:not([data-draft])").waitFor()
+  await heading("A report after dusk").waitFor()
+  // The accepted report replaces the draft, and its changes still light up.
+  await heading("A report after dusk").scrollIntoViewIfNeeded()
+  await heading("A report after dusk")
+    .and(page.locator("[data-story-change-active]"))
+    .waitFor()
+  await page.getByText("Done.", { exact: true }).waitFor()
+  assert.equal(await page.locator(".story-pending").count(), 0)
+  assert.equal(await page.locator(".recharts-surface").count(), 3)
+  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  // The accepted write kept the zone filter.
+  await rows(8).waitFor()
+
+  // Undo, redo and restore the write from its turn.
+  const turn = page.locator(".message-assistant").first()
+  const restoreTurn = turn.getByRole("button", { name: "Restore this version" })
+  await turn.getByText("Current version").waitFor()
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await heading("When the city can’t cool down").waitFor()
+  await rows(8).waitFor()
+  await restoreTurn.waitFor()
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press("ControlOrMeta+Shift+KeyZ")
+  await heading("A report after dusk").waitFor()
+  await page.keyboard.press("ControlOrMeta+KeyZ")
+  await heading("When the city can’t cool down").waitFor()
+  assert.equal(await savedSource(page), seedSource)
+  await restoreTurn.click()
+  await heading("A report after dusk").waitFor()
+  await turn.getByText("Current version").waitFor()
+  assert.equal(
+    await page.getByRole("button", { name: "Redo", exact: true }).isDisabled(),
+    true
+  )
+  // At the end of the history the shortcut does nothing, like the button.
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press("ControlOrMeta+Shift+KeyZ")
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  )
+  assert.equal(await page.locator(".inline-error").count(), 0)
+
+  // Point at an element, then ask about it.
+  const inspect = page.getByRole("button", { name: "Inspect" })
+  await inspect.click()
+  const table = page.getByRole("table", { name: "District observations" })
+  await table.locator("tbody td").first().click()
+  const chip = page.locator(".chat-selection")
+  await chip.getByText(/^Line \d+ in DistrictLookup$/).waitFor()
+  assert.equal(await chip.locator("code").textContent(), "<DataTable")
+  await chip.getByRole("button", { name: "Remove selected element" }).click()
+  await chip.waitFor({ state: "detached" })
+  await table.locator("tbody td").first().click()
+  await chip.waitFor()
+  await inspect.click()
+  await chip.waitFor()
+  await prompt.fill("Sort by canopy.")
+  await prompt.press("Enter")
+  await chip.waitFor({ state: "detached" })
+  const parts = await page.evaluate(() =>
+    window.chatRequests[2].messages.at(-1).parts.map(({ text }) => text)
+  )
+  assert.equal(parts[0], "Sort by canopy.")
+  assert.match(parts[1], /Line \d+ in DistrictLookup .*\n<DataTable$/)
+  await page
+    .locator(".message-user .message-context")
+    .getByText("DistrictLookup", { exact: false })
+    .waitFor()
+
+  // A rejected write brings back the last accepted report.
+  await page.getByRole("button", { name: "write_story Rejected" }).waitFor()
+  await page.locator(".story-preview:not([data-draft])").waitFor()
+  await heading("A report after dusk").waitFor()
+  assert.equal(await page.locator("h1[data-rejected]").count(), 0)
+  await page.getByText("Done.", { exact: true }).nth(1).waitFor()
+  assert.equal(await savedSource(page), retitled)
+}
+
+async function exerciseChatLimit(page) {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window)
+    window.chatRequests = []
+    window.fetch = (input, init) => {
+      if (input !== "/api/chat/") {
+        return fetch(input, init)
+      }
+      if (init?.method !== "POST") {
+        return Promise.resolve(Response.json({ enabled: true }))
+      }
+      window.chatRequests.push(JSON.parse(init.body))
+      const daily = window.chatRequests.length > 1
+      return Promise.resolve(
+        new Response(null, {
+          status: 429,
+          headers: daily ? { "X-Story-Chat-Limit": "daily" } : {},
+        })
+      )
+    }
+  })
+  await page.goto(productionUrl)
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await prompt.fill("Make the title shorter")
+  await prompt.press("Enter")
+  const notice = page.getByRole("alert")
+  await notice
+    .getByText("You've reached the chat limit", { exact: false })
+    .waitFor()
+  await notice.getByRole("button", { name: "Retry" }).click()
+  await notice
+    .getByText("The demo has reached its daily chat limit", { exact: false })
+    .waitFor()
+  assert.equal(await notice.getByRole("button", { name: "Retry" }).count(), 0)
+  const requests = await page.evaluate(() => window.chatRequests)
+  assert.deepEqual(requests[0], requests[1])
+  assert.equal(
+    await page
+      .getByRole("link", { name: "View the source on GitHub" })
+      .getAttribute("href"),
+    "https://github.com/brunnolou/ts0"
+  )
+}
+
+async function exerciseShare(page) {
+  await page.goto(productionUrl)
+  await page.getByRole("button", { name: "Share", exact: true }).click()
+  const share = page.getByRole("dialog", { name: "Share on ts0.app" })
+  const link = share.getByRole("textbox", { name: "Share link" })
+  await link.waitFor()
+  const href = new URL(await link.inputValue())
+  assert.equal(href.origin, "https://ts0.app")
+  assert.match(href.hash, /^#=s1\.[\w-]+$/)
+  assert.equal(
+    await share
+      .getByRole("link", { name: "Open on ts0.app" })
+      .getAttribute("href"),
+    href.href
+  )
+  const decoded = await readStoryFragment(href.hash)
+  assert.equal(decoded.source, seedSource)
+  assert.deepEqual(Object.keys(decoded), ["source", "state"])
+}
+
+async function exerciseObserver(page) {
+  await page.addInitScript(() => {
+    const source = `
+      export const initialState = () => ({ step: "one", seen: [], allowThird: false })
+      export function reducer(state, action) {
+        if (action.type === "resetStep") {
+          return { ...state, step: "one" }
+        }
+        if (action.type === "allowThird") {
+          return { ...state, allowThird: true }
+        }
+        if (action.value === "three" && !state.allowThird) {
+          return []
+        }
+        return { ...state, step: action.value, seen: [...state.seen, action.type] }
+      }
+      export const View = (_data, state) => (
+        <div>
+          <Button onPress={{ type: "resetStep" }}>Reset step</Button>
+          <Button onPress={{ type: "allowThird" }} disabled={state.allowThird}>Enable third step</Button>
+          <Scrolly value={state.step} onStep={{ type: state.seen.length ? "later" : "first" }}>
+            <figure><h3>{state.seen.join(",")}</h3></figure>
+            <Step id="one" title="One" label="One" />
+            <Step id="two" title="Two" label="Two" />
+            <Step id="three" title="Three" label="Three" />
+          </Scrolly>
+        </div>
+      )
+    `
+    localStorage.setItem(
+      "ts0-story",
+      JSON.stringify({
+        version: 6,
+        history: [{ source, state: null }],
+        at: 0,
+        stale: false,
+        messages: [],
+      })
+    )
+    const NativeObserver = window.IntersectionObserver
+    window.stepSubscriptions = 0
+    window.IntersectionObserver = class extends NativeObserver {
+      constructor(callback, options) {
+        const scrolly = options?.rootMargin === "-48% 0px -49% 0px"
+        super(scrolly ? () => {} : callback, options)
+        if (scrolly) {
+          window.stepSubscriptions++
+          window.observeSteps = (...ids) =>
+            callback(
+              ids.map((step) => ({
+                isIntersecting: true,
+                target: { dataset: { step } },
+              })),
+              this
+            )
+        }
+      }
+    }
+  })
+  await page.goto(url)
+  await page.waitForFunction(() => window.stepSubscriptions === 1)
+  const alert = page.getByRole("alert")
+  const activeStep = (id) =>
+    page.locator(`[data-step="${id}"][aria-current="step"]`)
+  await page.evaluate(() => window.observeSteps("two"))
+  await activeStep("two").waitFor()
+  await page.getByRole("heading", { name: "first", exact: true }).waitFor()
+
+  await page.evaluate(() => window.observeSteps("two"))
+  await page.getByRole("button", { name: "Reset step" }).click()
+  await activeStep("one").waitFor()
+  await page.getByRole("heading", { name: "first", exact: true }).waitFor()
+  await page.evaluate(() => window.observeSteps("two"))
+  await page
+    .getByRole("heading", { name: "first,later", exact: true })
+    .waitFor()
+  await activeStep("two").waitFor()
+
+  await page.evaluate(() => window.observeSteps("three"))
+  await alert.filter({ hasText: "INVALID_STATE" }).waitFor()
+  await activeStep("two").waitFor()
+  await page.getByRole("button", { name: "Enable third step" }).click()
+  await page
+    .getByRole("button", { name: "Enable third step", disabled: true })
+    .waitFor()
+  await page.evaluate(() => window.observeSteps("three"))
+  await activeStep("three").waitFor()
+
+  // Both observations run before the first dispatch promise can settle.
+  await page.evaluate(() => window.observeSteps("two", "x".repeat(4097)))
+  await activeStep("two").waitFor()
+  await alert.filter({ hasText: "INVALID_ACTION_INPUT" }).waitFor()
+  await page.evaluate(() => window.observeSteps("one"))
+  await activeStep("one").waitFor()
+  await alert.waitFor({ state: "hidden" })
+  assert.equal(await page.evaluate(() => window.stepSubscriptions), 1)
+}
+
+async function exerciseGuestCss(page) {
+  const find = 'className="max-w-[740px]'
+  const close = 'tracking-[-0.04em]">'
+  const added = "p-[13px] md:p-[29px]"
+  assert.ok(seedSource.includes(find))
+  assert.equal(seedSource.split(close).length, 2)
+  assert.ok(!seedSource.includes("p-[29px]"))
+  // The first zone change renders classes that the host rejects.
+  const edited = seedSource
+    .replace(
+      find,
+      `className={(state.history.length > 0 ? "studio-header bg-[var(--host)]" : "${added}") + " max-w-[740px]`
+    )
+    .replace(close, 'tracking-[-0.04em]"}>')
+    .replace("When the city can’t cool down", "A new headline after dark")
+    .replace("<Masthead />", "<Masthead state={state} />")
+    .replace("function Masthead() {", "function Masthead({ state }) {")
+    .replace(
+      "<h1 ",
+      '<div className="fixed inset-0 z-50 pointer-events-none" />\n      <h1 '
+    )
+  await page.addInitScript((source) => {
+    window.cspViolations = []
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.cspViolations.push(event.effectiveDirective)
+    })
+    localStorage.setItem(
+      "ts0-story",
+      JSON.stringify({
+        version: 6,
+        history: [{ source, state: null }],
+        at: 0,
+        stale: false,
+        messages: [],
+      })
+    )
+  }, edited)
+  await page.goto(productionUrl)
+  const shell = page.locator(".studio-header")
+  const shellStyle = (node) => {
+    const style = getComputedStyle(node)
+    return [style.paddingTop, style.position, style.zIndex]
+  }
+  const hostAtDesktop = await shell.evaluate(shellStyle)
+  const changed = page.getByRole("heading", {
+    name: "A new headline after dark",
+  })
+  await changed.waitFor()
+  // The assistant and toolbar wear the site shell; the report keeps its own palette.
+  const toolbar = page.locator(".workspace-toolbar")
+  const rail = page.getByRole("complementary", { name: "Story assistant" })
+  const background = (node) => getComputedStyle(node).backgroundColor
+  const shellBackground = await shell.evaluate(background)
+  assert.equal(await toolbar.evaluate(background), shellBackground)
+  assert.equal(await rail.evaluate(background), shellBackground)
+  assert.notEqual(
+    await page.locator(".story-preview").evaluate(background),
+    shellBackground
+  )
+  const [shellBox, toolbarBox, railBox] = await Promise.all([
+    shell.boundingBox(),
+    toolbar.boundingBox(),
+    rail.boundingBox(),
+  ])
+  assert.equal(toolbarBox.y, shellBox.y + shellBox.height)
+  assert.equal(toolbarBox.x, railBox.x + railBox.width)
+  assert.equal(
+    await changed.evaluate((node) => getComputedStyle(node).paddingTop),
+    "29px"
+  )
+  await shell.evaluate((node) =>
+    node.classList.add("guest:p-[13px]", "md:guest:p-[29px]")
+  )
+  assert.deepEqual(await shell.evaluate(shellStyle), hostAtDesktop)
+
+  const fixed = page.locator('[class~="guest:fixed"]')
+  const previewBox = await page.locator(".story-preview").boundingBox()
+  const fixedBox = await fixed.boundingBox()
+  assert.deepEqual(fixedBox, previewBox)
+
+  const sheet = await page.evaluateHandle(() =>
+    document.adoptedStyleSheets.find((item) =>
+      Array.from(item.cssRules).some((rule) =>
+        rule.cssText.includes(".story-preview")
+      )
+    )
+  )
+  const readSheet = (active) =>
+    Array.from(active.cssRules, (rule) => rule.cssText)
+  const acceptedCss = await sheet.evaluate(readSheet)
+  await page.getByRole("switch", { name: "Canal" }).click()
+  const error = page.locator(".story-preview").locator("..").getByRole("alert")
+  await error.waitFor()
+  const diagnostic = await error.textContent()
+  assert.match(diagnostic, /INVALID_CLASS/)
+  assert.match(diagnostic, /studio-header/)
+  assert.match(diagnostic, /bg-\[var\(--host\)\]/)
+  await page.getByRole("switch", { name: "Canal", checked: false }).waitFor()
+  await changed.waitFor()
+  assert.deepEqual(await sheet.evaluate(readSheet), acceptedCss)
+  assert.equal(
+    await sheet.evaluate((active) =>
+      document.adoptedStyleSheets.includes(active)
+    ),
+    true
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(
+    await changed.evaluate((node) => getComputedStyle(node).paddingTop),
+    "13px"
+  )
+  assert.equal(
+    await shell.evaluate((node) => getComputedStyle(node).paddingTop),
+    hostAtDesktop[0]
+  )
+  assert.deepEqual(await page.evaluate(() => window.cspViolations), [])
+
+  await page.evaluate(() => {
+    const inline = document.createElement("style")
+    inline.textContent = ".studio-header { padding-top: 40px }"
+    document.head.append(inline)
+  })
+  await page.waitForFunction(() =>
+    window.cspViolations.includes("style-src-elem")
+  )
+  await sheet.dispose()
+}
+
+async function phoneScreenshot(browser, name, colorScheme) {
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    colorScheme,
+    reducedMotion: "reduce",
+  })
+  mobile.setDefaultTimeout(7_500)
+  try {
+    await open(mobile)
+    assert.equal(
+      await mobile.evaluate(() => document.documentElement.scrollWidth),
+      390
+    )
+    await mobile.screenshot({
+      path: fileURLToPath(new URL(`${name}-mobile-${colorScheme}.png`, output)),
+      fullPage: true,
+    })
+    if (colorScheme === "light") {
+      await mobile.setViewportSize({ width: 320, height: 844 })
+      assert.equal(
+        await mobile.evaluate(() => document.documentElement.scrollWidth),
+        320
+      )
+      await mobile.getByRole("button", { name: "Chat", exact: true }).click()
+      await mobile.getByRole("heading", { name: "Story assistant" }).waitFor()
+      await mobile.getByRole("button", { name: "Story", exact: true }).click()
+      await mobile
+        .getByRole("heading", { name: "When the city can’t cool down" })
+        .waitFor()
+    }
+  } finally {
+    await mobile.close()
+  }
+}
+
+const failures = []
+try {
+  for (const engine of [chromium, firefox, webkit]) {
+    const name = engine.name()
+    try {
+      const browser = await engine.launch()
+      try {
+        for (const colorScheme of ["light", "dark"]) {
+          const page = await browser.newPage({
+            viewport: { width: 1280, height: 900 },
+            colorScheme,
+            reducedMotion: "reduce",
+          })
+          page.setDefaultTimeout(7_500)
+          const errors = []
+          page.on("pageerror", (error) => errors.push(error.message))
+          await open(page)
+          await page.screenshot({
+            path: fileURLToPath(new URL(`${name}-${colorScheme}.png`, output)),
+            fullPage: true,
+          })
+          if (colorScheme === "light") {
+            await exercise(page)
+            if (name === "chromium") {
+              await measureSlider(page)
+            }
+          }
+          assert.deepEqual(errors, [], `${name} ${colorScheme}`)
+          await page.close()
+          await phoneScreenshot(browser, name, colorScheme)
+        }
+        const strict = await browser.newPage({
+          viewport: { width: 1280, height: 900 },
+        })
+        strict.setDefaultTimeout(7_500)
+        await exerciseGuestCss(strict)
+        await strict.close()
+        if (name === "chromium") {
+          const shared = await browser.newPage({
+            viewport: { width: 390, height: 844 },
+            reducedMotion: "reduce",
+          })
+          shared.setDefaultTimeout(7_500)
+          await exerciseShare(shared)
+          await shared.close()
+          const chat = await browser.newPage()
+          chat.setDefaultTimeout(7_500)
+          await exerciseChat(chat)
+          await chat.close()
+          const streaming = await browser.newPage()
+          streaming.setDefaultTimeout(7_500)
+          await exerciseStreaming(streaming)
+          await streaming.close()
+          const limitedChat = await browser.newPage()
+          limitedChat.setDefaultTimeout(7_500)
+          await exerciseChatLimit(limitedChat)
+          await limitedChat.close()
+          const observer = await browser.newPage()
+          observer.setDefaultTimeout(7_500)
+          await exerciseObserver(observer)
+          await observer.close()
+        }
+        console.log(`Story Studio passed in ${name} ${browser.version()}`)
+      } finally {
+        await browser.close()
+      }
+    } catch (cause) {
+      failures.push(new Error(`Story Studio failed in ${name}`, { cause }))
+    }
+  }
+} finally {
+  await server.close()
+  await new Promise((resolve) => production.httpServer.close(resolve))
+}
+if (failures.length) {
+  throw new AggregateError(failures, "Story Studio browser smoke failed")
+}

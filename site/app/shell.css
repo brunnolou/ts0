@@ -1,0 +1,39 @@
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  --shell-paper: #f9f9f6;
+  --shell-ink: #1b1d21;
+  --shell-muted: #565a63;
+  --shell-rule: #c9cac7;
+  --shell-tint: color-mix(in oklab, var(--shell-rule) 20%, var(--shell-paper));
+  --shell-brand: oklch(0.9308 0.1202 162.41);
+  --shell-brand-ink: color-mix(in oklab, var(--shell-brand) 30%, black);
+  --shell-brand-edge: color-mix(in oklab, var(--shell-brand) 55%, black);
+  --shell-accent: var(--shell-brand-edge);
+  --shell-gutter: clamp(1.2rem, 4vw, 5rem);
+
+  @variant dark {
+    --shell-paper: #181a20;
+    --shell-ink: #f0f1ee;
+    --shell-muted: #bec1ca;
+    --shell-rule: #454850;
+    --shell-accent: var(--shell-brand);
+  }
+}
+
+@utility canvas-dots {
+  background-image: radial-gradient(
+    var(--shell-rule) 0.75px,
+    transparent 0.85px
+  );
+  background-size: 14px 14px;
+}

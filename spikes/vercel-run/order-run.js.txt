@@ -1,0 +1,10 @@
+const customerId = await request.customerId()
+const orders = await shop.listOrders(customerId)
+let total = 0
+for (const order of orders) {
+  if (order.status === "open") {
+    const cents = await shop.getOrderTotal(order.id)
+    total = total + cents
+  }
+}
+return total

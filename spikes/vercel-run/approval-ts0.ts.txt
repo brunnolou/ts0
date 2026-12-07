@@ -1,0 +1,7 @@
+import { getOrderTotal, askManager } from "shop"
+
+export async function refund(orderId: string) {
+  const cents = await getOrderTotal(orderId)
+  const approved = await askManager(orderId)
+  return approved ? cents : 0
+}

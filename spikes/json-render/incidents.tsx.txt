@@ -1,0 +1,29 @@
+type Incident = {
+  id: string
+  title: string
+  open: boolean
+  severity: number
+  openedAt: number
+}
+
+export function View(data: { incidents: Incident[]; now: number }) {
+  const open = data.incidents
+    .filter((incident) => incident.open)
+    .toSorted((a, b) => b.severity - a.severity)
+
+  return (
+    <Panel>
+      <Summary count={open.length} />
+      <List>
+        {open.map((incident) => (
+          <IncidentRow
+            key={incident.id}
+            title={incident.title}
+            severity={incident.severity}
+            minutes={Math.floor((data.now - incident.openedAt) / 60_000)}
+          />
+        ))}
+      </List>
+    </Panel>
+  )
+}
