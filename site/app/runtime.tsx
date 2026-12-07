@@ -35,7 +35,7 @@ const stages: RuntimeStage[] = [
     label: "Call",
     heading: "Run a named export",
     description:
-      "The host calls an export. The boundary checks its arguments, the VM evaluates the tree under fuel, memory and stack limits, and the boundary checks the return value.",
+      "The host calls an export. The boundary checks its arguments, the interpreter evaluates the tree under fuel, memory and stack limits, and the boundary checks the return value.",
     path: "M76 139H404",
     back: "M404 139H76",
     code: 'program.call("prioritize", [accounts])',
@@ -48,7 +48,7 @@ const stages: RuntimeStage[] = [
     label: "Await",
     heading: "Wait for a host reply",
     description:
-      "With an async program, the VM yields at an awaited effect. The runner invokes the granted effect through the boundary, waits for its reply and resumes the same VM.",
+      "With an async program, the interpreter yields at an awaited effect. The runner invokes the granted effect through the boundary, waits for its reply and resumes the interpreter.",
     path: "M404 139V230H240V139H76",
     back: "M76 139H240V230H404V139",
     code: 'const task = compileAsync(source, { effects })\nawait task.call("quote", [order])',
@@ -62,7 +62,7 @@ const stages: RuntimeStage[] = [
     label: "Replay",
     heading: "Resume a suspended run",
     description:
-      "The host reloads its persisted journal. A fresh activation replays committed replies into the VM, then invokes the pending effect again with the same stable key.",
+      "The host reloads its persisted journal. A fresh activation replays committed replies into the interpreter, then invokes the pending effect again with the same stable key.",
     path: "M76 230H404V139",
     back: "M404 139V230H240V139H76",
     code: "await runDurable(task, {\n  journal, runId, scope, append\n})",
@@ -74,15 +74,21 @@ const stages: RuntimeStage[] = [
 ]
 
 const parts = [
-  ["Compiler", "Turns guest TypeScript or TSX into a private syntax tree."],
+  [
+    "Compiler",
+    "Scans, parses, and binds a deterministic TypeScript/TSX subset into a private syntax tree, with source spans for diagnostics and direct editing.",
+  ],
   [
     "Boundary",
-    "Checks data crossing between your app and guest code. Your app grants each callable capability.",
+    "Validates every value crossing between host and guest. Your app explicitly grants every callable function and catalog component.",
   ],
-  ["VM", "Runs that tree with limits on work, memory, and call depth."],
+  [
+    "Interpreter",
+    "Evaluates the syntax tree in pure JavaScript under deterministic fuel, memory, and call-depth budgets.",
+  ],
   [
     "Runner",
-    "Coordinates async effects. Durable runs use a journal your app stores to replay completed replies and resume.",
+    "Coordinates async host effects. Durable runs replay committed replies from a host-stored journal to resume suspended workflows.",
   ],
 ] as const
 
@@ -104,16 +110,26 @@ function Runtime() {
             What is <BrandText />?
           </h2>
           <p className="mt-4 max-w-[48ch] text-base leading-relaxed text-muted">
-            <BrandText /> is a TypeScript runtime you embed in your app. Use it
-            to run rules, workflows, and UI logic supplied at runtime while
-            keeping control of what the code can do.
+            <BrandText /> is a pure-JavaScript TypeScript interpreter you embed
+            directly in your app. No WebAssembly, no V8 hooks, and no iframe
+            bridge — it runs identically in browsers, Node.js, and Edge runtimes
+            while keeping strict control over what guest code can touch.
+          </p>
+          <p className="mt-4 max-w-[48ch] text-sm leading-relaxed text-muted">
+            Curious what’s allowed in the TypeScript subset?{" "}
+            <a
+              href="/subset/"
+              className="text-accent underline underline-offset-4"
+            >
+              See the subset at a glance →
+            </a>
           </p>
         </div>
         <dl className="border-y border-rule text-sm">
           {parts.map(([name, description]) => (
             <div
               key={name}
-              className="grid grid-cols-[5.25rem_1fr] gap-3 border-b border-rule py-2.5 last:border-0 sm:gap-5"
+              className="grid grid-cols-[6rem_1fr] gap-3 border-b border-rule py-2.5 last:border-0 sm:gap-5"
             >
               <dt className="font-semibold text-accent">
                 <BrandText>{name}</BrandText>

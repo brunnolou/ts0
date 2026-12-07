@@ -71,9 +71,9 @@ const runtimeLogo = (
 
 const layers = [
   {
-    title: "Backend",
-    detail: "Data and services",
-    delay: "[--step:0ms]",
+    title: "Host services",
+    detail: "Rules and workflows",
+    delay: "[--step:480ms]",
     row: "[--layer-row:83]",
     face: (
       <g fill="none">
@@ -85,18 +85,18 @@ const layers = [
     ),
   },
   {
-    title: "ts0 on the server",
-    detail: "Rules and workflows",
-    delay: "[--step:160ms]",
+    title: "Server & Edge (optional)",
+    detail: "Same ts0 interpreter",
+    delay: "[--step:320ms]",
     row: "[--layer-row:67]",
     gapBelow: 80,
     face: runtimeLogo,
     runtime: true,
   },
   {
-    title: "Frontend",
-    detail: "Sends code to ts0",
-    delay: "[--step:320ms]",
+    title: "React component catalog",
+    detail: "Views and interactions",
+    delay: "[--step:160ms]",
     row: "[--layer-row:33]",
     gapBelow: 170,
     face: (
@@ -122,9 +122,9 @@ const layers = [
     ),
   },
   {
-    title: "ts0 in the browser",
-    detail: "Views & interactions",
-    delay: "[--step:480ms]",
+    title: "Your React app + ts0",
+    detail: "In the browser",
+    delay: "[--step:0ms]",
     row: "[--layer-row:17]",
     gapBelow: 80,
     face: runtimeLogo,
@@ -215,15 +215,17 @@ function ExplodedDiagram() {
       </svg>
       <div className="relative">
         <ol
-          aria-label="Runtime layers from bottom to top"
+          aria-label="Runtime layers from top to bottom"
           className="absolute inset-0 m-0 list-none p-0"
         >
-          {layers.map(({ title, detail, delay, row }) => (
+          {[...layers].reverse().map(({ title, detail, delay, row }, index) => (
             <li
               key={title}
               className={`absolute inset-x-0 top-[calc(var(--layer-row)*1%)] -translate-y-1/2 pr-1 pl-2 sm:pl-3 ${delay} ${row} diagram-motion:animate-layer-label`}
             >
-              <strong className="block w-fit bg-paper text-xs leading-tight sm:text-sm">
+              <strong
+                className={`block w-fit bg-paper text-xs leading-tight sm:text-sm ${index === 0 ? "text-accent" : ""}`}
+              >
                 <BrandText>{title}</BrandText>
               </strong>
               <span className="mt-0.5 block w-fit bg-paper text-[11px] leading-tight text-muted sm:mt-1">

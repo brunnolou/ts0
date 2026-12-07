@@ -1,6 +1,7 @@
 import { BrandText } from "./brand"
 import { SortDemo, AwaitDemo, DurableDemo } from "./backend-demos"
 import { DashboardDemo, PickerDemo, DomDemo } from "./frontend-demos"
+import { HybridEditDemo } from "./hybrid-edit-demo"
 import { ViewStreamDemo } from "./view-stream-demo"
 import type { LabExample } from "./examples"
 
@@ -10,10 +11,11 @@ const scenes = {
   durable: DurableDemo,
   react: DashboardDemo,
   view: ViewStreamDemo,
+  "hybrid-edit": HybridEditDemo,
   picker: PickerDemo,
   dom: DomDemo,
 }
-const hosts = ["Backend", "Frontend"] as const
+const hosts = ["Frontend", "Backend"] as const
 
 function Lab({ examples }: { examples: LabExample[] }) {
   return (
@@ -85,7 +87,19 @@ function Lab({ examples }: { examples: LabExample[] }) {
                         </h4>
                       </div>
                       <p className="max-w-[65ch] text-[15px] leading-relaxed text-muted">
-                        <BrandText>{example.description}</BrandText>
+                        {example.id === "hybrid-edit" ? (
+                          <>
+                            Once an AI generates a view, users shouldn’t need a
+                            4-second prompt just to fix a title or adjust a
+                            threshold. <BrandText /> tracks each rendered
+                            element’s source span (<code>view.sourceOf</code>)
+                            and rewrites literal text or props in place (
+                            <code>replaceLiteral</code>) with zero LLM
+                            round-trip.
+                          </>
+                        ) : (
+                          <BrandText>{example.description}</BrandText>
+                        )}
                       </p>
                     </div>
                     <div className="min-w-0 border border-rule">
