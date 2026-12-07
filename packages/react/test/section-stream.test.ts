@@ -1672,3 +1672,44 @@ it("recompiles a seeded section with the current library on changed inputs", asy
     expect(container.textContent).toBe("fork2")
   })
 })
+
+it("detects in-place module mutations and reuses seeds for equal module copies", async () => {
+  const source =
+    'import { Card } from "cards"; export const View = d => <Card value={d}/>'
+  const mutable = {
+    cards: "export const Card = ({value}) => <Text>v1:{value}</Text>",
+  }
+  const { resolved } = await resolveDashboardSlots({
+    catalog,
+    modules: mutable,
+    slots: ["main"],
+    data: 1,
+    generate: () => source,
+  })
+  const stream: string[] = []
+  const section = (modules: Readonly<Record<string, string>>, data: number) =>
+    createElement(SectionStream, {
+      catalog,
+      components,
+      stream,
+      slots: ["main"],
+      initialSlots: resolved,
+      modules,
+      data,
+    })
+  // Fresh object with equal source still reuses the seeded view.
+  await withRoot(async (root, container) => {
+    await act(() => root.render(section({ cards: mutable.cards }, 1)))
+    expect(container.textContent).toBe("v1:1")
+    await act(() => root.render(section({ cards: mutable.cards }, 2)))
+    expect(container.textContent).toBe("v1:2")
+  })
+  // Mutating the original modules object in place invalidates the cached view.
+  mutable.cards = "export const Card = ({value}) => <Text>v2:{value}</Text>"
+  await withRoot(async (root, container) => {
+    await act(() => root.render(section(mutable, 1)))
+    expect(container.textContent).toBe("v1:1")
+    await act(() => root.render(section(mutable, 2)))
+    expect(container.textContent).toBe("v2:2")
+  })
+})

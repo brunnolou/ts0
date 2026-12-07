@@ -22,6 +22,7 @@ import {
   originalRenderError,
   requireStatelessSection,
   renderView,
+  sameModuleSources,
   serializeTree,
   treeSources,
   validateCatalogTree,
@@ -694,7 +695,8 @@ function SectionStream<C extends CatalogConfig>({
               ...initialInputs,
               compiled: {
                 value:
-                  origin.catalog === catalog && origin.modules === modules
+                  origin.catalog === catalog &&
+                  sameModuleSources(origin.moduleSources, modules)
                     ? view
                     : undefined,
               },
