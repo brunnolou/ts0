@@ -246,6 +246,7 @@ describe("parse", () => {
     const mod = parseSrc(`
       import { a, b as c } from "host"
       import type { T } from "types"
+      import type Default, { Named as Alias } from "types"
       import { type U, d } from "host"
       const K = 1, L = "x"
       type Props = { label: string; count?: number }
@@ -495,6 +496,16 @@ describe("parse", () => {
     ["export *", 'export * from "x"', "DISALLOWED_SYNTAX"],
     ["re-export", 'export { a } from "x"', "DISALLOWED_SYNTAX"],
     ["default import", 'import x from "m"', "DISALLOWED_SYNTAX"],
+    [
+      "parenthesized type import list",
+      'import type T, (U) from "m"',
+      "SYNTAX_ERROR",
+    ],
+    [
+      "bracketed type import list",
+      'import type T, [U] from "m"',
+      "SYNTAX_ERROR",
+    ],
     ["namespace import", 'import * as m from "m"', "DISALLOWED_SYNTAX"],
     ["side-effect import", 'import "m"', "DISALLOWED_SYNTAX"],
     ["top-level let", "let x = 1", "DISALLOWED_SYNTAX"],

@@ -171,12 +171,15 @@ catalog name. A failed check throws a `CatalogError` while rendering, so
   component. Text props are exempt: `alt`, `label`, `placeholder`, `title`,
   `value`, `defaultValue`, `pattern`, `download`, and `aria-*` and `data-*`
   props. `className` is checked.
+- Tags refuse document IDs and names, cross-element form, label, popover, list
+  and ARIA references, `is`, `slot` and attribution sources. Links refuse
+  the `opener` relationship. Use a host component to own these bindings.
 - Validation applies the URL and CSS function rules to lowercase catalog names.
 - An `attributeName` prop, which SVG animation elements such as `set` and
   `animate` use to pick the attribute they rewrite, must be a plain attribute
   name. It cannot name a URL prop, an `on*` handler, `style` or another
   forbidden prop. Validation applies the same rule to lowercase catalog names.
-- `script`, `style`, `base`, `link` and `meta` cannot be registry entries in
+- `script`, `style`, `base`, `link`, `meta` and `title` cannot be registry entries in
   any letter case, because they run code or apply to the whole document. The
   renderer throws `INVALID_CATALOG_INPUT`. A component registered under one
   of those names is not affected.
@@ -505,6 +508,13 @@ const labelElement = (
 while evaluating a new revision. `streamTsxSections` waits before emitting
 the suspended section. Both APIs keep processing other slots while a slot
 waits. `resolveDashboardSlots` waits within the same generation attempt.
+A guest evaluation in `Ts0View` may suspend 64 times. On the next suspension
+the view uses its error fallback and reports `SUSPENSION_LIMIT` to `onError`.
+React can discard hook state during an initial suspension. Before mount,
+object inputs retain their budget by identity. Each compiled view also has room
+for 64 unfinished scalar inputs. A further scalar mount that suspends reports
+`SUSPENSION_LIMIT`. Completing an evaluation releases its entry.
+Suspensions inside host React components belong to the host.
 
 `SectionStream`, `streamTsxSections` and `resolveDashboardSlots` evaluate a
 section again each time it suspends, at most 64 times per section. A section
@@ -603,7 +613,7 @@ for await (const event of streamTsxView(chunks, {
 ```
 
 - The stream measures the whole source with `declarationPrefixLength` every
-  64 characters, or every sixteenth of the source so far, whichever is longer.
+  64 characters, or half the previous measured prefix (rounded up), whichever is longer.
   When the settled top-level declarations grow, it emits a frame of them.
   Frames depend only on the text, never on chunking or line breaks.
 - A frame compiles with the catalog's inert element types only, never with
@@ -617,7 +627,7 @@ for await (const event of streamTsxView(chunks, {
   the last `frame` stays current. Binding errors such as `DUPLICATE_BINDING`
   surface this way. When the syntax can never compile, such as after a
   bidirectional control character, the stream emits one `frame-error` and
-  stops measuring.
+  stops measuring. A resource-limit failure also ends previews.
 - At the end, the whole source compiles with the normal rules, so an unknown
   tag is an error again. The stream ends with one `view` event, carrying the
   compiled view and its tree, or one `error` event. That event is

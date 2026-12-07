@@ -93,11 +93,18 @@ const BLOCKED_PROPS = new Set([
   "srcset",
   "children",
 ])
+// These attributes can name or activate elements outside the guest tree.
+const DOCUMENT_PROPS = new Set(
+  `form formaction formmethod formenctype formtarget formnovalidate
+  popovertarget popovertargetaction commandfor command htmlfor for list
+  id name is slot attributionsrc aria-actions aria-activedescendant aria-controls
+  aria-describedby aria-details aria-errormessage aria-flowto aria-labelledby
+  aria-owns`.split(/\s+/)
+)
 const URL_PROPS = new Set([
   "href",
   "src",
   "action",
-  "formaction",
   "xlinkhref",
   "poster",
   "cite",
@@ -874,6 +881,19 @@ function checkTagProps(
   const link = /^(?:a|area)$/i.test(tag)
   for (const [name, value] of Object.entries(props)) {
     const lower = name.toLowerCase().replace(":", "")
+    if (
+      DOCUMENT_PROPS.has(lower) ||
+      (link &&
+        lower === "rel" &&
+        typeof value === "string" &&
+        /(?:^|[\t\n\f\r ])opener(?:$|[\t\n\f\r ])/i.test(value))
+    ) {
+      invalidProp(
+        name,
+        "A tag cannot grant access to the host document.",
+        component
+      )
+    }
     if (lower === "attributename") {
       // An animation that targets an attribute can rewrite its checked value.
       const target =
@@ -885,6 +905,8 @@ function checkTagProps(
         target === undefined ||
         URL_PROPS.has(target) ||
         BLOCKED_PROPS.has(target) ||
+        DOCUMENT_PROPS.has(target) ||
+        target === "rel" ||
         target.startsWith("on") ||
         target === "style"
       ) {

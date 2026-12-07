@@ -140,8 +140,7 @@ const padding = "a later declaration"
     const a = "const n=1 as T<" + " ".repeat(3500) + "1"
     const b = "\nexport const View=()=>2 as X<" + " ".repeat(1000) + "1>0;"
     // `View` returns `false`, which renders nothing.
-    expect(await collect([a + b + " ".repeat(300)])).toEqual([
-      "frame-error MISSING_EXPORT",
+    expect(await collect([a + b + " ".repeat(400)])).toEqual([
       "frame ",
       "view ",
     ])
@@ -191,9 +190,9 @@ const padding = "a later declaration"
     }
     const chunks = source.match(/[\s\S]{1,4}/g)!
     const events = await collect(chunks)
-    // 16 measures up to 1,024 characters, then one per sixteenth.
-    expect(events.length).toBeGreaterThan(60)
-    expect(events.length).toBeLessThan(70)
+    // At most 14 measures before 20,000 characters, plus the final view.
+    expect(events.length).toBeGreaterThan(10)
+    expect(events.length).toBeLessThanOrEqual(15)
     expect(events.at(-1)).toBe("view <div><b>3</b></div>")
     expect(await collect([source])).toEqual(events)
   })
@@ -275,6 +274,19 @@ const padding = 0
     ])
   })
 
+  it("stops previews after fuel exhaustion and still renders the final view", async () => {
+    const source = `export const View = (_, s) => s ? 1 : [1,2,3,4,5].map(x=>x+1);
+const label = "A later declaration before the state exports arrive"
+const note = "Another declaration still before the state exports arrive"
+export const initialState = () => true
+export const reducer = (s) => s
+`
+    const overrides = { limits: { maxFuel: 18 } }
+    const expected = ["frame-error FUEL_EXCEEDED", "view 1"]
+    expect(await collect([source], overrides)).toEqual(expected)
+    expect(await collect(source.split(""), overrides)).toEqual(expected)
+  })
+
   it("keeps the last good frame when a frame fails", async () => {
     const source = `export const View = (d) => <Stack><Volume d={d} /><Bad /></Stack>
 function Volume({ d }) { return <Big count={d.orders} /> }
@@ -322,6 +334,7 @@ function Counter({ count }) { return <Big count={count} /> }
     expect(events.map(describeEvent)).toEqual([
       "frame-error MISSING_EXPORT",
       "frame-error MISSING_EXPORT",
+      "frame <div><i>…</i></div>",
       "view <div><b>3</b></div>",
     ])
     const last = events.at(-1)!

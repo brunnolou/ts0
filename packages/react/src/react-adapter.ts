@@ -14,8 +14,11 @@ import { bindAction, checkTagProps } from "./catalog.js"
 import {
   compileTsxView,
   evaluateUntilSettled,
+  evaluateWithSuspense,
   formatRenderError,
   isThenable,
+  MAX_SUSPENSIONS,
+  mountLimit,
   originalRenderError,
   requireStatelessSection,
   renderView,
@@ -23,6 +26,7 @@ import {
   treeSources,
   validateCatalogTree,
   viewSources,
+  type RenderSuspensions,
 } from "./compile-view.js"
 import {
   evaluateSections,
@@ -57,7 +61,14 @@ function renderTree<C extends CatalogConfig>(
   return renderWithHandlers(node, registry, options)
 }
 
-const DOCUMENT_TAGS = new Set(["script", "style", "base", "link", "meta"])
+const DOCUMENT_TAGS = new Set([
+  "script",
+  "style",
+  "base",
+  "link",
+  "meta",
+  "title",
+])
 
 type ErrorObservers = {
   // Undefined before the first commit and null after cleanup.
@@ -93,7 +104,7 @@ function renderWithHandlers<C extends CatalogConfig>(
       if (DOCUMENT_TAGS.has(component.toLowerCase())) {
         throw new CatalogError(
           "INVALID_CATALOG_INPUT",
-          `<${value.type}>: the tag "${component}" cannot be a registry entry: script, style, base, link and meta run code or apply to the whole document.`
+          `<${value.type}>: the tag "${component}" cannot be a registry entry: this tag can affect the whole document.`
         )
       }
       checkTagProps(component, value.type, data)
@@ -183,10 +194,100 @@ function capture<T>(run: () => T): Result<T> {
   }
 }
 
+type ViewRetry = {
+  readonly view: object
+  readonly data: Ts0ViewProps["data"]
+  readonly revision?: object
+  suspensions: RenderSuspensions
+}
+
+type ViewData = Ts0ViewProps["data"]
+type MountRetries = {
+  objects: WeakMap<object, ViewRetry>
+  scalars: Map<Exclude<ViewData, object> | symbol, ViewRetry>
+}
+const mountRetries = new WeakMap<object, MountRetries>()
+const negativeZero = Symbol()
+
+function useViewEvaluation(view: object, data: ViewData) {
+  // Before the first commit React may discard every hook, even while the
+  // same input is waiting to retry. Keep its count for the lifetime of the
+  // input; a collected wakeable must never replenish the suspension budget.
+  const mounted = useRef<{ retry?: ViewRetry } | undefined>(undefined)
+  const instance = mounted.current
+  let mounts = instance === undefined ? mountRetries.get(view) : undefined
+  const key = Object.is(data, -0) ? negativeZero : data
+  const object = typeof key === "object" && key !== null
+  let retry =
+    instance?.retry ??
+    (object ? mounts?.objects.get(key) : mounts?.scalars.get(key))
+  let finished = false
+  useInsertionEffect(() => {
+    mounted.current ??= {}
+    if (finished && instance !== undefined && instance.retry === retry) {
+      instance.retry = undefined
+    }
+  })
+
+  return function evaluate<T>(
+    run: () => T,
+    revision?: object,
+    initializing = false
+  ): Result<T> {
+    const previous =
+      retry?.view === view &&
+      Object.is(retry.data, data) &&
+      retry.revision === revision
+        ? retry
+        : undefined
+    const result = capture(() =>
+      evaluateWithSuspense(run, previous?.suspensions, (suspensions) => {
+        if (previous !== undefined) {
+          previous.suspensions = suspensions
+          return
+        }
+        retry = { view, data, revision, suspensions }
+        if (instance !== undefined) {
+          instance.retry = retry
+          return
+        }
+        if (mounts === undefined) {
+          mounts = { objects: new WeakMap(), scalars: new Map() }
+          mountRetries.set(view, mounts)
+        }
+        if (object) {
+          mounts.objects.set(key, retry)
+        } else {
+          // A scalar has no weak identity. Bound abandoned scalar inputs too.
+          if (mounts.scalars.size >= MAX_SUSPENSIONS) {
+            throw mountLimit
+          }
+          mounts.scalars.set(key, retry)
+        }
+      })
+    )
+    finished = !initializing || "error" in result
+    // Server rendering has no commit effects. Release a finished mount here.
+    if (finished && mounts !== undefined && previous !== undefined) {
+      if (object) {
+        mounts.objects.delete(key)
+      } else {
+        mounts.scalars.delete(key)
+      }
+    }
+    return result
+  }
+}
+
 type ViewRendering<C extends CatalogConfig> = Pick<
   Ts0ViewProps<C>,
   "components" | "onAction" | "onCommand" | "onError" | "fallback"
 >
+
+type SavedState = Ts0ViewProps["defaultState"]
+type StateSnapshot =
+  | { value: Exclude<SavedState, undefined>; updated?: true }
+  | { error: unknown; data: Ts0ViewProps["data"]; savedState: SavedState }
 
 function useRenderedView<C extends CatalogConfig>(
   evaluated: Result<ValidatedTreeNode<C>>,
@@ -225,8 +326,9 @@ function StatelessView<C extends CatalogConfig>(
   props: Ts0ViewProps<C> & { view: StatelessTsxView<C> }
 ): ReactNode {
   const { view, data } = props
+  const evaluate = useViewEvaluation(view, data)
   const evaluated = useMemo(
-    () => capture(() => renderView(view, data)),
+    () => evaluate(() => renderView(view, data)),
     [view, data]
   )
   return useRenderedView(evaluated, props)
@@ -236,11 +338,15 @@ function StatefulView<C extends CatalogConfig>(
   props: Ts0ViewProps<C> & { view: StatefulTsxView<C> }
 ): ReactNode {
   const { view, data, defaultState, onStateChange, onAction, onError } = props
-  function initialize(savedState: Ts0ViewProps<C>["defaultState"]) {
-    const result = capture(() =>
-      savedState !== undefined
-        ? view.restoreState(savedState)
-        : view.initialState(data)
+  const evaluate = useViewEvaluation(view, data)
+  function initialize(savedState: SavedState): StateSnapshot {
+    const result = evaluate(
+      () =>
+        savedState !== undefined
+          ? view.restoreState(savedState)
+          : view.initialState(data),
+      undefined,
+      true
     )
     return "error" in result ? { ...result, data, savedState } : result
   }
@@ -295,7 +401,7 @@ function StatefulView<C extends CatalogConfig>(
         } else {
           const updated = Object.is(next.value, previous.value)
             ? previous
-            : next
+            : { ...next, updated: true as const }
           accepted.current = updated
           setSnapshot(updated)
           current.onStateChange?.(next.value, action)
@@ -328,7 +434,10 @@ function StatefulView<C extends CatalogConfig>(
     () =>
       "error" in snapshot
         ? snapshot
-        : capture(() => renderView(view, data, snapshot.value)),
+        : evaluate(
+            () => renderView(view, data, snapshot.value),
+            snapshot.updated ? snapshot : undefined
+          ),
     [snapshot, view, data]
   )
   return useRenderedView(evaluated, { ...props, onAction: dispatch }, observers)

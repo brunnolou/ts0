@@ -602,6 +602,7 @@ function hostToVmValue(
   if (keys.length > budget.memoryLeft) {
     throw new Ts0Error("MEMORY_LIMIT", "Object key count exceeds memory limit.")
   }
+  budget.chargeFuel(Math.ceil(keys.length / ENTRIES_PER_FUEL))
 
   ancestors.add(obj)
   try {
