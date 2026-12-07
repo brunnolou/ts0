@@ -20,7 +20,7 @@ empty data, sort ties, threshold boundaries, and a sequence of state updates.
 It also checks 19 intentionally invalid solutions against the real diagnostic
 code, message, and source position when present. The edit tasks use
 `view.sourceOf` to choose a line, compare the rest of the source, then exercise
-`jsxLiterals` and `replaceLiteral` against the accepted edit. The verifier also
+`jsxElements` and the corresponding prop or child edit against the accepted edit. The verifier also
 checks diagnostic repair and scorecard accounting with mocked responses from
 all three providers.
 

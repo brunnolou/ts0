@@ -1,9 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import * as parser from "../src/parse.js"
 import { compile } from "../src/index.js"
 import {
-  jsxElementCapabilities,
   jsxElements,
-  jsxLiterals,
   removeElement,
   renameElement,
   replaceElement,
@@ -11,6 +10,8 @@ import {
   setLiteralProp,
   type JsxElement,
 } from "../src/source.js"
+
+vi.mock("../src/parse.js", { spy: true })
 
 const tsx = { jsx: true }
 const invalid = expect.objectContaining({ code: "INVALID_INPUT" })
@@ -65,7 +66,7 @@ describe("jsxElements", () => {
   })
 })
 
-describe("jsxElementCapabilities", () => {
+describe("inspection and edits", () => {
   it.each([
     ["<p><X/></p>", true],
     ["<X/>", false],
@@ -83,23 +84,19 @@ describe("jsxElementCapabilities", () => {
   ] as const)("preflights the named element in %s", (expr, removable) => {
     const source = prefix + expr
     const handle = jsxElements(source, tsx).find((e) => e.name === "X")!
-    const caps = jsxElementCapabilities(handle)
-    expect(caps.canRemove).toBe(removable)
+    expect(handle.removeBlocked === undefined).toBe(removable)
     if (removable) {
-      expect(removeElement(handle)).toBe(source.replace("<X/>", ""))
+      expect(removeElement(handle).source).toBe(source.replace("<X/>", ""))
     } else {
       expect(() => removeElement(handle)).toThrow(invalid)
     }
-    expect(caps.canRenameElement("UI.Card")).toBe(true)
-    expect(renameElement(handle, "UI.Card")).toBe(
+    expect(renameElement(handle, "UI.Card").source).toBe(
       source.replace("<X/>", "<UI.Card/>")
     )
-    expect(caps.canReplaceElement("<i>ok</i>")).toBe(true)
-    expect(replaceElement(handle, "<i>ok</i>")).toBe(
+    expect(replaceElement(handle, "<i>ok</i>").source).toBe(
       source.replace("<X/>", "<i>ok</i>")
     )
-    expect(caps.canSetLiteralProp("open", false)).toBe(true)
-    expect(setLiteralProp(handle, "open", false)).toBe(
+    expect(setLiteralProp(handle, "open", false).source).toBe(
       source.replace("<X/>", "<X open={false}/>")
     )
   })
@@ -108,22 +105,19 @@ describe("jsxElementCapabilities", () => {
     const source =
       prefix +
       '<X bare a={-1} title="t" expr={p.x} paren={(1)} icon=<I/> children="reserved" constructor/>'
-    const handle = jsxLiterals(source, tsx)[0]!.element
-    const caps = jsxElementCapabilities(handle)
-    expect(Object.isFrozen(caps)).toBe(true)
-    expect(Object.isFrozen(caps.props)).toBe(true)
-    expect(Object.getPrototypeOf(caps.props)).toBeNull()
-    expect(caps.props).toEqual({
-      bare: "literal",
-      a: "literal",
-      title: "literal",
-      expr: "dynamic",
-      paren: "dynamic",
-      icon: "dynamic",
-      children: "reserved",
-      constructor: "literal",
-    })
-    expect(caps.props?.toString).toBeUndefined()
+    const handle = first(source)
+    expect(Object.isFrozen(handle.attributes)).toBe(true)
+    expect(handle.attributes.every(Object.isFrozen)).toBe(true)
+    expect(handle.attributes).toEqual([
+      { key: "bare", kind: "literal", value: true },
+      { key: "a", kind: "literal", value: -1 },
+      { key: "title", kind: "literal", value: "t" },
+      { key: "expr", kind: "dynamic" },
+      { key: "paren", kind: "dynamic" },
+      { key: "icon", kind: "dynamic" },
+      { key: "children", kind: "reserved" },
+      { key: "constructor", kind: "literal", value: true },
+    ])
     for (const key of [
       "bare",
       "a",
@@ -133,7 +127,6 @@ describe("jsxElementCapabilities", () => {
       "new-key",
     ]) {
       for (const value of [true, undefined]) {
-        expect(caps.canSetLiteralProp(key, value)).toBe(true)
         expect(() => setLiteralProp(handle, key, value)).not.toThrow()
       }
     }
@@ -146,40 +139,35 @@ describe("jsxElementCapabilities", () => {
       "x.y",
     ]) {
       for (const value of [null, undefined]) {
-        expect(caps.canSetLiteralProp(key, value)).toBe(false)
         expect(() => setLiteralProp(handle, key, value)).toThrow(invalid)
       }
     }
   })
 
-  it.each(["<X a {...props}/>", "<X a a/>"])(
-    "blocks only prop edits on %s",
-    (tag) => {
-      const handle = first(prefix + "<>" + tag + "</>")
-      const caps = jsxElementCapabilities(handle)
-      expect(caps.props).toBeNull()
-      for (const key of ["a", "absent"]) {
-        for (const value of [true, undefined]) {
-          expect(caps.canSetLiteralProp(key, value)).toBe(false)
-          expect(() => setLiteralProp(handle, key, value)).toThrow(invalid)
-        }
+  it.each([
+    ["<X a={null} {...props} other={p.x}/>", "spread"],
+    ["<X a={null} a={p.x}/>", "duplicate"],
+  ])("keeps written values and dynamic names on %s", (tag, reason) => {
+    const handle = first(prefix + "<>" + tag + "</>")
+    expect(handle.propEditsBlocked).toBe(reason)
+    expect(handle.attributes).toEqual([
+      { key: "a", kind: "literal", value: null },
+      { key: reason === "spread" ? "other" : "a", kind: "dynamic" },
+    ])
+    for (const key of ["a", "absent"]) {
+      for (const value of [true, undefined]) {
+        expect(() => setLiteralProp(handle, key, value)).toThrow(invalid)
       }
-      expect(caps.canRemove).toBe(true)
-      expect(removeElement(handle)).toBe(prefix + "<></>")
-      expect(caps.canRenameElement("p")).toBe(true)
-      expect(renameElement(handle, "p")).toContain(tag.replace("<X", "<p"))
-      expect(caps.canReplaceElement("<i/>")).toBe(true)
-      expect(replaceElement(handle, "<i/>")).toBe(prefix + "<><i/></>")
     }
-  )
+    expect(removeElement(handle).source).toBe(prefix + "<></>")
+    expect(renameElement(handle, "p").source).toContain(tag.replace("<X", "<p"))
+    expect(replaceElement(handle, "<i/>").source).toBe(prefix + "<><i/></>")
+  })
 
   it("checks the concrete edit in context and under the original limits", () => {
     const handle = first(prefix + "[a as T<1, <b>x</b>, '>']")
     const snippet = "<b>it's</b>"
     expect(first(prefix + snippet).name).toBe("b")
-    expect(jsxElementCapabilities(handle).canReplaceElement(snippet)).toBe(
-      false
-    )
     expect(() => replaceElement(handle, snippet)).toThrow(
       expect.objectContaining({ code: "SYNTAX_ERROR" })
     )
@@ -189,17 +177,11 @@ describe("jsxElementCapabilities", () => {
       ...tsx,
       limits: { maxSourceLength: source.length },
     })[0]!
-    const caps = jsxElementCapabilities(limited)
     for (const name of ["UI.__proto__", "long"]) {
-      expect(caps.canRenameElement(name)).toBe(false)
       expect(() => renameElement(limited, name)).toThrow()
     }
-    expect(caps.canReplaceElement("<p/>")).toBe(true)
-    expect(replaceElement(limited, "<p/>")).toBe(prefix + "<p/>")
-    expect(caps.canReplaceElement("<p />")).toBe(false)
-    expect(caps.canSetLiteralProp("a", null)).toBe(false)
-    expect(caps.canSetLiteralProp("a", undefined)).toBe(true)
-    expect(setLiteralProp(limited, "a", undefined)).toBe(source)
+    expect(replaceElement(limited, "<p/>").source).toBe(prefix + "<p/>")
+    expect(setLiteralProp(limited, "a", undefined).source).toBe(source)
   })
 })
 
@@ -207,7 +189,7 @@ describe("setLiteralProp", () => {
   it("round-trips inserted, replaced and removed primitives without executing guest code", () => {
     const source = prefix + '<div a="keep">Hi</div>'
     const original = first(source)
-    const inserted = setLiteralProp(original, "data-$1", true)
+    const inserted = setLiteralProp(original, "data-$1", true).source
     expect(inserted).toBe(prefix + '<div a="keep" data-$1={true}>Hi</div>')
     for (const value of [
       "",
@@ -225,7 +207,7 @@ describe("setLiteralProp", () => {
       1e21,
       -0,
     ]) {
-      const updated = setLiteralProp(first(inserted), "data-$1", value)
+      const updated = setLiteralProp(first(inserted), "data-$1", value).source
       expect(updated).not.toMatch(
         /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/
       )
@@ -233,34 +215,36 @@ describe("setLiteralProp", () => {
         props: Record<string, unknown>
       }
       expect(tree.props["data-$1"]).toBe(value)
-      expect(setLiteralProp(first(updated), "data-$1", undefined)).toBe(source)
+      expect(setLiteralProp(first(updated), "data-$1", undefined).source).toBe(
+        source
+      )
     }
-    expect(setLiteralProp(original, "absent", undefined)).toBe(source)
-    expect(setLiteralProp(original, "later", 3)).not.toContain("data-$1")
+    expect(setLiteralProp(original, "absent", undefined).source).toBe(source)
+    expect(setLiteralProp(original, "later", 3).source).not.toContain("data-$1")
   })
 
-  it("accepts a literal's element and preserves formatting outside the edited prop", () => {
+  it("preserves formatting outside the edited prop", () => {
     const source =
       prefix + '<Widget\r\n  enabled\r\n  title = "ok" {/*keep*/}\r\n/>'
-    const handle = jsxLiterals(source, tsx)[0]!.element
-    expect(setLiteralProp(handle, "enabled", false)).toBe(
+    const handle = first(source)
+    expect(setLiteralProp(handle, "enabled", false).source).toBe(
       source.replace("enabled", "enabled={false}")
     )
-    expect(setLiteralProp(handle, "title", null)).toBe(
+    expect(setLiteralProp(handle, "title", null).source).toBe(
       source.replace('"ok"', "{null}")
     )
-    expect(setLiteralProp(handle, "title", undefined)).toBe(
+    expect(setLiteralProp(handle, "title", undefined).source).toBe(
       source.replace('\r\n  title = "ok"', "")
     )
-    expect(setLiteralProp(handle, "new-prop", "v")).toBe(
+    expect(setLiteralProp(handle, "new-prop", "v").source).toBe(
       source.replace('"ok"', '"ok" new-prop="v"')
     )
     expect(
-      setLiteralProp(first(prefix + '<Box a="x"b/>'), "a", undefined)
+      setLiteralProp(first(prefix + '<Box a="x"b/>'), "a", undefined).source
     ).toBe(prefix + "<Box b/>")
-    expect(setLiteralProp(first(prefix + "<Box/>"), "toString", true)).toBe(
-      prefix + "<Box toString={true}/>"
-    )
+    expect(
+      setLiteralProp(first(prefix + "<Box/>"), "toString", true).source
+    ).toBe(prefix + "<Box toString={true}/>")
   })
 
   it("refuses ambiguous elements, dynamic targets, reserved names and invalid keys", () => {
@@ -277,7 +261,9 @@ describe("setLiteralProp", () => {
       }
     }
     const element = first(prefix + "<X x={p.x}/>")
-    expect(setLiteralProp(element, "a", 1)).toBe(prefix + "<X x={p.x} a={1}/>")
+    expect(setLiteralProp(element, "a", 1).source).toBe(
+      prefix + "<X x={p.x} a={1}/>"
+    )
     for (const key of [
       "",
       "children",
@@ -333,15 +319,12 @@ describe("structural JSX edits", () => {
   it("renames paired and self-closing tags without touching props, nested tags or text", () => {
     const source = prefix + '< UI . Box tag="UI.Box"><UI.Box/>🪴</ UI. Box >'
     const [outer, inner] = jsxElements(source, tsx)
-    const updated = renameElement(outer!, "h2")
+    const updated = renameElement(outer!, "h2").source
     expect(updated).toBe(prefix + '< h2 tag="UI.Box"><UI.Box/>🪴</ h2 >')
-    expect(renameElement(inner!, "UI.Heading")).toBe(
+    expect(renameElement(inner!, "UI.Heading").source).toBe(
       source.replace("<UI.Box/>", "<UI.Heading/>")
     )
-    const renamed = renameElement(
-      jsxLiterals(prefix + "<p>text</p>", tsx)[0]!.element,
-      "h2"
-    )
+    const renamed = renameElement(first(prefix + "<p>text</p>"), "h2").source
     expect(compile(renamed, tsx).call("View")).toEqual({
       type: "h2",
       props: {},
@@ -369,12 +352,12 @@ describe("structural JSX edits", () => {
     ]) {
       const source = prefix + expr
       const handle = jsxElements(source, tsx).find((e) => e.name === "b")!
-      const result = replaceElement(handle, subtree)
+      const result = replaceElement(handle, subtree).source
       expect(result).toBe(source.replace("<b/>", subtree))
       expect(() => compile(result, tsx).call("View")).not.toThrow()
     }
     const root = first(prefix + subtree)
-    expect(replaceElement(root, "<b/>")).toBe(prefix + "<b/>")
+    expect(replaceElement(root, "<b/>").source).toBe(prefix + "<b/>")
   })
 
   it("accepts only a single named element occupying the entire replacement", () => {
@@ -412,7 +395,7 @@ describe("structural JSX edits", () => {
     ]) {
       const source = prefix + expr
       const element = jsxElements(source, tsx).find((e) => e.name === "b")!
-      expect(removeElement(element)).toBe(source.replace("<b/>", ""))
+      expect(removeElement(element).source).toBe(source.replace("<b/>", ""))
     }
   })
 
@@ -459,7 +442,6 @@ describe("structural JSX edits", () => {
       },
     ]) {
       expect(() => renameElement(fake as JsxElement, "h2")).toThrow(invalid)
-      expect(() => jsxElementCapabilities(fake as JsxElement)).toThrow(invalid)
       expect(() => replaceElement(fake as JsxElement, "<i/>")).toThrow(invalid)
       expect(() => removeElement(fake as JsxElement)).toThrow(invalid)
     }
@@ -467,7 +449,10 @@ describe("structural JSX edits", () => {
     expect(() => renameElement(handle, "h2")).toThrow(limit)
     expect(() => replaceElement(handle, "<h2/>")).toThrow(limit)
     expect(() =>
-      replaceLiteral(jsxLiterals(source, options)[0]!, "long")
+      replaceLiteral(
+        jsxElements(source, options)[0]!.literalChildren[0]!,
+        "long"
+      )
     ).toThrow(limit)
     expect(() =>
       replaceElement(handle, {
@@ -476,7 +461,60 @@ describe("structural JSX edits", () => {
         },
       } as never)
     ).toThrow(invalid)
-    expect(removeElement(handle)).toBe(prefix + "<p>x</p>")
-    expect(replaceElement(handle, "<i/>")).toBe(prefix + "<p><i/>x</p>")
+    expect(removeElement(handle).source).toBe(prefix + "<p>x</p>")
+    expect(replaceElement(handle, "<i/>").source).toBe(prefix + "<p><i/>x</p>")
+  })
+})
+
+describe("edit result handles", () => {
+  it("inspects once, reads structural hints without parsing, and validates a chosen edit once", () => {
+    const parses = vi.mocked(parser.parse)
+    parses.mockClear()
+    const element = first(prefix + "<><p a={null}>hello</p></>")
+    expect(parses).toHaveBeenCalledTimes(1)
+    expect(element.attributes[0]).toMatchObject({
+      kind: "literal",
+      value: null,
+    })
+    expect(element.literalChildren[0]!.value).toBe("hello")
+    expect(element.removeBlocked).toBeUndefined()
+    expect(element.propEditsBlocked).toBeUndefined()
+    expect(parses).toHaveBeenCalledTimes(1)
+    const edit = renameElement(element, "h2")
+    expect(edit.elementOf(element)).toBe(edit.elements[0])
+    expect(parses).toHaveBeenCalledTimes(2)
+  })
+
+  it("maps a paired rename across Unicode and CRLF, including nested and later tags", () => {
+    const source = prefix + "<><UI.Box>🪴\r\n<i/></UI.Box><b/></>"
+    const [box, inner, tail] = jsxElements(source, tsx)
+    const result = renameElement(box!, "section")
+    expect(result.elements).toEqual(jsxElements(result.source, tsx))
+    expect(result.elementOf(box!)).toBe(result.elements[0])
+    expect(result.elementOf(inner!)).toBe(result.elements[1])
+    expect(result.elementOf(tail!)).toBe(result.elements[2])
+    expect(result.elementOf(tail!)).toMatchObject({ line: 2, column: 15 })
+    expect(() => result.elementOf(first(source))).toThrow(invalid)
+    expect(() => result.elementOf({ ...box! })).toThrow(invalid)
+    expect(
+      setLiteralProp(result.elementOf(inner!)!, "a", null).source
+    ).toContain("<i a={null}/>")
+  })
+
+  it("maps surviving ancestors and siblings through subtree replacement and removal", () => {
+    const source = prefix + "<main><i/><b><b/></b><i/></main>"
+    const [root, left, selected, child, right] = jsxElements(source, tsx)
+    for (const remove of [true, false]) {
+      const edit = remove
+        ? removeElement(selected!)
+        : replaceElement(selected!, "<p><u/><u/></p>")
+      expect(edit.elementOf(root!)).toBe(edit.elements[0])
+      expect(edit.elementOf(left!)).toBe(edit.elements[1])
+      expect(edit.elementOf(selected!)).toBe(
+        remove ? undefined : edit.elements[2]
+      )
+      expect(edit.elementOf(child!)).toBeUndefined()
+      expect(edit.elementOf(right!)).toBe(edit.elements.at(-1))
+    }
   })
 })

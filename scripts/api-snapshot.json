@@ -45,6 +45,12 @@
       "    readonly name: string;",
       "};"
     ],
+    "JsxElementSpan": [
+      "type",
+      "type JsxElementSpan = SourceSpan & {",
+      "    readonly callSites?: readonly SourceSpan[];",
+      "};"
+    ],
     "Limits": [
       "type",
       "type Limits = {",
@@ -61,9 +67,7 @@
       "    readonly imports: readonly ImportRef[];",
       "    call(exportName: string, args?: readonly Arg[]): Arg;",
       "    callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult;",
-      "    jsxElementSpan(value: object): (SourceSpan & {",
-      "        readonly callSites?: readonly SourceSpan[];",
-      "    }) | undefined;",
+      "    jsxElementSpan(value: object): JsxElementSpan | undefined;",
       "};"
     ],
     "SourceSpan": [
@@ -314,6 +318,26 @@
     ]
   },
   "@ts0/core/source": {
+    "JsxAttribute": [
+      "type",
+      "type JsxAttribute = {",
+      "    readonly key: string;",
+      "    readonly kind: \"literal\";",
+      "    readonly value: LiteralValue;",
+      "} | {",
+      "    readonly key: string;",
+      "    readonly kind: \"dynamic\" | \"reserved\";",
+      "};",
+      "type LiteralValue = string | number | boolean | null;"
+    ],
+    "JsxEdit": [
+      "type",
+      "type JsxEdit = {",
+      "    readonly source: string;",
+      "    readonly elements: readonly JsxElement[];",
+      "    elementOf(original: JsxElement): JsxElement | undefined;",
+      "};"
+    ],
     "JsxElement": [
       "type",
       "type JsxElement = SourceSpan & {",
@@ -322,35 +346,20 @@
       "    readonly end: number;",
       "    readonly endLine: number;",
       "    readonly endColumn: number;",
+      "    readonly attributes: readonly JsxAttribute[];",
+      "    readonly literalChildren: readonly JsxLiteral[];",
+      "    readonly propEditsBlocked?: \"spread\" | \"duplicate\";",
+      "    readonly removeBlocked?: \"not-direct-child\" | \"adjacent-text\";",
       "};",
       "SourceSpan = @ts0/core.SourceSpan"
-    ],
-    "JsxElementCapabilities": [
-      "type",
-      "type JsxElementCapabilities = {",
-      "    readonly props: Readonly<Record<string, PropKind | undefined>> | null;",
-      "    readonly canRemove: boolean;",
-      "    canSetLiteralProp(key: string, value: LiteralValue | undefined): boolean;",
-      "    canRenameElement(name: string): boolean;",
-      "    canReplaceElement(jsx: string): boolean;",
-      "};",
-      "type LiteralValue = string | number | boolean | null;",
-      "type PropKind = \"literal\" | \"dynamic\" | \"reserved\";"
     ],
     "JsxLiteral": [
       "type",
       "type JsxLiteral = {",
-      "    readonly element: JsxElement;",
       "    readonly value: LiteralValue;",
       "    readonly start: number;",
       "    readonly end: number;",
-      "} & ({",
-      "    readonly kind: \"prop\";",
-      "    readonly key: string;",
-      "} | {",
-      "    readonly kind: \"child\";",
-      "    readonly key?: never;",
-      "});",
+      "};",
       "type LiteralValue = string | number | boolean | null;"
     ],
     "PreviewOptions": [
@@ -370,42 +379,32 @@
       "declare function declarationPrefixLength(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): number;",
       "CompileOptions = @ts0/core.CompileOptions"
     ],
-    "jsxElementCapabilities": [
-      "value",
-      "declare function jsxElementCapabilities(element: JsxElement): JsxElementCapabilities;"
-    ],
     "jsxElements": [
       "value",
       "declare function jsxElements(source: string, options?: SourceOptions): readonly JsxElement[];",
       "type SourceOptions = Pick<CompileOptions, \"jsx\" | \"limits\">;",
       "CompileOptions = @ts0/core.CompileOptions"
     ],
-    "jsxLiterals": [
-      "value",
-      "declare function jsxLiterals(source: string, options?: SourceOptions): readonly JsxLiteral[];",
-      "type SourceOptions = Pick<CompileOptions, \"jsx\" | \"limits\">;",
-      "CompileOptions = @ts0/core.CompileOptions"
-    ],
     "removeElement": [
       "value",
-      "declare function removeElement(element: JsxElement): string;"
+      "declare function removeElement(element: JsxElement): JsxEdit;"
     ],
     "renameElement": [
       "value",
-      "declare function renameElement(element: JsxElement, name: string): string;"
+      "declare function renameElement(element: JsxElement, name: string): JsxEdit;"
     ],
     "replaceElement": [
       "value",
-      "declare function replaceElement(element: JsxElement, jsx: string): string;"
+      "declare function replaceElement(element: JsxElement, jsx: string): JsxEdit;"
     ],
     "replaceLiteral": [
       "value",
-      "declare function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string;",
+      "declare function replaceLiteral(literal: JsxLiteral, value: LiteralValue): JsxEdit;",
       "type LiteralValue = string | number | boolean | null;"
     ],
     "setLiteralProp": [
       "value",
-      "declare function setLiteralProp(element: JsxElement, key: string, value: LiteralValue | undefined): string;",
+      "declare function setLiteralProp(element: JsxElement, key: string, value: LiteralValue | undefined): JsxEdit;",
       "type LiteralValue = string | number | boolean | null;"
     ]
   },
@@ -912,6 +911,7 @@
       "    readonly [catalogConfig]?: C;",
       "    readonly module: string;",
       "    readonly imports: Readonly<Record<string, string>>;",
+      "    propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined;",
       "    validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>;",
       "};"
     ],
@@ -1133,6 +1133,13 @@
       "    [K in keyof T]: T[K];",
       "};"
     ],
+    "JsxElementSpan": [
+      "type",
+      "type JsxElementSpan = SourceSpan & {",
+      "    readonly callSites?: readonly SourceSpan[];",
+      "};",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
     "OptionalPropSchema": [
       "type",
       "const optionalProp: unique symbol;",
@@ -1147,6 +1154,18 @@
       "    readonly maxSectionBytes?: number;",
       "    readonly signal?: AbortSignal;",
       "};"
+    ],
+    "PropInfo": [
+      "type",
+      "type PropInfo = {",
+      "    readonly optional: boolean;",
+      "    readonly nullable: boolean;",
+      "} & ({",
+      "    readonly kind: \"enum\";",
+      "    readonly values: readonly string[];",
+      "} | {",
+      "    readonly kind: \"string\" | \"number\" | \"boolean\" | \"safeUrl\" | \"array\" | \"object\" | \"action\" | \"command\" | \"custom\";",
+      "});"
     ],
     "PropSchema": [
       "type",
@@ -1268,10 +1287,10 @@
       "    readonly exports: readonly string[];",
       "    readonly imports: readonly ImportRef[];",
       "    readonly exportName: string;",
-      "    sourceOf(node: ValidatedTreeNode): ReturnType<Program[\"jsxElementSpan\"]>;",
+      "    sourceOf(node: ValidatedTreeNode): JsxElementSpan | undefined;",
       "};",
       "ImportRef = @ts0/core.ImportRef",
-      "Program = @ts0/core.Program"
+      "JsxElementSpan = @ts0/core.JsxElementSpan"
     ],
     "StatelessTsxView": [
       "type",
@@ -1288,10 +1307,10 @@
       "    readonly exports: readonly string[];",
       "    readonly imports: readonly ImportRef[];",
       "    readonly exportName: string;",
-      "    sourceOf(node: ValidatedTreeNode): ReturnType<Program[\"jsxElementSpan\"]>;",
+      "    sourceOf(node: ValidatedTreeNode): JsxElementSpan | undefined;",
       "};",
       "ImportRef = @ts0/core.ImportRef",
-      "Program = @ts0/core.Program"
+      "JsxElementSpan = @ts0/core.JsxElementSpan"
     ],
     "StreamTsxOptions": [
       "type",

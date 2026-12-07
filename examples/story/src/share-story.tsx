@@ -29,8 +29,7 @@ function ShareStory({ snapshot }: { snapshot: StorySnapshot }) {
     }
     setShare(null)
     setStatus("")
-    const { source, state } = snapshot
-    void makeStoryFragment({ source, state }).then(
+    void makeStoryFragment(snapshot).then(
       (fragment) => {
         if (request === generation.current) {
           setShare({ link: `https://ts0.app/${fragment}` })

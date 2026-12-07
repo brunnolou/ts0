@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { compile } from "../src/index.js"
-import { jsxLiterals, replaceLiteral } from "../src/source.js"
+import { jsxElements, replaceLiteral, setLiteralProp } from "../src/source.js"
 
 const tsx = { jsx: true }
 
-describe("jsxLiterals", () => {
+describe("jsxElements", () => {
   it("collects direct literals in source order, including guest calls and nested fragments", () => {
     const source = [
       "function Stat(p) { return p.label }",
@@ -14,33 +14,36 @@ describe("jsxLiterals", () => {
       '  <>Hi &amp; bye{p.n}{1+2}{("x")}{`x`}{undefined}{NaN}{Infinity}</>',
       "</div></>",
     ].join("\r\n")
-    const all = jsxLiterals(source, tsx)
-    expect(Object.isFrozen(all)).toBe(true)
+    const [div, stat, card] = jsxElements(source, tsx)
+    expect(Object.isFrozen(card!.literalChildren)).toBe(true)
+    expect(card!.literalChildren.every(Object.isFrozen)).toBe(true)
     expect(
-      all.map((l) => [
-        l.element.name,
-        l.key ?? l.kind,
-        l.value,
-        source.slice(l.start, l.end),
+      card!.literalChildren.map(({ value, start, end }) => [
+        value,
+        source.slice(start, end),
       ])
     ).toEqual([
-      ["Stat", "label", "x&y", '"x&amp;y"'],
-      ["Stat", "children", null, "{null}"],
-      ["UI.Card", "n", -1, "{-1}"],
-      ["UI.Card", "visible", false, "{false}"],
-      ["UI.Card", "title", "ok", '{"ok"}'],
-      ["UI.Card", "child", 42, "{42}"],
-      ["UI.Card", "child", true, "{true}"],
-      ["UI.Card", "child", null, "{null}"],
-      ["UI.Card", "child", "s", '{"s"}'],
-      ["div", "child", "Hi & bye", "Hi &amp; bye"],
+      [42, "{42}"],
+      [true, "{true}"],
+      [null, "{null}"],
+      ["s", '{"s"}'],
+    ])
+    expect(stat!.attributes[0]).toEqual({
+      kind: "literal",
+      key: "label",
+      value: "x&y",
+    })
+    expect(div!.literalChildren.map((literal) => literal.value)).toEqual([
+      "Hi & bye",
     ])
   })
 
   it("leaves a fragment inside an expression to no element", () => {
     const source =
       "export const View = (p) => <p>{p.on ? <>42</> : p.n}<b a={<>x</>} /></p>"
-    expect(jsxLiterals(source, tsx)).toEqual([])
+    expect(
+      jsxElements(source, tsx).flatMap((el) => el.literalChildren)
+    ).toEqual([])
   })
 
   it("matches the rendered opening positions for intrinsic and imported elements", () => {
@@ -51,9 +54,9 @@ describe("jsxLiterals", () => {
       imports: { ui: { Card: "card" } },
     })
     const root = program.call("View") as { children: object[] }
-    const literals = jsxLiterals(source, tsx)
+    const elements = jsxElements(source, tsx)
     for (const [i, node] of [root, root.children[0]!].entries()) {
-      expect(literals[i]!.element).toMatchObject(program.jsxElementSpan(node)!)
+      expect(elements[i]!).toMatchObject(program.jsxElementSpan(node)!)
     }
   })
 
@@ -73,7 +76,7 @@ describe("jsxLiterals", () => {
         failure = e
       }
       expect(failure).toBeInstanceOf(Error)
-      expect(() => jsxLiterals(source, options)).toThrow(failure as Error)
+      expect(() => jsxElements(source, options)).toThrow(failure as Error)
     }
   })
 
@@ -87,11 +90,11 @@ describe("jsxLiterals", () => {
     }
     for (const options of [null, 1, [], getter]) {
       expect(() =>
-        jsxLiterals("<p>x</p>", options as unknown as { jsx: boolean })
+        jsxElements("<p>x</p>", options as unknown as { jsx: boolean })
       ).toThrow(expect.objectContaining({ code: "INVALID_INPUT" }))
     }
     expect(read).toBe(false)
-    expect(jsxLiterals("export const x = 1")).toEqual([])
+    expect(jsxElements("export const x = 1")).toEqual([])
   })
 })
 
@@ -128,24 +131,34 @@ describe("replaceLiteral", () => {
         'export const View = () => <div left="same" ' +
         (prop ? position + ">" : ">" + position) +
         '<br right="same" /></div>'
-      const original = jsxLiterals(source, tsx)[1]!
+      const [original] = jsxElements(source, tsx)
       for (const value of values) {
-        const result = replaceLiteral(original, value)
-        const current = jsxLiterals(result, tsx)[1]!
+        const edit = prop
+          ? setLiteralProp(original!, "p", value)
+          : replaceLiteral(original!.literalChildren[0]!, value)
+        const result = edit.source
+        const current = edit.elementOf(original!)!
         expect(current).toMatchObject({
-          element: {
-            name: original.element.name,
-            line: original.element.line,
-            column: original.element.column,
-          },
-          kind: original.kind,
-          value,
+          name: original!.name,
+          line: original!.line,
+          column: original!.column,
         })
-        expect(current.key).toBe(original.key)
-        expect(result.slice(0, current.start)).toBe(
-          source.slice(0, original.start)
-        )
-        expect(result.slice(current.end)).toBe(source.slice(original.end))
+        if (prop) {
+          expect(current.attributes[1]).toEqual({
+            kind: "literal",
+            key: "p",
+            value,
+          })
+        } else {
+          const child = current.literalChildren[0]!
+          expect(child.value).toBe(value)
+          expect(result.slice(0, child.start)).toBe(
+            source.slice(0, original!.literalChildren[0]!.start)
+          )
+          expect(result.slice(child.end)).toBe(
+            source.slice(original!.literalChildren[0]!.end)
+          )
+        }
         const tree = compile(result, { jsx: true }).call("View") as {
           props: { p: unknown }
           children: unknown[]
@@ -158,21 +171,23 @@ describe("replaceLiteral", () => {
   it("keeps cooked-away indentation for both plain and braced edits", () => {
     const raw = "\r\n  Old\r\n    title\r\n  "
     const source = "export const View = () => <p>" + raw + "</p>"
-    const [literal] = jsxLiterals(source, tsx)
+    const [literal] = jsxElements(source, tsx)[0]!.literalChildren
     expect(literal!.value).toBe("Old title")
     for (const [value, written] of [
       ["New", "New"],
       ["<", '{"<"}'],
     ] as const) {
-      const result = replaceLiteral(literal!, value)
+      const result = replaceLiteral(literal!, value).source
       expect(result).toBe(source.replace("Old\r\n    title", written))
-      expect(jsxLiterals(result, tsx).map((l) => l.value)).toEqual([value])
+      expect(
+        jsxElements(result, tsx)[0]!.literalChildren.map((l) => l.value)
+      ).toEqual([value])
     }
   })
 
-  it("accepts only a literal jsxLiterals returned, and primitive values", () => {
+  it("accepts only a literal jsxElements returned, and primitive values", () => {
     const source = 'export const View = () => <h1 title="old">Text</h1>'
-    const literal = jsxLiterals(source, tsx)[0]!
+    const literal = jsxElements(source, tsx)[0]!.literalChildren[0]!
     const invalid = expect.objectContaining({ code: "INVALID_INPUT" })
     let read = false
     const getter = {

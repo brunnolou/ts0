@@ -23,6 +23,7 @@ import {
   type InferProp,
   type InferShape,
   type OptionalPropSchema,
+  type PropInfo,
   type PropSchema,
   type PropShape,
   type SafeUrlOptions,
@@ -39,8 +40,12 @@ type ActionCheck = (
 ) => Data
 type ActionRule = { kind: "action"; check?: ActionCheck }
 type HandlerRule = CommandRule | ActionRule
+type BuiltinRule = { kind: "builtin" } & (
+  | { type: "string" | "number" | "boolean" | "safeUrl" }
+  | { type: "enum"; allowed: ReadonlySet<string> }
+)
 type Rule =
-  | { kind: "builtin" }
+  | BuiltinRule
   | { kind: "array"; item: PropSchema }
   | { kind: "nullable"; inner: PropSchema }
   | { kind: "object"; shape: ReadonlyMap<string, PropSchema> }
@@ -69,7 +74,6 @@ type ActionContext = {
 }
 
 const rules = new WeakMap<PropSchema, Rule>()
-const builtinRule = { kind: "builtin" } as const
 const actionContexts = new WeakMap<ValidatedElementNode, ActionContext>()
 const DEFAULT_LIMITS = { maxNodes: 512, maxDepth: 32, maxTextLength: 4096 }
 const MAX_TREE_DEPTH = 128
@@ -446,8 +450,11 @@ function isSafeUrl(
   )
 }
 
-function builtin<T>(parse: (value: unknown) => T): BuiltinPropSchema<T> {
-  rules.set(parse, builtinRule)
+function builtin<T>(
+  rule: BuiltinRule,
+  parse: (value: unknown) => T
+): BuiltinPropSchema<T> {
+  rules.set(parse, rule)
   return parse as BuiltinPropSchema<T>
 }
 
@@ -476,7 +483,7 @@ function safeUrl(options: SafeUrlOptions = {}): BuiltinPropSchema<string> {
       })
     )
   }
-  return builtin((value) => {
+  return builtin({ kind: "builtin", type: "safeUrl" }, (value) => {
     if (typeof value !== "string") {
       fail("INVALID_PROP", "Expected a URL string.")
     }
@@ -535,21 +542,21 @@ function action(value?: PropSchema): ActionPropSchema<PropSchema | undefined> {
 
 const prop = Object.freeze({
   string: () =>
-    builtin((value) => {
+    builtin({ kind: "builtin", type: "string" }, (value) => {
       if (typeof value !== "string") {
         fail("INVALID_PROP", "Expected a string.")
       }
       return value
     }),
   number: () =>
-    builtin((value) => {
+    builtin({ kind: "builtin", type: "number" }, (value) => {
       if (typeof value !== "number" || !Number.isFinite(value)) {
         fail("INVALID_PROP", "Expected a finite number.")
       }
       return value
     }),
   boolean: () =>
-    builtin((value) => {
+    builtin({ kind: "builtin", type: "boolean" }, (value) => {
       if (typeof value !== "boolean") {
         fail("INVALID_PROP", "Expected a boolean.")
       }
@@ -558,9 +565,9 @@ const prop = Object.freeze({
   enum: <const T extends readonly string[]>(
     values: T
   ): BuiltinPropSchema<T[number]> => {
-    const allowed = new Set<unknown>(values)
-    return builtin((value) => {
-      if (!allowed.has(value)) {
+    const allowed = new Set(values)
+    return builtin({ kind: "builtin", type: "enum", allowed }, (value) => {
+      if (!allowed.has(value as T[number])) {
         fail("INVALID_PROP", "Unexpected enum value.")
       }
       return value as T[number]
@@ -586,6 +593,29 @@ const prop = Object.freeze({
       allowed: allowed === undefined ? undefined : new Set(allowed),
     }) as CommandPropSchema<Allowed>,
 })
+
+function describeProp(schema: PropSchema): PropInfo {
+  let rule = rules.get(schema)
+  // Only an outer optional wrapper allows an omitted prop.
+  const optional = rule?.kind === "optional"
+  let nullable = false
+  while (rule?.kind === "optional" || rule?.kind === "nullable") {
+    nullable ||= rule.kind === "nullable"
+    rule = rules.get(rule.inner)
+  }
+  const info: PropInfo =
+    rule?.kind === "builtin"
+      ? rule.type === "enum"
+        ? {
+            kind: "enum",
+            values: Object.freeze([...rule.allowed]),
+            optional,
+            nullable,
+          }
+        : { kind: rule.type, optional, nullable }
+      : { kind: rule?.kind ?? "custom", optional, nullable }
+  return Object.freeze(Object.assign(Object.create(null) as object, info))
+}
 
 function handlerRule(schema: PropSchema | undefined): HandlerRule | undefined {
   let rule = schema === undefined ? undefined : rules.get(schema)
@@ -1201,6 +1231,25 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     ) as PropShape | undefined
     commands.set(name, payload === undefined ? undefined : copyShape(payload))
   }
+  let propInfo: Map<string, Readonly<Record<string, PropInfo>>> | undefined
+  function propsOf(name: string) {
+    const component = components.get(name)
+    if (component === undefined) {
+      return undefined
+    }
+    const cache = (propInfo ??= new Map())
+    const cached = cache.get(name)
+    if (cached !== undefined) {
+      return cached
+    }
+    const info: Record<string, PropInfo> = Object.create(null)
+    for (const [key, schema] of component.props) {
+      info[key] = describeProp(schema)
+    }
+    cache.set(name, Object.freeze(info))
+    return info
+  }
+
   function validateTree(
     raw: unknown,
     overrides?: TreeLimits
@@ -1365,6 +1414,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
   const catalog = Object.freeze({
     module,
     imports: Object.freeze(imports),
+    propsOf,
     validateTree,
   })
   catalogs.add(catalog)

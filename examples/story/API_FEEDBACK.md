@@ -158,3 +158,41 @@ even when `shared` names a guest function. A direct arrow wrapper,
 An oversized Select callback input (4,097 characters) reaches the preview alert
 as `INVALID_ACTION_INPUT` through `onError`. The next valid invocation reaches
 the reducer.
+
+## Hybrid editing, callSites & capabilities dogfooding
+
+Enabling `jsxCallSites` took one option. `view.sourceOf` resolved the seed
+heading through `AfterSunset` and `Section`, and the same lookup followed an
+entry → card → heading chain across two modules. The module specifier was
+exactly the key needed to find its source. Both compile and stream accepted the
+same registry. The seed stayed in its existing streaming order.
+
+The edit functions handled source syntax and escaping. `setLiteralProp` preserved
+literal types and handled a bare boolean and removal with `undefined`.
+`replaceLiteral` round-tripped angle brackets, ampersands and quotes in a text
+child. `renameElement` updated both tags. `removeElement` rejected a mapped
+expression and protects neighboring text. Each returned ordinary TSX that fit
+the same compile, catalog, CSS and history path as a Chat edit.
+
+### Editor integration costs
+
+- **From a rendered node to a writable handle.** Story stores the `JsxElementSpan` from `sourceOf` in a render-local map. It displays the nearest-first call chain in reverse for breadcrumbs and finds each opening tag in its module. Mapped rows can share a creation site. A child created by its caller retains that origin when another component renders it.
+- **One inspection per file revision.** `jsxElements` supplies typed named attributes, including bare booleans and explicit nulls, and each element’s literal children. Spreads and duplicates block prop writes while leaving dynamic names visible. Story chooses which text qualifies for inline editing.
+- **Menu cost and admission.** The inspector reads structural eligibility from the handle. `removeBlocked` distinguishes expression positions from changes to adjacent text. The tag menu performs the selected rewrite on click. Story compiles and renders each submission and checks its catalog, CSS and budgets before publishing it.
+- **Keeping a selection.** A successful edit supplies the changed source, its inspected elements and `elementOf` for following each selected opening tag across the change. Story retains its own revision guard and module registry. Removal clears a selection whose target disappeared.
+- **Modules link cleanly but widen the host transaction.** The view's
+  `modules` lists the transitively loaded keys. The editor needs the supplied
+  registry, including sources that are currently unused. Story carries it
+  through compile, streaming, undo, redo, saved reports, share links and
+  assistant staleness. A change to a shared module recompiles and admits the
+  whole view. Streamed frames expose their tree without a `sourceOf` function,
+  so Story inspects only admitted revisions. Chat also needed explicit
+  module selection in its edit tool so its exact snippet cannot target the
+  wrong file. These are host responsibilities, but each one became visible
+  as soon as the first module was editable.
+
+### Possible upstream changes
+
+| Change                                                                             |   Source |    Tests |
+| ---------------------------------------------------------------------------------- | -------: | -------: |
+| Expose a provenance-capable view on stream frames if hosts need to inspect drafts. | 30 lines | 35 lines |

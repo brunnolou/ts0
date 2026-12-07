@@ -1,10 +1,5 @@
 import { compile } from "@ts0/core"
-import {
-  jsxElements,
-  jsxLiterals,
-  replaceLiteral,
-  setLiteralProp,
-} from "@ts0/core/source"
+import { jsxElements, setLiteralProp } from "@ts0/core/source"
 import { describe, expect, it } from "vitest"
 import {
   compileTsxView,
@@ -200,7 +195,7 @@ describe("guest JSX call sites", () => {
     expect(source.slice(instance.start, instance.end)).toBe("<Card title='B'/>")
     expect(Object.isFrozen(b.callSites)).toBe(true)
     const edited = setLiteralProp(instance, "title", "C")
-    const updated = compileStatelessView(edited, options).render()
+    const updated = compileStatelessView(edited.source, options).render()
     expect(child(updated, 0).children).toEqual(["A"])
     expect(child(updated, 1).children).toEqual(["C"])
     const plain = compileStatelessView(source, { catalog })
@@ -343,13 +338,15 @@ describe("guest JSX call sites", () => {
     expect(frames.every(Object.isFrozen)).toBe(true)
     expect(frames[1]).toBe(view.sourceOf(tree)!.callSites![0])
     const outer = frames.at(-1)!
-    const pageInstance = jsxLiterals(entry, { jsx: true }).find(
-      ({ element }) =>
+    const pageInstance = jsxElements(entry, { jsx: true }).find(
+      (element) =>
         element.line === outer.line && element.column === outer.column
     )!
-    expect(pageInstance.value).toBe("ok")
+    expect(pageInstance.attributes).toEqual([
+      { key: "label", kind: "literal", value: "ok" },
+    ])
     const updated = compileStatelessView(
-      replaceLiteral(pageInstance, "edited"),
+      setLiteralProp(pageInstance, "label", "edited").source,
       {
         ...options,
         modules: { "lib:badge": badge, "lib:card": card },

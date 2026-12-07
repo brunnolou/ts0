@@ -425,5 +425,13 @@ function listComponents() {
   )
 }
 
-export { catalog, listComponents }
+function canOmitCatalogProp(name: string, key: string) {
+  return catalogPropInfo(name, key)?.optional === true
+}
+
+function catalogPropInfo(name: string, key: string) {
+  return catalog.propsOf(name)?.[key]
+}
+
+export { canOmitCatalogProp, catalog, catalogPropInfo, listComponents }
 export type { Props, Row, Scalar }

@@ -1,6 +1,6 @@
+import type { JsxElementSpan } from "@ts0/react"
 import { cloneElement, isValidElement } from "react"
 import type { ReactNode } from "react"
-import type { SourceSpan } from "@ts0/core"
 import { intrinsicTags } from "./intrinsic-tags"
 import type { StoryTree } from "./story"
 
@@ -9,8 +9,10 @@ type MarkProps = {
   "data-story-change"?: ""
   "data-story-line"?: number
   "data-story-column"?: number
+  "data-story-site"?: string
 }
-type SourceOf = (node: Node) => SourceSpan | undefined
+type SourceOf = (node: Node) => JsxElementSpan | undefined
+type StorySites = Map<string, { position: JsxElementSpan; node: Node }>
 
 const catalogBlocks = new Set([
   "DataTable",
@@ -187,16 +189,18 @@ function isMarkable(node: Node) {
   return node.type !== null && markable.has(node.type)
 }
 
-function changedLines(
+function changedSourceLines(
   tree: StoryTree,
   changes: ReadonlySet<string> | undefined,
   sourceOf: SourceOf
-): ReadonlySet<number> {
-  const lines = new Set<number>()
+) {
+  const files = new Map<string | undefined, Set<number>>()
   function visit(node: Node, path: string) {
-    const line = changes?.has(path) ? sourceOf(node)?.line : undefined
-    if (line !== undefined) {
-      lines.add(line)
+    const position = changes?.has(path) ? sourceOf(node) : undefined
+    if (position) {
+      const lines = files.get(position.module) ?? new Set<number>()
+      lines.add(position.line)
+      files.set(position.module, lines)
     }
     for (const [key, child] of childEntries(node)) {
       if (typeof child !== "string") {
@@ -208,7 +212,15 @@ function changedLines(
   if (root && changes?.size) {
     visit(root, "$")
   }
-  return lines
+  return files
+}
+
+function changedLines(
+  tree: StoryTree,
+  changes: ReadonlySet<string> | undefined,
+  sourceOf: SourceOf
+): ReadonlySet<number> {
+  return changedSourceLines(tree, changes, sourceOf).get(undefined) ?? new Set()
 }
 
 // Marks each rendered element with its source line and any change.
@@ -216,7 +228,8 @@ function markStoryTree(
   tree: StoryTree,
   rendered: ReactNode,
   changes: ReadonlySet<string> | undefined,
-  sourceOf: SourceOf
+  sourceOf: SourceOf,
+  sites?: StorySites
 ): ReactNode {
   function mark(node: Node, element: ReactNode, path: string): ReactNode {
     if (!isValidElement<MarkProps & { children?: ReactNode }>(element)) {
@@ -248,6 +261,11 @@ function markStoryTree(
       }),
       ...(changed && { "data-story-change": "" }),
     }
+    if (position && sites) {
+      const id = sites.size.toString(36)
+      sites.set(id, { position, node })
+      marks["data-story-site"] = id
+    }
     return childrenChanged
       ? cloneElement(
           element,
@@ -261,5 +279,5 @@ function markStoryTree(
   return root ? mark(root, rendered, "$") : rendered
 }
 
-export { changedLines, markStoryTree, storyChanges }
-export type { MarkProps }
+export { changedLines, changedSourceLines, markStoryTree, storyChanges }
+export type { MarkProps, StorySites }

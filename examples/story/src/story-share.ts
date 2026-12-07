@@ -14,15 +14,21 @@ const storyLink = {
 
 const snapshotSchema = z.strictObject({
   source: z.string().min(1),
+  modules: z.record(z.string(), z.string()).optional(),
   state: z.record(z.string(), z.unknown()),
 })
 
 function makeStoryFragment(snapshot: {
   source: string
+  moduleSources?: Readonly<Record<string, string>>
   state: Readonly<Record<string, unknown>>
 }) {
-  const { source, state } = snapshot
-  return encodeGzipLink(JSON.stringify({ source, state }), storyLink)
+  const { source, state, moduleSources } = snapshot
+  const modules =
+    moduleSources && Object.keys(moduleSources).length
+      ? moduleSources
+      : undefined
+  return encodeGzipLink(JSON.stringify({ source, state, modules }), storyLink)
 }
 
 async function readStoryFragment(fragment: string) {

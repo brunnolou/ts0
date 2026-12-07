@@ -132,7 +132,7 @@ describe("state across accepted edits", () => {
         before: heading,
         after: "After dusk",
       })
-    ).toEqual({ ok: true, kept: true })
+    ).toMatchObject({ ok: true, kept: true })
     expect(story.read().source).toBe(source.replace(heading, "After dusk"))
     expect(story.read().state).toEqual(state)
     expect(story.read().changes?.size).toBe(1)

@@ -63,7 +63,7 @@ Select several zones, then use **Undo last filter change** to restore the
 previous zone selection. The seed retains up to 20 zone changes. Sorting,
 scrolling and the other controls leave that history intact.
 
-**Source** shows the accepted source, read only. Lines that produced the
+**Source** shows the accepted source with live editing. Lines that produced the
 elements changed by the last assistant edit are marked in the gutter. **Reset**
 restores the seed and its initial state, as a new version that **Undo** can
 take back. Studio saves the version history, the current version and the

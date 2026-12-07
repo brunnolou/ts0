@@ -5,7 +5,7 @@ import type {
   Data,
   ImportRef,
   Limits,
-  Program,
+  JsxElementSpan,
   SourceSpan,
   Ts0Error,
   Ts0ErrorCategory,
@@ -16,6 +16,25 @@ type PropSchema<T = unknown> =
   ((value: unknown) => T) | { readonly parse: (value: unknown) => T }
 
 type PropShape = Readonly<Record<string, PropSchema>>
+
+type PropInfo = {
+  readonly optional: boolean
+  readonly nullable: boolean
+} & (
+  | { readonly kind: "enum"; readonly values: readonly string[] }
+  | {
+      readonly kind:
+        | "string"
+        | "number"
+        | "boolean"
+        | "safeUrl"
+        | "array"
+        | "object"
+        | "action"
+        | "command"
+        | "custom"
+    }
+)
 
 declare const optionalProp: unique symbol
 declare const commandProp: unique symbol
@@ -288,6 +307,7 @@ type Catalog<C extends CatalogConfig = CatalogConfig> = {
   readonly [catalogConfig]?: C
   readonly module: string
   readonly imports: Readonly<Record<string, string>>
+  propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined
   validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>
 }
 
@@ -328,8 +348,8 @@ type ViewExports = {
   readonly exports: readonly string[]
   readonly imports: readonly ImportRef[]
   readonly exportName: string
-  /** Opening-tag position of an element this view's program created. */
-  sourceOf(node: ValidatedTreeNode): ReturnType<Program["jsxElementSpan"]>
+  /** Opening tag and guest JSX invocations active at creation, nearest caller first. */
+  sourceOf(node: ValidatedTreeNode): JsxElementSpan | undefined
 }
 
 /** A validated tree and the cost of the guest call that produced it. */
@@ -582,6 +602,7 @@ export {
   withAbort,
 }
 export type {
+  JsxElementSpan,
   AcceptedSlot,
   Action,
   ActionDescriptor,
@@ -612,6 +633,7 @@ export type {
   InferProp,
   OptionalPropSchema,
   ParseTsxSectionsOptions,
+  PropInfo,
   PropSchema,
   PropShape,
   ReactRegistry,

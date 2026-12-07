@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { ValidatedTreeNode } from "@ts0/react"
 import { createGuestCss, InvalidClass, prefixedClasses } from "../src/guest-css"
+import { collectGuestFonts, guestFontIds, guestFonts } from "../src/guest-fonts"
 import { createStory } from "../src/story"
 import { executeTool } from "../src/story-tools"
 
@@ -60,8 +61,15 @@ describe("guest utilities", () => {
     ["p-[4px];", "Invalid class syntax"],
     ["p-4\\31", "Invalid class syntax"],
     ["font-[Inter]", "Forbidden CSS output"],
+    ["font-[Newsreader]", "Forbidden CSS output"],
+    ["font-['Inter']", "Forbidden CSS output"],
     ["font-[var(--x)]", "Forbidden CSS output"],
     ["font-[...]", "Forbidden CSS output"],
+    ["font-[650]", "Forbidden CSS output"],
+    ["[font-family:Newsreader]", "Forbidden CSS output"],
+    ["[FONT-FAMILY:Newsreader]", "Forbidden CSS output"],
+    ["@import", "Invalid class syntax"],
+    ["@font-face", "Invalid class syntax"],
     ["[animation:spin]", "Forbidden CSS output"],
     ["[animation:var(--x)]", "Forbidden CSS output"],
     ["[-webkit-animation:var(--x)]", "Forbidden CSS output"],
@@ -338,6 +346,63 @@ describe("guest utilities", () => {
     await expect(validate(node("line-clamp-7 columns-4"))).rejects.toThrow(
       "Unknown utility"
     )
+  })
+
+  it("generates one scoped font-family declaration for each curated font", async () => {
+    const validate = await createGuestCss()
+    expect(guestFontIds).toHaveLength(14)
+    for (const id of guestFontIds) {
+      expect(await validate(node(`font-${id}`))).toBe(
+        `.story-preview .guest\\:font-${id}{font-family:${guestFonts[id].family};}`
+      )
+    }
+  })
+
+  it("counts distinct curated fonts across elements and variants", async () => {
+    const validate = await createGuestCss()
+    const accepted = node("md:font-display font-serif font-sans font-mono", [
+      "Text",
+      node("dark:font-editorial hover:font-display"),
+      node("font-code md:dark:font-editorial"),
+    ])
+    const css = await validate(accepted)
+    expect(css).toContain("@media (min-width: 768px)")
+    expect(css).toContain(
+      ".story-preview .md\\:guest\\:font-display{font-family:Fraunces, Georgia, serif;}"
+    )
+    expect(css).toContain(".story-preview .dark\\:guest\\:font-editorial")
+    for (const system of ["serif", "sans", "mono"]) {
+      expect(css).toContain(
+        `.story-preview .guest\\:font-${system}{font-family:`
+      )
+    }
+    expect(collectGuestFonts(accepted)).toEqual([
+      "display",
+      "editorial",
+      "code",
+    ])
+    expect(collectGuestFonts(node("font-serif font-sans font-mono"))).toEqual(
+      []
+    )
+    expect(collectGuestFonts(null)).toEqual([])
+    const rejected = node("md:font-handwritten", [accepted])
+    await expect(validate(rejected)).rejects.toBeInstanceOf(InvalidClass)
+    await expect(validate(rejected)).rejects.toThrow(
+      "use at most 3 curated fonts in one story"
+    )
+    await expect(validate(accepted)).resolves.toBe(css)
+  })
+
+  it.each(["link", "style"])("rejects a guest <%s> tag", async (tag) => {
+    const story = await createStory("export const View = () => <div />")
+    const accepted = story.read()
+    await expect(
+      story.write(`export const View = () => <${tag} />`)
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining(`Unknown component "${tag}"`) },
+    })
+    expect(story.read()).toBe(accepted)
   })
 
   it("reuses equivalent accepted CSS and returns the same rejected verdict", async () => {

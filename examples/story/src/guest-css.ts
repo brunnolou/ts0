@@ -11,6 +11,14 @@ import {
   maxStoryTokens,
   maxTokenLength,
 } from "./guest-class-rules"
+import { classTokens, splitToken } from "./guest-class-tokens"
+import {
+  guestFontId,
+  guestFontIds,
+  guestFonts,
+  maxGuestFonts,
+} from "./guest-fonts"
+import type { GuestFontId } from "./guest-fonts"
 
 const prefix = "guest:"
 const scope = ".story-preview"
@@ -83,6 +91,10 @@ function gradientColor(raw: string, theme: Theme) {
 }
 
 const extraRules: readonly (readonly [Rule<Theme>[0], Rule<Theme>[1]])[] = [
+  ...guestFontIds.map<readonly [Rule<Theme>[0], Rule<Theme>[1]]>((id) => [
+    "font-" + id,
+    { "font-family": guestFonts[id].family },
+  ]),
   ["uppercase", { "text-transform": "uppercase" }],
   ["lowercase", { "text-transform": "lowercase" }],
   ["capitalize", { "text-transform": "capitalize" }],
@@ -257,22 +269,6 @@ class InvalidClass extends Error {
   }
 }
 
-function classTokens(className: string) {
-  return className.split(/[ \t\r\n\f]+/).filter(Boolean)
-}
-
-function splitToken(token: string) {
-  const bracket = token.indexOf("[")
-  const separator = token.lastIndexOf(":", bracket < 0 ? token.length : bracket)
-  const start = separator + 1
-  const negative = token[start] === "-"
-  return {
-    start,
-    signEnd: start + Number(negative),
-    utility: token.slice(start),
-  }
-}
-
 function prefixedToken(token: string) {
   const { signEnd } = splitToken(token)
   return token.slice(0, signEnd) + prefix + token.slice(signEnd)
@@ -403,6 +399,9 @@ function syntaxIssue(token: string): Issue | undefined {
       return invalidCustomProperty
     }
   }
+  if (utility.startsWith("font-[")) {
+    return unsafeOutput
+  }
 }
 
 function outputIssue(
@@ -427,7 +426,6 @@ function outputIssue(
     ) {
       return unsafeOutput
     }
-
     // Preset utilities may compose their own variables (opacity, shadows, stops).
     // A guest-authored declaration may only write to its own namespace.
     for (const [, name] of body.matchAll(/(?:^|;)\s*(--[^:;\s]*)\s*:/g)) {
@@ -543,6 +541,7 @@ async function createGuestCss() {
       generator = await makeGenerator()
     }
     const candidates = new Map<string, string>()
+    const fonts = new Set<GuestFontId>()
     for (const token of active) {
       if (issues.has(token)) {
         continue
@@ -556,9 +555,20 @@ async function createGuestCss() {
       const issue = verdicts.get(token)
       if (issue) {
         issues.set(token, issue)
-      } else {
-        candidates.set(prefixedToken(token), token)
+        continue
       }
+      const font = guestFontId(splitToken(token).utility)
+      if (font !== undefined && !fonts.has(font)) {
+        if (fonts.size === maxGuestFonts) {
+          issues.set(token, {
+            reason: "Limits",
+            hint: `use at most ${maxGuestFonts} curated fonts in one story`,
+          })
+          continue
+        }
+        fonts.add(font)
+      }
+      candidates.set(prefixedToken(token), token)
     }
     // UnoCSS caches CSS per token. Batch assembly preserves its rule and breakpoint order.
     const result = await generator.generate(new Set(candidates.keys()), {

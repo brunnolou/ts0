@@ -66,8 +66,12 @@ function executeTool(
   switch (name) {
     case "read_story":
       return run(toolDefinitions[name].inputSchema, () => {
-        const { source, metrics } = story.readForModel()
-        return { source, budget: metrics }
+        const { source, metrics, modules, moduleSources } = story.readForModel()
+        return {
+          source,
+          budget: metrics,
+          ...(modules.length > 0 && { modules: moduleSources }),
+        }
       })
     case "write_story":
     case "edit_story":
@@ -75,7 +79,7 @@ function executeTool(
         reportEdit(
           await ("source" in data
             ? story.writeFromAssistant(data.source, message)
-            : story.edit(data.find, data.replace, message))
+            : story.edit(data.find, data.replace, message, data.module))
         )
       )
     case "list_datasets":

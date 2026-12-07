@@ -1,11 +1,15 @@
 import type { CallMetrics, Data } from "@ts0/core"
 import { compileTsxView, formatRenderError, streamTsxView } from "@ts0/react"
+import type { JsxEdit } from "@ts0/core/source"
 import type { Action, TsxChunkSource, ValidatedTreeNode } from "@ts0/react"
 import { catalog } from "./catalog"
 import { datasets } from "./datasets"
 import { createGuestCss, InvalidClass } from "./guest-css"
+import { collectGuestFonts } from "./guest-fonts"
+import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
+import { carryInspections } from "./story-elements"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
 
@@ -15,23 +19,38 @@ type StoryError = {
   message: string
   line: number | null
   column: number | null
+  module?: string
 }
 // `kept` reports state carried across an edit. `skipped` counts revisions that
 // no longer admit and were passed over by undo or redo.
 type StoryFailure = { ok: false; error: StoryError }
 type StoryResult = { ok: true; kept?: true; skipped?: number } | StoryFailure
-type StoryChange = { source: string } | { find: string; replace: string }
-type StoryFrame = { readonly tree: StoryTree; readonly css: string }
+type StoryModules = Readonly<Record<string, string>>
+type StoryFiles = {
+  readonly source: string
+  readonly moduleSources: StoryModules
+}
+type StoryChange =
+  { source: string } | { find: string; replace: string; module?: string }
+type StoryFrame = {
+  readonly tree: StoryTree
+  readonly css: string
+  readonly fonts: readonly GuestFontId[]
+}
 type StoryProposal = {
   ok: true
   frame: StoryFrame
   current: () => boolean
   apply: () => Promise<StoryResult>
 }
-type StoryEdit = { assistant?: { message?: string } }
+type StoryEdit = {
+  direct?: { module?: string; edit: JsxEdit }
+  assistant?: { message?: string }
+}
 // A revision's state is admitted again whenever the revision is applied.
 type Revision = {
   readonly source: string
+  readonly modules?: StoryModules
   readonly state: unknown
   // The assistant message that produced it.
   readonly message?: string
@@ -46,6 +65,7 @@ const maxHistoryBytes = 512 * 1024
 const encoder = new TextEncoder()
 const data = { datasets }
 const emptyState = Object.freeze({})
+const emptyModules: StoryModules = Object.freeze({})
 const emptyStorySource =
   "export const View = () => <article><h1>Untitled story</h1></article>"
 
@@ -107,10 +127,11 @@ function mergeState(previous: StoryState, initial: StoryState) {
   )
 }
 
-function revisionBytes({ source, state }: Revision) {
+function revisionBytes({ source, state, modules }: Revision) {
   return (
     encoder.encode(source).byteLength +
-    encoder.encode(JSON.stringify(state)).byteLength
+    encoder.encode(JSON.stringify(state)).byteLength +
+    (modules ? encoder.encode(JSON.stringify(modules)).byteLength : 0)
   )
 }
 
@@ -131,8 +152,36 @@ function trimHistory(revisions: Revision[], at: number): History {
   return { revisions, at }
 }
 
-function compileStory(source: string) {
-  return compileTsxView(source, { catalog })
+function compileStory(source: string, modules: StoryModules) {
+  return compileTsxView(source, { catalog, modules, jsxCallSites: true })
+}
+
+function sourceAt(
+  { source, moduleSources }: StoryFiles,
+  module?: string
+): string | undefined {
+  return module === undefined
+    ? source
+    : Object.hasOwn(moduleSources, module)
+      ? moduleSources[module]
+      : undefined
+}
+
+function revisionSources(source: string, modules: StoryModules) {
+  return Object.keys(modules).length ? { source, modules } : { source }
+}
+
+function sameModules(previous: StoryModules, next: StoryModules) {
+  if (previous === next) {
+    return true
+  }
+  const names = Object.keys(previous)
+  return (
+    names.length === Object.keys(next).length &&
+    names.every(
+      (name) => Object.hasOwn(next, name) && previous[name] === next[name]
+    )
+  )
 }
 
 function hasActions(tree: ValidatedTreeNode): boolean {
@@ -179,13 +228,14 @@ function describeError(error: unknown, currentBudget: CallMetrics): StoryError {
     message: message + exportGuidance + budgetMessage,
     line: span?.line ?? null,
     column: span?.column ?? null,
+    ...(span?.module !== undefined && { module: span.module }),
   }
 }
 
-function errorText({ code, message, line, column }: StoryError) {
+function errorText({ code, message, line, column, module }: StoryError) {
   return line === null
     ? `${code} · ${message}`
-    : `${code} · ${line}:${column} · ${message}`
+    : `${code} · ${module === undefined ? "" : `${module}:`}${line}:${column} · ${message}`
 }
 
 function storyFailure(code: string, message: string): StoryFailure {
@@ -202,18 +252,28 @@ function staleStorySource() {
 async function createStory(
   source = seedSource,
   savedState?: unknown,
-  saved?: SavedHistory
+  saved?: SavedHistory,
+  modules?: StoryModules
 ) {
-  let view = compileStory(source)
+  const initialModules = modules ? Object.freeze({ ...modules }) : emptyModules
+  let view = compileStory(source, initialModules)
   const state = initialize(view, savedState)
   const validateClasses = await createGuestCss()
   let snapshot = {
-    ...(await evaluate(source, state, view, 0)),
-    history: synced(saved ?? { revisions: [{ source, state }], at: 0 }, state),
+    ...(await evaluate(source, initialModules, state, view, 0)),
+    history: synced(
+      saved ?? {
+        revisions: [{ ...revisionSources(source, initialModules), state }],
+        at: 0,
+      },
+      state
+    ),
   }
   let initialTree = savedState === undefined ? snapshot.tree : undefined
-  // The source the model last read or wrote. Another change makes it stale.
-  let seen = saved?.stale ? undefined : source
+  // The files the model last read or wrote. Another change makes them stale.
+  let seen: StoryFiles | undefined = saved?.stale
+    ? undefined
+    : { source, moduleSources: initialModules }
   const listeners = new Set<() => void>()
   let pending = Promise.resolve()
 
@@ -228,8 +288,14 @@ async function createStory(
     )
   }
 
+  async function admitStyles(tree: StoryTree) {
+    const css = await validateClasses(tree)
+    return { css, fonts: collectGuestFonts(tree) }
+  }
+
   async function evaluate(
     source: string,
+    moduleSources: StoryModules,
     state: StoryState,
     view: ReturnType<typeof compileStory>,
     revision: number,
@@ -247,12 +313,13 @@ async function createStory(
         "Views with action handlers must export initialState and reducer."
       )
     }
-    const css = await validateClasses(tree)
     return {
       source,
+      moduleSources,
+      modules: Object.keys(moduleSources),
       state,
       tree,
-      css,
+      ...(await admitStyles(tree)),
       renderMs,
       metrics,
       revision,
@@ -270,7 +337,10 @@ async function createStory(
     return result
   }
 
-  function publish(next: typeof snapshot) {
+  function publish(next: typeof snapshot, direct?: StoryEdit["direct"]) {
+    if (direct || next.revision === snapshot.revision) {
+      carryInspections(snapshot, next, direct)
+    }
     snapshot = next
     for (const listener of listeners) {
       listener()
@@ -278,10 +348,14 @@ async function createStory(
   }
 
   // Review uses the same admitted view and state that a commit publishes.
-  async function prepare(nextSource: string, edit?: StoryEdit) {
+  async function prepare(
+    nextSource: string,
+    moduleSources: StoryModules,
+    edit?: StoryEdit
+  ) {
     const base = snapshot
     try {
-      const nextView = compileStory(nextSource)
+      const nextView = compileStory(nextSource, moduleSources)
       const fresh = initialize(nextView)
       const revision = base.revision + 1
       let mergedView: Awaited<ReturnType<typeof evaluate>> | undefined
@@ -291,7 +365,13 @@ async function createStory(
             nextView.restoreState(mergeState(base.state, fresh))
           )
           if (JSON.stringify(merged) !== JSON.stringify(fresh)) {
-            mergedView = await evaluate(nextSource, merged, nextView, revision)
+            mergedView = await evaluate(
+              nextSource,
+              moduleSources,
+              merged,
+              nextView,
+              revision
+            )
           }
         } catch (error) {
           if (error instanceof InvalidClass) {
@@ -302,7 +382,8 @@ async function createStory(
       }
       const kept = mergedView !== undefined
       const next =
-        mergedView ?? (await evaluate(nextSource, fresh, nextView, revision))
+        mergedView ??
+        (await evaluate(nextSource, moduleSources, fresh, nextView, revision))
       // Kept state is compared on screen, fresh state against default views.
       let baseline = kept ? base.tree : initialTree
       if (edit && baseline === undefined) {
@@ -323,7 +404,7 @@ async function createStory(
       const current = () => snapshot === base
       return {
         ok: true as const,
-        frame: { tree: next.tree, css: next.css },
+        frame: { tree: next.tree, css: next.css, fonts: next.fonts },
         current,
         commit(): StoryResult {
           if (!current()) {
@@ -333,16 +414,20 @@ async function createStory(
           const history = trimHistory(
             [
               ...revisions.slice(0, at + 1),
-              { source: nextSource, state: next.state, ...edit?.assistant },
+              {
+                ...revisionSources(nextSource, moduleSources),
+                state: next.state,
+                ...edit?.assistant,
+              },
             ],
             at + 1
           )
           view = nextView
           initialTree = kept ? undefined : next.tree
           if (edit?.assistant) {
-            seen = nextSource
+            seen = { source: next.source, moduleSources: next.moduleSources }
           }
-          publish({ ...next, changes, history })
+          publish({ ...next, changes, history }, edit?.direct)
           return kept ? { ok: true, kept } : { ok: true }
         },
       }
@@ -352,20 +437,47 @@ async function createStory(
   }
 
   async function replace(nextSource: string, edit?: StoryEdit) {
-    const prepared = await prepare(nextSource, edit)
+    const prepared = await prepare(nextSource, snapshot.moduleSources, edit)
     return prepared.ok ? prepared.commit() : prepared
   }
 
+  function prepareFile(
+    source: string,
+    module: string | undefined,
+    edit: StoryEdit
+  ) {
+    return module === undefined
+      ? prepare(source, snapshot.moduleSources, edit)
+      : prepare(
+          snapshot.source,
+          Object.freeze({ ...snapshot.moduleSources, [module]: source }),
+          edit
+        )
+  }
+
+  function stale() {
+    return (
+      seen?.source !== snapshot.source ||
+      !sameModules(seen.moduleSources, snapshot.moduleSources)
+    )
+  }
+
   function prepareAssistant(change: StoryChange, message?: string) {
-    const { source } = snapshot
-    if (seen !== source) {
+    if (stale()) {
       return staleStorySource()
     }
     const edit = { assistant: { message } }
     if ("source" in change) {
-      return prepare(change.source, edit)
+      return prepareFile(change.source, undefined, edit)
     }
-    const { find, replace } = change
+    const { find, replace, module } = change
+    const source = sourceAt(snapshot, module)
+    if (source === undefined) {
+      return storyFailure(
+        "UNKNOWN_MODULE",
+        `No story module named "${module}".`
+      )
+    }
     const index = source.indexOf(find)
     if (!find || index < 0 || source.indexOf(find, index + 1) >= 0) {
       return storyFailure(
@@ -373,8 +485,9 @@ async function createStory(
         "Find must match one exact, nonempty span in the current source."
       )
     }
-    return prepare(
+    return prepareFile(
       source.slice(0, index) + replace + source.slice(index + find.length),
+      module,
       edit
     )
   }
@@ -400,17 +513,27 @@ async function createStory(
         index >= 0 && index < revisions.length;
         index += step, skipped++
       ) {
-        const { source } = revisions[index]
+        const { source, modules = emptyModules } = revisions[index]
+        const moduleSources = Object.isFrozen(modules)
+          ? modules
+          : Object.freeze({ ...modules })
         try {
-          const nextView = compileStory(source)
+          const nextView = compileStory(source, moduleSources)
           const revision = snapshot.revision + 1
           let next: Awaited<ReturnType<typeof evaluate>>
           try {
             const state = initialize(nextView, revisions[index].state)
-            next = await evaluate(source, state, nextView, revision)
+            next = await evaluate(
+              source,
+              moduleSources,
+              state,
+              nextView,
+              revision
+            )
           } catch {
             next = await evaluate(
               source,
+              moduleSources,
               initialize(nextView),
               nextView,
               revision
@@ -444,6 +567,62 @@ async function createStory(
     return enqueue(() => replace(nextSource))
   }
 
+  function writeFile(
+    module: string | undefined,
+    baseSource: string,
+    nextSource: string
+  ) {
+    return enqueue<StoryResult | undefined>(async () => {
+      const current = sourceAt(snapshot, module)
+      if (
+        current === undefined ||
+        current !== baseSource ||
+        nextSource === current
+      ) {
+        return
+      }
+      const prepared = await prepareFile(nextSource, module, {})
+      return prepared.ok ? prepared.commit() : prepared
+    })
+  }
+
+  // The editor holds source handles from this revision. A later source change
+  // invalidates those handles, even if the same coordinates still exist.
+  function editSource(
+    revision: number,
+    module: string | undefined,
+    update: () => JsxEdit | undefined
+  ) {
+    return enqueue<StoryDirectResult | undefined>(async () => {
+      const current = sourceAt(snapshot, module)
+      if (snapshot.revision !== revision || current === undefined) {
+        return
+      }
+      try {
+        const edit = update()
+        if (edit === undefined) {
+          return storyFailure(
+            "TEXT_NOT_LITERAL",
+            "This text is not written literally in the source. Ask the assistant to change it."
+          )
+        }
+        if (edit.source === current) {
+          return
+        }
+        const prepared = await prepareFile(edit.source, module, {
+          direct: { module, edit },
+        })
+        const result = prepared.ok ? prepared.commit() : prepared
+        if (!result.ok) {
+          return result
+        }
+        return { ...result, edit }
+      } catch (error) {
+        return { ok: false, error: describeError(error, snapshot.metrics) }
+      }
+    })
+  }
+
   function dispatch(revision: number, action: Action) {
     return enqueue<StoryResult | undefined>(async () => {
       if (snapshot.revision !== revision || view.reducer === undefined) {
@@ -454,6 +633,7 @@ async function createStory(
         publish({
           ...(await evaluate(
             snapshot.source,
+            snapshot.moduleSources,
             nextState,
             view,
             revision,
@@ -472,17 +652,22 @@ async function createStory(
   async function* preview(chunks: TsxChunkSource, signal: AbortSignal) {
     for await (const event of streamTsxView(chunks, {
       catalog,
+      modules: snapshot.moduleSources,
+      jsxCallSites: true,
       data,
       pending: "Pending",
       signal,
     })) {
       if (event.type === "frame" || event.type === "view") {
-        // A frame with a rejected class keeps the accepted styles.
-        const css = await validateClasses(event.tree).catch(() => snapshot.css)
+        // A frame with a rejected class keeps the accepted CSS and requests no fonts.
+        const styles = await admitStyles(event.tree).catch(() => ({
+          css: snapshot.css,
+          fonts: [],
+        }))
         if (signal.aborted) {
           return
         }
-        yield { tree: event.tree, css }
+        yield { tree: event.tree, ...styles }
       }
     }
   }
@@ -497,38 +682,27 @@ async function createStory(
     },
     // Read the source for the model, which makes it current again.
     readForModel() {
-      seen = snapshot.source
+      seen = { source: snapshot.source, moduleSources: snapshot.moduleSources }
       return snapshot
     },
     // Whether the source changed since the model last read or wrote it.
-    stale: () => seen !== snapshot.source,
+    stale,
     write,
+    writeFile,
+    editSource,
     editText(edit: TextEdit) {
-      return enqueue(() => {
-        const { revision, before, after } = edit
-        if (revision !== snapshot.revision || !after || after === before) {
-          return
-        }
-        let source: string | undefined
-        try {
-          source = replaceText(snapshot.source, edit)
-        } catch (error) {
-          // A pasted text can push the source past its limit.
-          return { ok: false, error: describeError(error, snapshot.metrics) }
-        }
-        return source === undefined
-          ? storyFailure(
-              "TEXT_NOT_LITERAL",
-              "This text is not written literally in the source. Ask the assistant to change it."
-            )
-          : replace(source, {})
-      })
+      if (!edit.after || edit.after === edit.before) {
+        return Promise.resolve(undefined)
+      }
+      return editSource(edit.revision, edit.module, () =>
+        replaceText(snapshot, edit)
+      )
     },
     writeFromAssistant(nextSource: string, message?: string) {
       return applyAssistant({ source: nextSource }, message)
     },
-    edit(find: string, replace: string, message?: string) {
-      return applyAssistant({ find, replace }, message)
+    edit(find: string, replace: string, message?: string, module?: string) {
+      return applyAssistant({ find, replace, module }, message)
     },
     propose(change: StoryChange, message: string) {
       return enqueue<StoryProposal | StoryFailure>(async () => {
@@ -561,6 +735,8 @@ async function createStory(
 type Story = Awaited<ReturnType<typeof createStory>>
 type StorySnapshot = ReturnType<Story["read"]>
 type StoryTree = ReturnType<ReturnType<typeof compileStory>["render"]>
+type StoryDirectResult =
+  (Extract<StoryResult, { ok: true }> & { edit: JsxEdit }) | StoryFailure
 
 export {
   createStory,
@@ -569,6 +745,7 @@ export {
   maxHistoryBytes,
   maxRevisions,
   seedSource,
+  sourceAt,
   staleStorySource,
   storyFailure,
 }
@@ -577,6 +754,8 @@ export type {
   StoryChange,
   StoryError,
   StoryFrame,
+  StoryDirectResult,
+  StoryFiles,
   StoryProposal,
   StoryResult,
   StorySnapshot,

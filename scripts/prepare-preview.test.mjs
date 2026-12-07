@@ -48,8 +48,25 @@ test("Pages headers and robots policy match both preview projects", (t) => {
   }
   const noindex = "X-Robots-Tag: noindex, nofollow"
   assert.deepEqual(headers("site/dist/"), {
-    "/*": [...lines(site["/(.*)"]), noindex],
+    "/*": [
+      ...lines(site["/(.*)"]),
+      ...lines(site["/((?!story(?:/|$)).*)"]),
+      noindex,
+    ],
+    "/story": lines(site["/story(/.*)?"], true),
+    "/story/*": lines(site["/story(/.*)?"], true),
   })
+  const sharedStoryCsp = app["/story.html"].find(
+    ({ key }) => key === "Content-Security-Policy"
+  )?.value
+  assert.match(
+    sharedStoryCsp,
+    /style-src 'self' https:\/\/fonts\.googleapis\.com\/css2/
+  )
+  assert.match(
+    sharedStoryCsp,
+    /font-src 'self' https:\/\/fonts\.gstatic\.com\/s\//
+  )
   assert.deepEqual(headers("examples/url-app/dist/"), {
     "/*": [...lines(app[String.raw`/((?!(?:page|story)\.html$).*)`]), noindex],
     "/page": lines(app["/page.html"], true),

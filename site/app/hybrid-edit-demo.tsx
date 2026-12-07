@@ -178,7 +178,10 @@ const components = {
   PinTag,
 } satisfies CatalogRegistry<typeof catalog>
 
-function compilePreview(source: string) {
+function compilePreview(
+  source: string,
+  elements = jsxElements(source, { jsx: true })
+) {
   const view = compileTsxView(source, {
     catalog,
     modules: { "lib:alert": alertModuleSource },
@@ -197,8 +200,18 @@ function compilePreview(source: string) {
   ) {
     throw new Error("Expected an alert card rendered from a page call site.")
   }
+  const usage = elements.find(
+    (element) =>
+      element.name === "AlertCard" &&
+      element.line === callSite.line &&
+      element.column === callSite.column
+  )
+  if (!usage) {
+    throw new Error("The editable card is missing its page usage.")
+  }
   return {
     source,
+    usage,
     span: { ...span, callSite },
     preview: renderTree(tree, components),
   }
@@ -255,17 +268,9 @@ function HybridEditDemo({ example }: { example: LabExample }) {
   const edit: EditProp = (key, value) => {
     try {
       const start = performance.now()
-      const { callSite } = revision.span
-      const usage = jsxElements(revision.source, { jsx: true }).find(
-        (element) =>
-          element.name === "AlertCard" &&
-          element.line === callSite.line &&
-          element.column === callSite.column
-      )
-      if (!usage) {
-        throw new Error("The editable card is missing its page usage.")
-      }
-      const next = compilePreview(setLiteralProp(usage, key, value))
+      const { usage } = revision
+      const change = setLiteralProp(usage, key, value)
+      const next = compilePreview(change.source, change.elements)
       const ms = performance.now() - start
       setRevision(next)
       setChange({ line: usage.line, ms })

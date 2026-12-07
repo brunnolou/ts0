@@ -1,5 +1,15 @@
+import type { SourceSpan } from "@ts0/core"
+import type { JsxElementSpan } from "@ts0/react"
 import { renderTree } from "@ts0/react"
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type {
   ClipboardEvent,
   FocusEvent,
@@ -7,29 +17,78 @@ import type {
   MouseEvent,
 } from "react"
 import { components } from "./components"
+import { loadGuestFonts } from "./guest-fonts"
 import { errorText } from "./story"
 import type { Story, StoryError, StorySnapshot } from "./story"
 import { markStoryTree } from "./story-changes"
+import type { StorySites } from "./story-changes"
+import { elementAt, literalText } from "./story-elements"
 import type { StoryDraft } from "./story-preview"
 import type { TextEdit } from "./text-edit"
 
 type Inspector = {
+  selected?: {
+    readonly site?: string
+    readonly origin: JsxElementSpan
+    readonly active?: SourceSpan
+  }
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
-  onHover: (line: number | undefined) => void
-  onPick: (line: number) => void
+  onHover: (position: JsxElementSpan | undefined) => void
+  onPick: (position: JsxElementSpan, site?: string) => void
+}
+
+function sameSpan(a: SourceSpan, b: SourceSpan) {
+  return a.line === b.line && a.column === b.column && a.module === b.module
+}
+
+function sameOrigin(a: JsxElementSpan, b: JsxElementSpan) {
+  if (!sameSpan(a, b)) {
+    return false
+  }
+  const left = a.callSites ?? []
+  const right = b.callSites ?? []
+  return (
+    left.length === right.length &&
+    left.every((site, index) => sameSpan(site, right[index]!))
+  )
+}
+
+function storySite(
+  sites: StorySites,
+  selected: NonNullable<Inspector["selected"]>
+) {
+  // Edits can shift generated IDs, so confirm the ID still points to this origin.
+  const exact =
+    selected.site === undefined ? undefined : sites.get(selected.site)
+  if (exact && sameOrigin(exact.position, selected.origin)) {
+    return exact
+  }
+  for (const site of sites.values()) {
+    if (sameOrigin(site.position, selected.origin)) {
+      return site
+    }
+  }
+}
+
+function matchesTarget(span: JsxElementSpan, target: SourceSpan) {
+  return (
+    sameSpan(span, target) ||
+    (span.callSites?.some((site) => sameSpan(site, target)) ?? false)
+  )
 }
 
 function markedElement(event: MouseEvent) {
   const target = event.target
   return target instanceof Element
-    ? target.closest<HTMLElement | SVGElement>("[data-story-line]")
+    ? target.closest<HTMLElement | SVGElement>("[data-story-site]")
     : null
 }
 
 // Keep React's original text nodes intact while the browser owns the edit.
 function startTextEdit(
   element: HTMLElement,
+  position: JsxElementSpan,
   revision: number,
   onEdit: Inspector["onEdit"]
 ) {
@@ -58,8 +117,9 @@ function startTextEdit(
       restore()
       onEdit({
         revision,
-        line: Number(element.dataset.storyLine),
-        column: Number(element.dataset.storyColumn),
+        module: position.module,
+        line: position.line,
+        column: position.column,
         before,
         after,
       })
@@ -84,10 +144,12 @@ function useStoryReport(
   // A streamed frame is shown in place of the report, inert and unmarked.
   const frame = draft?.frame
   const drafting = frame !== undefined
-  const inspected = useRef<HTMLElement | SVGElement | null>(null)
+  const hovered = useRef<HTMLElement | SVGElement | null>(null)
+  const previewNode = useRef<HTMLDivElement | null>(null)
   // Runs again when the report replaces a draft, so its marks are observed.
   const observeChanges = useCallback(
     (preview: HTMLDivElement | null) => {
+      previewNode.current = preview
       if (!preview || drafting || !changes?.size) {
         return
       }
@@ -122,53 +184,127 @@ function useStoryReport(
   useLayoutEffect(() => {
     sheet.replaceSync(css)
   }, [sheet, css])
-  function report(error: StoryError | null) {
-    if (story.read().revision === revision) {
-      if (error) {
-        errorReports.current++
+  const fonts = frame?.fonts ?? snapshot.fonts
+  useEffect(() => {
+    loadGuestFonts(fonts)
+  }, [fonts])
+  const report = useCallback(
+    (error: StoryError | null) => {
+      if (story.read().revision === revision) {
+        if (error) {
+          errorReports.current++
+        }
+        setFailure(error && { revision, error })
       }
-      setFailure(error && { revision, error })
+    },
+    [story, revision]
+  )
+  const { preview, sites } = useMemo(() => {
+    const sites: StorySites = new Map()
+    if (frame) {
+      return { preview: renderTree(frame.tree, components), sites }
     }
-  }
-  const preview = frame
-    ? renderTree(frame.tree, components)
-    : renderTree(tree, components, {
-        onError: ({ code, message, span }) =>
-          report({
-            code,
-            message,
-            line: span?.line ?? null,
-            column: span?.column ?? null,
-          }),
-        onAction: (action) => {
-          const reportsAtDispatch = errorReports.current
-          void story.dispatch(revision, action).then((result) => {
-            if (!result) {
-              return
-            }
-            if (!result.ok) {
-              report(result.error)
-            } else if (errorReports.current === reportsAtDispatch) {
-              report(null)
-            }
-          })
-        },
-      })
+    const rendered = renderTree(tree, components, {
+      onError: ({ code, message, span }) =>
+        report({
+          code,
+          message,
+          line: span?.line ?? null,
+          column: span?.column ?? null,
+          module: span?.module,
+        }),
+      onAction: (action) => {
+        const reportsAtDispatch = errorReports.current
+        void story.dispatch(revision, action).then((result) => {
+          if (!result) {
+            return
+          }
+          if (!result.ok) {
+            report(result.error)
+          } else if (errorReports.current === reportsAtDispatch) {
+            report(null)
+          }
+        })
+      },
+    })
+    return {
+      preview: markStoryTree(tree, rendered, changes, sourceOf, sites),
+      sites,
+    }
+  }, [frame, tree, changes, sourceOf, story, revision, report])
 
-  function inspect(element: HTMLElement | SVGElement | null) {
-    if (inspected.current !== element) {
-      inspected.current?.removeAttribute("data-story-inspected")
-      element?.setAttribute("data-story-inspected", "")
-      inspected.current = element
+  function hoverElement(element: HTMLElement | SVGElement | null) {
+    if (hovered.current !== element) {
+      hovered.current?.removeAttribute("data-story-hovered")
+      element?.setAttribute("data-story-hovered", "")
+      hovered.current = element
     }
-    return element === null ? undefined : Number(element.dataset.storyLine)
+    return element
+      ? sites.get(element.dataset.storySite ?? "")?.position
+      : undefined
   }
   const inspecting = inspector !== undefined && frame === undefined
+  const selected = inspector?.selected
+  const selectedSite = useMemo(
+    () => selected && storySite(sites, selected),
+    [sites, selected]
+  )
   useLayoutEffect(() => {
     if (!inspecting) {
-      inspect(null)
+      hoverElement(null)
     }
   }, [inspecting])
+  useLayoutEffect(() => {
+    const container = previewNode.current
+    if (!container || !inspecting || drafting || !selected) {
+      return
+    }
+    const nodes = [
+      ...container.querySelectorAll<HTMLElement | SVGElement>(
+        "[data-story-site]"
+      ),
+    ]
+    const inspectedNode =
+      selectedSite &&
+      nodes.find(
+        (node) => sites.get(node.dataset.storySite ?? "") === selectedSite
+      )
+    inspectedNode?.setAttribute("data-story-inspected", "")
+    const markedInstances: (HTMLElement | SVGElement)[] = []
+    const target = selected.active
+    if (target) {
+      const matched = new Set<Element>()
+      for (const node of nodes) {
+        const span = sites.get(node.dataset.storySite ?? "")?.position
+        if (!span || !matchesTarget(span, target)) {
+          continue
+        }
+        let parent = node.parentElement
+        let nested = false
+        while (parent && parent !== container) {
+          if (matched.has(parent)) {
+            nested = true
+            break
+          }
+          parent = parent.parentElement
+        }
+        if (nested) {
+          continue
+        }
+        matched.add(node)
+        if (node !== inspectedNode) {
+          node.setAttribute("data-story-instance", "")
+          markedInstances.push(node)
+        }
+      }
+    }
+    return () => {
+      inspectedNode?.removeAttribute("data-story-inspected")
+      for (const node of markedInstances) {
+        node.removeAttribute("data-story-instance")
+      }
+    }
+  }, [inspecting, drafting, sites, selected, selectedSite, revision])
   const editing = useRef<ReturnType<typeof startTextEdit> | null>(null)
   const onEditingChange = inspector?.onEditingChange
   useLayoutEffect(
@@ -192,18 +328,32 @@ function useStoryReport(
   const inspection = inspecting && {
     "data-inspecting": "",
     onMouseOver: (event: MouseEvent) =>
-      inspector.onHover(inspect(markedElement(event))),
-    onMouseLeave: () => inspector.onHover(inspect(null)),
+      inspector.onHover(hoverElement(markedElement(event))),
+    onMouseLeave: () => inspector.onHover(hoverElement(null)),
     onDoubleClickCapture: (event: MouseEvent) => {
       const element = markedElement(event)
+      const position =
+        element && sites.get(element.dataset.storySite ?? "")?.position
       if (
+        position &&
         element instanceof HTMLElement &&
         !element.childElementCount &&
         element.textContent &&
         !editing.current
       ) {
+        if (
+          literalText(elementAt(snapshot, position))?.value !==
+          element.textContent
+        ) {
+          return
+        }
         event.preventDefault()
-        editing.current = startTextEdit(element, revision, inspector.onEdit)
+        editing.current = startTextEdit(
+          element,
+          position,
+          revision,
+          inspector.onEdit
+        )
         inspector.onEditingChange(true)
       }
     },
@@ -257,15 +407,16 @@ function useStoryReport(
       if (event.target === editing.current?.element) {
         return
       }
-      const line = inspect(markedElement(event))
-      if (line !== undefined) {
-        inspector.onPick(line)
+      const target = markedElement(event)
+      const position = hoverElement(target)
+      if (position) {
+        inspector.onPick(position, target?.dataset.storySite)
       }
     },
   }
 
   const diagnostic = frame ? undefined : (error ?? resetError)
-  return (
+  const reportElement = (
     <>
       {diagnostic && (
         <p className="inline-error" role="alert">
@@ -279,16 +430,11 @@ function useStoryReport(
         data-draft={frame ? "" : undefined}
         {...inspection}
       >
-        {frame ? (
-          preview
-        ) : (
-          <Fragment key={revision}>
-            {markStoryTree(tree, preview, changes, sourceOf)}
-          </Fragment>
-        )}
+        {frame ? preview : <Fragment key={revision}>{preview}</Fragment>}
       </div>
     </>
   )
+  return { report: reportElement, inspectedNode: selectedSite?.node }
 }
 
 export { useStoryReport }

@@ -7,7 +7,7 @@ import {
   readLiteralValue,
   readPreviewInputs,
 } from "./boundary.js"
-import { computeSpan, isTrojanSource, makeError, Ts0Error } from "./errors.js"
+import { computeSpan, isTrojanSource, makeError } from "./errors.js"
 import type {
   CompileOptions,
   PreviewOptions,
@@ -16,7 +16,7 @@ import type {
   SourceSpan,
 } from "./errors.js"
 import { parse, parsePrefix } from "./parse.js"
-import { isJsxName, scan, scanPrefix } from "./scan.js"
+import { cookJsxText, isJsxName, scan, scanPrefix } from "./scan.js"
 
 /**
  * Measures the syntax of a source that is still being written, such as a
@@ -65,34 +65,44 @@ function compilePreview(source: string, options?: PreviewOptions): Program {
 }
 
 type LiteralValue = string | number | boolean | null
+type JsxAttribute =
+  | {
+      readonly key: string
+      readonly kind: "literal"
+      readonly value: LiteralValue
+    }
+  | { readonly key: string; readonly kind: "dynamic" | "reserved" }
+
+type JsxLiteral = {
+  readonly value: LiteralValue
+  readonly start: number
+  readonly end: number
+}
+
 type JsxElement = SourceSpan & {
   readonly name: string
   readonly start: number
   readonly end: number
   readonly endLine: number
   readonly endColumn: number
+  /** Named attributes in written order, including duplicates. */
+  readonly attributes: readonly JsxAttribute[]
+  readonly literalChildren: readonly JsxLiteral[]
+  /** First spread or duplicate that blocks literal prop edits. */
+  readonly propEditsBlocked?: "spread" | "duplicate"
+  /** Structural eligibility. A submitted edit still checks the full syntax and limits. */
+  readonly removeBlocked?: "not-direct-child" | "adjacent-text"
 }
-type PropKind = "literal" | "dynamic" | "reserved"
-type JsxElementCapabilities = {
-  /** Written attributes by key, or null when a spread or duplicate blocks all prop edits. */
-  readonly props: Readonly<Record<string, PropKind | undefined>> | null
-  readonly canRemove: boolean
-  canSetLiteralProp(key: string, value: LiteralValue | undefined): boolean
-  canRenameElement(name: string): boolean
-  canReplaceElement(jsx: string): boolean
-}
-type JsxLiteral = {
-  readonly element: JsxElement
-  readonly value: LiteralValue
-  readonly start: number
-  readonly end: number
-} & (
-  | { readonly kind: "prop"; readonly key: string }
-  | { readonly kind: "child"; readonly key?: never }
-)
 
-// Only frozen handles issued by the parser authorize edits to their snapshot.
-const knownLiterals = new WeakSet<JsxLiteral>()
+type JsxEdit = {
+  readonly source: string
+  /** Named elements in the validated result, in opening-tag order. */
+  readonly elements: readonly JsxElement[]
+  /** Updated handle for an original handle from this inspection. Removed elements and replaced descendants return undefined. */
+  elementOf(original: JsxElement): JsxElement | undefined
+}
+
+const literalOwners = new WeakMap<JsxLiteral, JsxElement>()
 
 type Attribute = {
   start: number
@@ -100,17 +110,17 @@ type Attribute = {
   literal?: { start: number; value: LiteralValue }
 }
 type ElementSource = {
-  snapshot: { source: string; limits: ResolvedLimits; count: number }
+  snapshot: {
+    source: string
+    limits: ResolvedLimits
+    elements: readonly JsxElement[]
+  }
   index: number
   after: number
-  directChild: boolean
   nameStart: number
   nameEnd: number
   closing?: { start: number; end: number }
-  textBefore?: string
-  textAfter?: string
   attributes: Map<string, Attribute>
-  ambiguous: boolean
   insert: number
 }
 const elementSources = new WeakMap<JsxElement, ElementSource>()
@@ -118,13 +128,12 @@ type SourceOptions = Pick<CompileOptions, "jsx" | "limits">
 
 function inspectJsx(
   source: string,
-  { limits, jsx }: { limits: ResolvedLimits; jsx: boolean },
-  literals?: JsxLiteral[]
+  { limits, jsx }: { limits: ResolvedLimits; jsx: boolean }
 ) {
   const scanned = scan(source, limits, jsx)
-  const snapshot = { source, limits, count: 0 }
   const { tokens } = scanned
   const elements: JsxElement[] = []
+  const snapshot = { source, limits, elements }
   let previous = 0
   let line = 1
   let column = 1
@@ -139,7 +148,11 @@ function inspectJsx(
     const start = tokens[open]!.start
     const nameEnd = tokens[lastName]!.end
     advance(start)
+    const attributes: JsxAttribute[] = []
+    const literalChildren: JsxLiteral[] = []
     const element = {
+      attributes,
+      literalChildren,
       name,
       line,
       column,
@@ -152,46 +165,42 @@ function inspectJsx(
       snapshot,
       index: elements.length,
       after: 0,
-      directChild,
       nameStart: tokens[open + 1]!.start,
       nameEnd,
       attributes: new Map(),
       insert: nameEnd,
-      ambiguous: false,
     }
     elements.push(element)
     elementSources.set(element, info)
+    let propEditsBlocked: JsxElement["propEditsBlocked"]
     let pending: Attribute["literal"]
     return {
       literal(value, start, end, key) {
         if (key !== undefined) {
           pending = { value, start }
-        }
-        if (literals !== undefined) {
-          const position =
-            key === undefined
-              ? { kind: "child" as const }
-              : { kind: "prop" as const, key }
-          const literal = Object.freeze({
-            element,
-            ...position,
-            value,
-            start,
-            end,
-          })
-          knownLiterals.add(literal)
-          literals.push(literal)
+        } else {
+          const literal = Object.freeze({ value, start, end })
+          literalOwners.set(literal, element)
+          literalChildren.push(literal)
         }
       },
       attribute(key, start, end) {
         info.insert = end
-        if (key === undefined || info.attributes.has(key)) {
-          info.ambiguous = true
+        if (key === undefined) {
+          propEditsBlocked ??= "spread"
         } else {
-          // A bare attribute has an implicit true value and no value token.
+          if (info.attributes.has(key)) {
+            propEditsBlocked ??= "duplicate"
+          }
           const literal =
             start + key.length === end ? { start: end, value: true } : pending
           info.attributes.set(key, { start, end, literal })
+          const attr: JsxAttribute = isReservedProp(key)
+            ? { key, kind: "reserved" }
+            : literal
+              ? { key, kind: "literal", value: literal.value }
+              : { key, kind: "dynamic" }
+          attributes.push(Object.freeze(attr))
         }
         pending = undefined
       },
@@ -204,22 +213,42 @@ function inspectJsx(
             end: tokens[last - 1]!.end,
           }
         }
-        const before = tokens[open - 1]
-        const after = tokens[last + 1]
-        if (before?.kind === "jsxText") {
-          info.textBefore = before.value as string
-        }
-        if (after?.kind === "jsxText") {
-          info.textAfter = after.value as string
+        let removeBlocked: JsxElement["removeBlocked"]
+        if (!directChild) {
+          removeBlocked = "not-direct-child"
+        } else {
+          const before = tokens[open - 1]!
+          const after = tokens[last + 1]!
+          const left = before.kind === "jsxText"
+          const right = after.kind === "jsxText"
+          // The scanner omits whitespace-only runs that cook to the empty string.
+          const from = left ? before.start : before.end
+          const to = right ? after.end : after.start
+          if (
+            (left && right) ||
+            (from < start &&
+              end < to &&
+              cookJsxText(source.slice(from, start) + source.slice(end, to)) !==
+                (left ? before.value : right ? after.value : ""))
+          ) {
+            removeBlocked = "adjacent-text"
+          }
         }
         info.after = elements.length
         advance(end)
-        Object.assign(element, { end, endLine: line, endColumn: column })
+        Object.assign(element, {
+          end,
+          endLine: line,
+          endColumn: column,
+          propEditsBlocked,
+          removeBlocked,
+        })
+        Object.freeze(attributes)
+        Object.freeze(literalChildren)
         Object.freeze(element)
       },
     }
   })
-  snapshot.count = elements.length
   return Object.freeze(elements)
 }
 
@@ -231,19 +260,9 @@ function jsxElements(
   return inspectJsx(source, readCompileInputs(source, options))
 }
 
-/** Collects literal JSX positions from a complete source, without binding it. Pass `{ jsx: true }` for TSX. */
-function jsxLiterals(
-  source: string,
-  options?: SourceOptions
-): readonly JsxLiteral[] {
-  const literals: JsxLiteral[] = []
-  inspectJsx(source, readCompileInputs(source, options), literals)
-  return Object.freeze(literals)
-}
-
 function writeLiteral(
   raw: string,
-  kind: JsxLiteral["kind"],
+  kind: "prop" | "child",
   value: LiteralValue
 ): string {
   const json = Object.is(value, -0) ? "-0" : JSON.stringify(value)
@@ -275,25 +294,30 @@ function writeLiteral(
   )
 }
 
-/** Returns the source of a `jsxLiterals` literal with that literal replaced by a primitive that reads back unchanged. */
-function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string {
-  if (!knownLiterals.has(literal)) {
+/** Replace one literal child of a named JSX element in its source snapshot. */
+function replaceLiteral(literal: JsxLiteral, value: LiteralValue): JsxEdit {
+  const owner = literalOwners.get(literal)
+  if (owner === undefined) {
     throw makeError(
       "INVALID_INPUT",
-      "Pass a literal that jsxLiterals returned."
+      "Pass a literal from an element's literalChildren."
     )
   }
-  const { source, limits } = elementSources.get(literal.element)!.snapshot
+  const info = requireElement(owner)
+  const { source, limits } = info.snapshot
   const written = readLiteralValue(value)
   if (typeof written === "string") {
     checkLength(written.length, limits)
   }
-  const { start, end, kind } = literal
-  const replacement = writeLiteral(source.slice(start, end), kind, written)
+  const { start, end } = literal
+  const replacement = writeLiteral(source.slice(start, end), "child", written)
   const result = source.slice(0, start) + replacement + source.slice(end)
   checkLength(result.length, limits)
-  parse(result, scan(result, limits, true), limits, true)
-  return result
+  const elements = inspectJsx(result, { jsx: true, limits })
+  if (elements.length !== info.snapshot.elements.length) {
+    throw makeError("INVALID_INPUT", "The JSX child edit did not round-trip.")
+  }
+  return editResult(result, elements, info)
 }
 
 function requireElement(element: JsxElement): ElementSource {
@@ -305,6 +329,36 @@ function requireElement(element: JsxElement): ElementSource {
     )
   }
   return info
+}
+
+function editResult(
+  source: string,
+  elements: readonly JsxElement[],
+  target: ElementSource,
+  subtree?: "removed" | "replaced"
+): JsxEdit {
+  return Object.freeze({
+    source,
+    elements,
+    elementOf(original: JsxElement) {
+      const { snapshot, index } = requireElement(original)
+      if (snapshot !== target.snapshot) {
+        throw makeError(
+          "INVALID_INPUT",
+          "Pass an element from the edited inspection."
+        )
+      }
+      if (subtree && index >= target.index) {
+        if (index >= target.after) {
+          return elements[index + elements.length - snapshot.elements.length]
+        }
+        if (subtree === "removed" || index !== target.index) {
+          return undefined
+        }
+      }
+      return elements[index]
+    },
+  })
 }
 
 function checkLength(length: number, limits: ResolvedLimits): void {
@@ -322,9 +376,9 @@ function setLiteralProp(
   element: JsxElement,
   key: string,
   value: LiteralValue | undefined
-): string {
+): JsxEdit {
   const info = requireElement(element)
-  const { source, limits, count } = info.snapshot
+  const { source, limits, elements: original } = info.snapshot
   assertString(key, "key")
   if (
     key.length > limits.maxSourceLength ||
@@ -334,7 +388,10 @@ function setLiteralProp(
     throw makeError("INVALID_INPUT", "Expected an editable JSX attribute name.")
   }
   const attr = info.attributes.get(key)
-  if (info.ambiguous || (attr !== undefined && attr.literal === undefined)) {
+  if (
+    element.propEditsBlocked ||
+    (attr !== undefined && attr.literal === undefined)
+  ) {
     throw makeError(
       "INVALID_INPUT",
       "A literal prop edit requires an unambiguous literal or absent attribute."
@@ -350,8 +407,8 @@ function setLiteralProp(
   const end = attr?.end ?? info.insert
   let replacement = ""
   if (value === undefined) {
-    if (attr === undefined) {
-      return source
+    if (!attr) {
+      return editResult(source, original, info)
     }
     // Keep a separator when the following attribute abuts this one.
     if (!isJsxName(source.charAt(end))) {
@@ -375,11 +432,12 @@ function setLiteralProp(
   const result = source.slice(0, start) + replacement + source.slice(end)
   checkLength(result.length, limits)
   const elements = inspectJsx(result, { jsx: true, limits })
-  const target = elements.find((candidate) => candidate.start === element.start)
+  const target = elements[info.index]
   const updated = target && elementSources.get(target)!.attributes.get(key)
   if (
-    elements.length !== count ||
-    target?.name !== element.name ||
+    elements.length !== original.length ||
+    target?.start !== element.start ||
+    target.name !== element.name ||
     (value === undefined
       ? updated !== undefined
       : !Object.is(updated?.literal?.value, value))
@@ -389,13 +447,13 @@ function setLiteralProp(
       "The JSX attribute edit did not round-trip."
     )
   }
-  return result
+  return editResult(result, elements, info)
 }
 
 /** Rename the opening and closing tags of a named element in its source snapshot. */
-function renameElement(element: JsxElement, name: string): string {
-  const { snapshot, index, nameStart, nameEnd, closing } =
-    requireElement(element)
+function renameElement(element: JsxElement, name: string): JsxEdit {
+  const info = requireElement(element)
+  const { snapshot, index, nameStart, nameEnd, closing } = info
   const { source, limits } = snapshot
   assertString(name, "name")
   checkLength(name.length, limits)
@@ -411,19 +469,19 @@ function renameElement(element: JsxElement, name: string): string {
   checkLength(result.length, limits)
   const updated = inspectJsx(result, { jsx: true, limits })
   if (
-    updated.length !== snapshot.count ||
+    updated.length !== snapshot.elements.length ||
     updated[index]?.name !== name ||
     updated[index]?.start !== element.start
   ) {
     throw makeError("INVALID_INPUT", "The JSX tag rename did not round-trip.")
   }
-  return result
+  return editResult(result, updated, info)
 }
 
 /** Replace an element in its source snapshot with exactly one complete named JSX element. */
-function replaceElement(element: JsxElement, jsx: string): string {
+function replaceElement(element: JsxElement, jsx: string): JsxEdit {
   const info = requireElement(element)
-  const { source, limits, count } = info.snapshot
+  const { source, limits, elements: original } = info.snapshot
   assertString(jsx, "jsx")
   checkLength(
     source.length - (element.end - element.start) + jsx.length,
@@ -436,99 +494,46 @@ function replaceElement(element: JsxElement, jsx: string): string {
   if (
     target?.start !== element.start ||
     target.end !== element.start + jsx.length ||
-    elements.length - elementSources.get(target)!.after !== count - info.after
+    elements.length - elementSources.get(target)!.after !==
+      original.length - info.after
   ) {
     throw makeError("INVALID_INPUT", "Expected exactly one named JSX element.")
   }
-  return result
+  return editResult(result, elements, info, "replaced")
 }
 
 /** Remove a direct JSX child in its source snapshot, preserving all neighboring text children. */
-function removeElement(element: JsxElement): string {
-  const { snapshot, directChild, textBefore, textAfter } =
-    requireElement(element)
-  if (!directChild) {
+function removeElement(element: JsxElement): JsxEdit {
+  const info = requireElement(element)
+  if (element.removeBlocked === "not-direct-child") {
     throw makeError("INVALID_INPUT", "Only direct JSX children can be removed.")
   }
-  const { source, limits } = snapshot
-  const result = source.slice(0, element.start) + source.slice(element.end)
-  const scanned = scan(result, limits, true)
-  parse(result, scanned, limits, true)
-  // After deletion the scanner can cook the two sides as one JSX text run.
-  const neighbor = scanned.tokens.find(
-    (t) =>
-      t.kind === "jsxText" && t.start <= element.start && t.end >= element.start
-  )
-  if (
-    (textBefore !== undefined && textAfter !== undefined) ||
-    neighbor?.value !== (textBefore ?? textAfter)
-  ) {
+  if (element.removeBlocked === "adjacent-text") {
     throw makeError(
       "INVALID_INPUT",
       "Removing this child would change adjacent JSX text."
     )
   }
-  return result
-}
-
-// Edits are pure. Checking the actual edit includes contextual parsing and the
-// snapshot's limits without maintaining a second set of acceptance rules.
-function acceptsEdit(edit: () => string): boolean {
-  try {
-    edit()
-    return true
-  } catch (error) {
-    if (error instanceof Ts0Error) {
-      return false
-    }
-    throw error
+  const { source, limits, elements: original } = info.snapshot
+  const result = source.slice(0, element.start) + source.slice(element.end)
+  const elements = inspectJsx(result, { jsx: true, limits })
+  if (elements.length !== original.length - (info.after - info.index)) {
+    throw makeError(
+      "INVALID_INPUT",
+      "The JSX child removal did not round-trip."
+    )
   }
-}
-
-/** Inspect one original handle and preflight edits against its complete snapshot. */
-function jsxElementCapabilities(element: JsxElement): JsxElementCapabilities {
-  const info = requireElement(element)
-  let props: Record<string, PropKind | undefined> | null = null
-  if (!info.ambiguous) {
-    props = Object.create(null) as Record<string, PropKind | undefined>
-    for (const [key, attr] of info.attributes) {
-      props[key] = isReservedProp(key)
-        ? "reserved"
-        : attr.literal === undefined
-          ? "dynamic"
-          : "literal"
-    }
-    Object.freeze(props)
-  }
-  let removable: boolean | undefined
-  return Object.freeze({
-    props,
-    get canRemove() {
-      return (removable ??=
-        info.directChild && acceptsEdit(() => removeElement(element)))
-    },
-    canSetLiteralProp(...args: [key: string, value: LiteralValue | undefined]) {
-      return acceptsEdit(() => setLiteralProp(element, ...args))
-    },
-    canRenameElement(name: string) {
-      return acceptsEdit(() => renameElement(element, name))
-    },
-    canReplaceElement(jsx: string) {
-      return acceptsEdit(() => replaceElement(element, jsx))
-    },
-  })
+  return editResult(result, elements, info, "removed")
 }
 
 export {
   compilePreview,
   declarationPrefixLength,
-  jsxElementCapabilities,
   jsxElements,
-  jsxLiterals,
   removeElement,
   renameElement,
   replaceElement,
   replaceLiteral,
   setLiteralProp,
 }
-export type { JsxElement, JsxElementCapabilities, JsxLiteral, PreviewOptions }
+export type { JsxAttribute, JsxEdit, JsxElement, JsxLiteral, PreviewOptions }

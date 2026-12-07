@@ -11,6 +11,10 @@ const seedSource = await readFile(
   new URL("../src/seed-story.tsx", import.meta.url),
   "utf8"
 )
+const { headers } = JSON.parse(
+  await readFile(new URL("../../../vercel.json", import.meta.url), "utf8")
+)
+const storyHeaders = headers.find(({ source }) => source === "/story(/.*)?")
 const output = new URL("../output/", import.meta.url)
 execFileSync("pnpm", ["build", "--mode", "story-smoke"], {
   cwd: root,
@@ -33,10 +37,9 @@ const production = await preview({
   preview: {
     host: "127.0.0.1",
     port: 0,
-    headers: {
-      "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
-    },
+    headers: Object.fromEntries(
+      storyHeaders.headers.map(({ key, value }) => [key, value])
+    ),
   },
 })
 const productionUrl = production.resolvedUrls.local[0]
@@ -51,6 +54,13 @@ async function open(page) {
   })
   await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
   assert.equal(await page.locator(".recharts-surface").count(), 3)
+  assert.equal(await page.locator("head link[data-story-font]").count(), 0)
+}
+
+function optionValues(select) {
+  return select.evaluate((element) =>
+    Array.from(element.options, (option) => option.value)
+  )
 }
 
 async function exercise(page) {
@@ -198,12 +208,24 @@ async function exercise(page) {
 
   await page.getByRole("tab", { name: "Source" }).click()
   const sourceView = page.getByRole("region", { name: "Story source" })
-  await sourceView.getByText("function Figure(", { exact: false }).waitFor()
-  assert.equal(
-    await page.getByRole("textbox", { name: "Story source" }).count(),
-    0
+  const sourceInput = sourceView.getByRole("textbox", {
+    name: "Edit View.ts0.tsx",
+  })
+  await sourceInput.waitFor()
+  const initialSource = await sourceInput.inputValue()
+  assert.ok(initialSource.includes("function Figure("))
+  await sourceInput.fill(
+    initialSource.replace("The hours after sunset", "After sunset, edited")
   )
+  await sourceInput.blur()
   await page.getByRole("tab", { name: "Preview" }).click()
+  await page
+    .getByRole("heading", { name: "After sunset, edited", exact: true })
+    .waitFor()
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page
+    .getByRole("heading", { name: "The hours after sunset", exact: true })
+    .waitFor()
 
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
@@ -211,6 +233,44 @@ async function exercise(page) {
   const pane = inspector.getByRole("region", { name: "Story source" })
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
+  await slider.focus()
+  await page.getByRole("heading", { name: "The hours after sunset" }).click()
+  const chip = page.locator(".chat-selection")
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<Section\b/ })
+    .waitFor()
+  assert.equal(
+    await slider.evaluate((node) => node === document.activeElement),
+    true
+  )
+  const element = inspector.getByRole("region", { name: "Selected element" })
+  const usage = element.getByRole("button", {
+    name: /^Page usage\s*<Section>$/,
+  })
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.ok((await active.count()) > 1)
+  assert.match(
+    await active.first().textContent(),
+    /<Section title="The hours after sunset"/
+  )
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.ok((await page.locator("[data-story-instance]").count()) >= 1)
+  const headingDef = element.getByRole("button", {
+    name: /^Element definition\s*<h2>$/,
+  })
+  await headingDef.click()
+  assert.equal(await headingDef.getAttribute("aria-pressed"), "true")
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.ok((await page.locator("[data-story-instance]").count()) >= 2)
+  await usage.click()
+  assert.equal(
+    await element.getByRole("textbox", { name: "title" }).inputValue(),
+    "The hours after sunset"
+  )
+  await page.screenshot({
+    path: fileURLToPath(new URL("seed-inspector.png", output)),
+  })
   assert.equal(
     await inspector.evaluate((node) => node.closest(".workspace-canvas")),
     null
@@ -239,23 +299,43 @@ async function exercise(page) {
   assert.equal(await heading.getAttribute("contenteditable"), null)
   assert.ok(!(await savedSource(page)).includes(title))
   await page.locator("figure figcaption").first().hover()
-  assert.match(await active.textContent(), /<figcaption /)
+  assert.match(await active.first().textContent(), /<figcaption /)
   await sparkline.locator("circle").hover()
-  assert.match(await active.textContent(), /<circle/)
+  assert.match(await active.first().textContent(), /<circle/)
   await zone("Harbor", true).click()
-  assert.match(await active.textContent(), /<Switch/)
+  assert.match(await active.first().textContent(), /<Switch/)
   await zone("Harbor", true).waitFor()
   await undo.hover()
-  assert.match(await active.textContent(), /<Button/)
+  assert.match(await active.first().textContent(), /<Button/)
   const canopy = await slider.inputValue()
   await slider.focus()
   await slider.press("End")
   assert.equal(await slider.inputValue(), canopy)
   await table.locator("tbody td").first().click()
-  assert.match(await active.textContent(), /<DataTable/)
+  assert.match(await active.first().textContent(), /<DataTable/)
   assert.ok(
-    await pane.locator(".source-body").evaluate((node) => node.scrollTop > 0)
+    await pane.locator(".source-input").evaluate((node) => {
+      const lines = node.parentElement?.querySelector(".source-lines")
+      return node.scrollTop > 0 && lines?.scrollTop === node.scrollTop
+    })
   )
+  // Caret navigation scrolls the native textarea and keeps the highlight synced.
+  await pane.locator(".source-input").evaluate((node) => {
+    node.scrollTop = 0
+    node.focus()
+    node.setSelectionRange(node.value.length, node.value.length)
+  })
+  await page.keyboard.press("ArrowDown")
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#story-inspector .source-input")
+    const lines = document.querySelector("#story-inspector .source-lines")
+    return (
+      input instanceof HTMLTextAreaElement &&
+      lines instanceof HTMLElement &&
+      input.scrollTop > 0 &&
+      Math.abs(lines.scrollTop - input.scrollTop) <= 1
+    )
+  })
   assert.deepEqual(
     await page.evaluate(() =>
       ((saved) => saved.history[saved.at].state.zones)(
@@ -288,6 +368,44 @@ async function exercise(page) {
   await page.getByText("24 rows", { exact: true }).waitFor()
   assert.equal(await undo.isDisabled(), true)
   assert.match(await year.innerText(), /2024/)
+
+  await inspect.click()
+  const chartIn = (heading) =>
+    page.locator("figure").filter({ has: heading }).locator(".chart-meta")
+  await chartIn(
+    page.getByRole("heading", { name: /^Hot nights in \d{4}$/ })
+  ).click()
+  const fields = (name) => element.getByRole("combobox", { name, exact: true })
+  assert.deepEqual(await optionValues(fields("x")), ["zone", "nights"])
+  assert.deepEqual(await optionValues(fields("y")), ["nights"])
+  await fields("x").selectOption("nights")
+  await chip
+    .locator("code")
+    .filter({ hasText: /<BarChart\b[\s\S]*x="nights"/ })
+    .waitFor()
+  assert.match(
+    await savedSource(page),
+    /<BarChart\s+rows=\{bars\}\s+x="nights"/
+  )
+  assert.equal(await fields("x").inputValue(), "nights")
+
+  await chartIn(
+    page.getByRole("heading", { name: "Canopy and hot nights in 2024" })
+  ).click()
+  assert.deepEqual(await optionValues(fields("x")), [
+    "district",
+    "canopy",
+    "Harbor",
+    "Canal",
+    "Ridge",
+  ])
+  assert.deepEqual(await optionValues(fields("y")), [
+    "canopy",
+    "Harbor",
+    "Canal",
+    "Ridge",
+  ])
+  assert.deepEqual(await optionValues(fields("pointLabel")), ["district"])
 }
 
 async function measureSlider(page) {
@@ -307,6 +425,236 @@ async function measureSlider(page) {
   console.log(
     `Seed slider reducer, view, metrics and CSS admission: ${elapsed.toFixed(2)} ms`
   )
+}
+
+async function exerciseHybridInspector(page) {
+  const source = [
+    'import { Card } from "lib:card"',
+    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}<svg width={120} height={30}><text x={60} y={20} textAnchor="middle">Enum control</text></svg>{series.map(rows => <LineChart rows={rows} x="zone" y="nights" yLabel="Nights" />)}</article>',
+    'const series = [[{ zone: "First", nights: 1 }], [{ zone: "Second", nights: 2, days: 3 }]]',
+  ].join("\n")
+  const modules = {
+    "lib:card":
+      'import { Heading } from "lib:heading"\n' +
+      'export const Card = ({ title, count, visible }) => <section><Heading title={title} /><p>{"Count " + count}</p>{visible && <p>{"Visible " + title}</p>}</section>',
+    "lib:heading":
+      'export const Heading = ({ title }) => <h2 className="font-serif">{title}</h2>',
+  }
+  await mockChat(page)
+  await page.addInitScript(
+    ({ source, modules }) =>
+      localStorage.setItem(
+        "ts0-story",
+        JSON.stringify({
+          version: 6,
+          history: [{ source, modules, state: {} }],
+          at: 0,
+          stale: false,
+          messages: [],
+        })
+      ),
+    { source, modules }
+  )
+  await page.goto(url)
+  const inspect = page.getByRole("button", { name: "Inspect", exact: true })
+  await inspect.click()
+  await page.getByRole("heading", { name: "First", exact: true }).click()
+  const panel = page.getByRole("region", { name: "Selected element" })
+  const chip = page.locator(".chat-selection")
+  const clearChip = chip.getByRole("button", {
+    name: "Remove selected element",
+  })
+  const trail = panel.getByRole("navigation", { name: "Element provenance" })
+  const definition = trail.getByRole("button", {
+    name: /^Shared component\s*<h2>$/,
+  })
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  assert.equal(await page.locator("[data-story-inspected]").count(), 1)
+  assert.equal(await page.locator("[data-story-instance]").count(), 1)
+  const sourcePane = page.getByRole("region", { name: "Story source" })
+  const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
+  assert.equal(await activeFile.textContent(), "lib:heading")
+  await chip.getByText("lib:heading:1 in Heading", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    '<h2 className="font-serif">{title}</h2>'
+  )
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
+  await definition.click()
+  assert.equal(await chip.count(), 0)
+  const headingUsage = trail.getByRole("button", {
+    name: /^Shared component\s*<Heading>$/,
+  })
+  await headingUsage.click()
+  await chip.getByText("lib:card:2 in Card", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    "<Heading title={title} />"
+  )
+  assert.equal(
+    await headingUsage.evaluate((node) => node === document.activeElement),
+    true
+  )
+  assert.equal(await activeFile.textContent(), "lib:card")
+  await panel.getByText("title={…}", { exact: true }).waitFor()
+  await trail.getByRole("button", { name: /^Page usage\s*<Card>$/ }).click()
+  await chip.getByText("Line 2 in View", { exact: true }).waitFor()
+  assert.equal(
+    await chip.locator("code").textContent(),
+    '<Card title="First" count={1} visible />'
+  )
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  assert.equal(
+    await sourcePane.locator("[data-active]").first().getAttribute("data-line"),
+    "2"
+  )
+
+  const title = panel.getByRole("textbox", { name: "title" })
+  await title.fill("Edited")
+  await title.press("Enter")
+  await page.getByRole("heading", { name: "Edited", exact: true }).waitFor()
+  await page.getByText(/^Updated line 2 in \d+\.\d ms · 0 LLM calls$/).waitFor()
+  await panel.getByRole("button", { name: "Increase count" }).click()
+  await page.getByText("Count 2", { exact: true }).nth(1).waitFor()
+  await panel.getByRole("switch", { name: "visible", checked: true }).click()
+  await page
+    .getByText("Visible Edited", { exact: true })
+    .waitFor({ state: "detached" })
+  await page.getByText("Visible Second", { exact: true }).waitFor()
+  await title.fill("Edited on blur")
+  await definition.click()
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 2 })
+    .waitFor()
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  await panel.getByRole("button", { name: "H3", exact: true }).click()
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 3 })
+    .waitFor()
+  await page.getByRole("heading", { name: "Second", level: 3 }).waitFor()
+  await page.keyboard.press("ControlOrMeta+KeyZ")
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 2 })
+    .waitFor()
+  await page.keyboard.press("ControlOrMeta+Shift+KeyZ")
+  await page
+    .getByRole("heading", { name: "Edited on blur", level: 3 })
+    .waitFor()
+
+  await page.getByText("Mapped", { exact: true }).click()
+  assert.equal(
+    await panel.getByRole("button", { name: "Remove block" }).isDisabled(),
+    true
+  )
+  await panel.getByText("className={…}", { exact: true }).waitFor()
+  const ask = panel.getByRole("button", { name: /Ask AI to edit <div>/ })
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<div\b/ })
+    .waitFor()
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
+  await page.getByText("Mapped", { exact: true }).click()
+  assert.equal(await chip.count(), 0)
+  await ask.click()
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<div\b/ })
+    .waitFor()
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  assert.equal(
+    await prompt.evaluate((node) => node === document.activeElement),
+    true
+  )
+  await inspect.click()
+  await chip.waitFor({ state: "detached" })
+  await inspect.click()
+  await chip.waitFor()
+  await clearChip.click()
+  await chip.waitFor({ state: "detached" })
+  await page.getByText("Remove me", { exact: true }).click()
+  await chip
+    .locator("code")
+    .getByText("<p>Remove me</p>", { exact: true })
+    .waitFor()
+  await panel.getByRole("button", { name: "Remove block" }).click()
+  await page
+    .getByText("Remove me", { exact: true })
+    .waitFor({ state: "detached" })
+  await chip.waitFor({ state: "detached" })
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByText("Remove me", { exact: true }).waitFor()
+
+  const enumText = page.getByText("Enum control", { exact: true })
+  await enumText.click()
+  const anchor = panel.getByRole("combobox", { name: "textAnchor" })
+  assert.equal(await anchor.inputValue(), "middle")
+  assert.deepEqual(await anchor.getByRole("option").allTextContents(), [
+    "start",
+    "middle",
+    "end",
+  ])
+  const number = panel.getByRole("spinbutton", { name: "x", exact: true })
+  const appearance = (control) =>
+    control.evaluate((node) => {
+      const { backgroundColor, color, height } = getComputedStyle(node)
+      return { backgroundColor, color, height }
+    })
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    assert.deepEqual(await appearance(anchor), await appearance(number))
+  }
+  await panel
+    .locator("label")
+    .filter({ hasText: /^textAnchor$/ })
+    .click()
+  assert.equal(
+    await anchor.evaluate((node) => node === document.activeElement),
+    true
+  )
+  await anchor.selectOption("end")
+  await enumText.and(page.locator('[text-anchor="end"]')).waitFor()
+  await chip
+    .locator("code")
+    .filter({ hasText: /textAnchor="end"/ })
+    .waitFor()
+
+  await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
+  assert.equal(await activeFile.textContent(), "lib:heading")
+  const headingInput = sourcePane.getByRole("textbox", {
+    name: "Edit lib:heading",
+  })
+  assert.match(await headingInput.inputValue(), /export const Heading/)
+  // An invalid draft and its diagnostic survive switching module tabs and preview hovers.
+  await headingInput.fill("export const Heading = (")
+  await headingInput.blur()
+  await sourcePane.getByRole("alert").waitFor()
+  await sourcePane.getByRole("tab", { name: "View.ts0.tsx" }).click()
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
+  assert.equal(await headingInput.inputValue(), "export const Heading = (")
+  await sourcePane.getByRole("alert").waitFor()
+  await sourcePane.getByRole("button", { name: "Revert", exact: true }).click()
+  assert.match(
+    await headingInput.inputValue(),
+    /export const Heading = \(\{ title \}\)/
+  )
+  await sourcePane.getByRole("alert").waitFor({ state: "detached" })
+
+  const charts = page.locator(".story-preview .chart")
+  const y = panel.getByRole("combobox", { name: "y", exact: true })
+  await charts.first().locator(".chart-meta").click()
+  assert.deepEqual(await optionValues(y), ["nights"])
+  await charts.last().locator(".chart-meta").click()
+  assert.deepEqual(await optionValues(y), ["nights", "days"])
+  await y.selectOption("days")
+  await chip
+    .locator("code")
+    .filter({ hasText: /<LineChart\b[^>]*y="days"/ })
+    .waitFor()
+  assert.deepEqual(await optionValues(y), ["nights", "days"])
+  assert.equal(await charts.last().getAttribute("data-story-inspected"), "")
 }
 
 // Answers POST /api/chat with the UI message stream parts that the page's
@@ -842,20 +1190,22 @@ async function exerciseStreaming(page) {
   )
   assert.equal(await page.locator(".inline-error").count(), 0)
 
-  // Point at an element, then ask about it.
+  // Picking an element attaches its exact source to Chat.
   const inspect = page.getByRole("button", { name: "Inspect" })
   await inspect.click()
   const table = page.getByRole("table", { name: "District observations" })
   await table.locator("tbody td").first().click()
   const chip = page.locator(".chat-selection")
   await chip.getByText(/^Line \d+ in DistrictLookup$/).waitFor()
-  assert.equal(await chip.locator("code").textContent(), "<DataTable")
-  await chip.getByRole("button", { name: "Remove selected element" }).click()
-  await chip.waitFor({ state: "detached" })
-  await table.locator("tbody td").first().click()
-  await chip.waitFor()
-  await inspect.click()
-  await chip.waitFor()
+  assert.equal(
+    await page
+      .getByRole("button", { name: /Ask AI to edit <DataTable>/ })
+      .count(),
+    0
+  )
+  const snippet = await chip.locator("code").textContent()
+  assert.match(snippet, /^<DataTable\b[\s\S]+\/>$/)
+  assert.ok(retitled.includes(snippet))
   await prompt.fill("Sort by canopy.")
   await prompt.press("Enter")
   await chip.waitFor({ state: "detached" })
@@ -863,7 +1213,11 @@ async function exerciseStreaming(page) {
     window.chatRequests[2].messages.at(-1).parts.map(({ text }) => text)
   )
   assert.equal(parts[0], "Sort by canopy.")
-  assert.match(parts[1], /Line \d+ in DistrictLookup .*\n<DataTable$/)
+  assert.ok(parts[1].endsWith("\n" + snippet))
+  assert.match(
+    parts[1],
+    /Line \d+ in DistrictLookup of View\.ts0\.tsx, offsets \d+\.\.\d+/
+  )
   await page
     .locator(".message-user .message-context")
     .getByText("DistrictLookup", { exact: false })
@@ -1043,7 +1397,7 @@ async function exerciseObserver(page) {
 async function exerciseGuestCss(page) {
   const find = 'className="max-w-[740px]'
   const close = 'tracking-[-0.04em]">'
-  const added = "p-[13px] md:p-[29px]"
+  const added = "p-[13px] md:p-[29px] md:font-editorial"
   assert.ok(seedSource.includes(find))
   assert.equal(seedSource.split(close).length, 2)
   assert.ok(!seedSource.includes("p-[29px]"))
@@ -1051,7 +1405,7 @@ async function exerciseGuestCss(page) {
   const edited = seedSource
     .replace(
       find,
-      `className={(state.history.length > 0 ? "studio-header p-[env(safe-area-inset-top)]" : "${added}") + " max-w-[740px]`
+      `className={(state.history.length > 0 ? "studio-header p-[env(safe-area-inset-top)] font-handwritten" : "${added}") + " max-w-[740px]`
     )
     .replace(close, 'tracking-[-0.04em]"}>')
     .replace("When the city can’t cool down", "A new headline after dark")
@@ -1077,6 +1431,12 @@ async function exerciseGuestCss(page) {
       })
     )
   }, edited)
+  const fontRequest = page.waitForRequest(
+    (request) => new URL(request.url()).hostname === "fonts.googleapis.com"
+  )
+  await page.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" })
+  )
   await page.goto(productionUrl)
   const shell = page.locator(".studio-header")
   const shellStyle = (node) => {
@@ -1088,6 +1448,17 @@ async function exerciseGuestCss(page) {
     name: "A new headline after dark",
   })
   await changed.waitFor()
+  const fonts = page.locator("head link[data-story-font]")
+  assert.equal(
+    (await fontRequest).url(),
+    "https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&display=swap"
+  )
+  assert.equal(await fonts.count(), 1)
+  assert.equal(await fonts.getAttribute("data-story-font"), "editorial")
+  assert.match(
+    await changed.evaluate((node) => getComputedStyle(node).fontFamily),
+    /^Newsreader,/
+  )
   // The assistant and toolbar wear the site shell; the report keeps its own palette.
   const toolbar = page.locator(".workspace-toolbar")
   const rail = page.getByRole("complementary", { name: "Story assistant" })
@@ -1139,6 +1510,7 @@ async function exerciseGuestCss(page) {
   assert.match(diagnostic, /p-\[env\(safe-area-inset-top\)\]/)
   await page.getByRole("switch", { name: "Canal", checked: false }).waitFor()
   await changed.waitFor()
+  assert.equal(await fonts.count(), 1)
   assert.deepEqual(await sheet.evaluate(readSheet), acceptedCss)
   assert.equal(
     await sheet.evaluate((active) =>
@@ -1260,6 +1632,12 @@ try {
           streaming.setDefaultTimeout(7_500)
           await exerciseStreaming(streaming)
           await streaming.close()
+          const hybrid = await browser.newPage({
+            viewport: { width: 1280, height: 900 },
+          })
+          hybrid.setDefaultTimeout(7_500)
+          await exerciseHybridInspector(hybrid)
+          await hybrid.close()
           const limitedChat = await browser.newPage()
           limitedChat.setDefaultTimeout(7_500)
           await exerciseChatLimit(limitedChat)

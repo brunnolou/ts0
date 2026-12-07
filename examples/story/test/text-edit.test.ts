@@ -18,7 +18,10 @@ describe("replaceText", () => {
     const source =
       'export const View = () => <em className="italic">italic</em>'
     expect(
-      replaceText(source, edit(source, "<em", "italic", "underline"))
+      replaceText(
+        { source, moduleSources: {} },
+        edit(source, "<em", "italic", "underline")
+      )?.source
     ).toBe('export const View = () => <em className="italic">underline</em>')
   })
 
@@ -28,9 +31,12 @@ describe("replaceText", () => {
       'export const View = () => <div><p>{"Ho" + "t"}</p><Stat label="Hot" /></div>',
     ].join("\n")
     for (const tag of ["<p", "<dt"]) {
-      expect(replaceText(source, edit(source, tag, "Hot", "Warm"))).toBe(
-        undefined
-      )
+      expect(
+        replaceText(
+          { source, moduleSources: {} },
+          edit(source, tag, "Hot", "Warm")
+        )
+      ).toBe(undefined)
     }
   })
 })

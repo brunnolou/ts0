@@ -104,10 +104,14 @@ type Program = {
   readonly imports: readonly ImportRef[]
   call(exportName: string, args?: readonly Arg[]): Arg
   callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult
-  /** Opening tag position for an original JSX element created by this program. */
-  jsxElementSpan(
-    value: object
-  ): (SourceSpan & { readonly callSites?: readonly SourceSpan[] }) | undefined
+  /** Opening tag and active guest JSX calls at creation, nearest caller first. */
+  jsxElementSpan(value: object): JsxElementSpan | undefined
+}
+
+/** Opening tag that created a JSX element record. */
+type JsxElementSpan = SourceSpan & {
+  /** Guest JSX invocations active at creation, nearest first. Forwarded children keep their own origin. */
+  readonly callSites?: readonly SourceSpan[]
 }
 
 /** 1-based point source location (`{ line, column }`) where a ts0 error occurred. @experimental */
@@ -448,6 +452,7 @@ export type {
   ImportRef,
   JsxCall,
   JsxImports,
+  JsxElementSpan,
   JsxSite,
   Limits,
   PreviewOptions,
