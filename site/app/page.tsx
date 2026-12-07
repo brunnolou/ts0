@@ -16,63 +16,79 @@ const sectionTitle =
 
 const features = [
   {
-    title: "Deterministic",
-    description:
-      "Given the same inputs and host replies, a program produces the same result.",
-    href: "#sort",
-  },
-  {
-    title: "Fast",
-    description:
-      "Compile a rule once and call it in-process as new data arrives.",
-    href: "/docs/#core",
-  },
-  {
-    title: "Lightweight",
-    description:
-      "The core compiler and runtime ship with zero external runtime dependencies. Add adapters as you need them.",
-    href: "#packages",
-  },
-  {
-    title: "Portable",
-    description:
-      "Run the same guest code in Node.js, at the edge, or in a browser with a strict Content Security Policy.",
-    href: "#examples",
-  },
-  {
     title: "Streamable",
     description:
-      "Validate and render each TSX section as it arrives, using the React components your app provides.",
-    href: "#react",
+      "Validate and render TSX declarations as tokens arrive, using your app’s own React components and placeholders.",
+    href: "#view",
+  },
+  {
+    title: "Inspectable & editable",
+    description: (
+      <>
+        Map rendered elements to their definitions and call sites (
+        <code>sourceOf</code>), slice exact TSX ranges (<code>jsxElements</code>
+        ), and patch literal props or text (<code>setLiteralProp</code>,{" "}
+        <code>replaceLiteral</code>) without an LLM.
+      </>
+    ),
+    href: "#hybrid-edit",
+  },
+  {
+    title: "Deterministic",
+    description: (
+      <>
+        Non-deterministic APIs (<code>Math.random</code>, <code>Date</code>,
+        mutating <code>.sort()</code>) are cut by design. Same inputs and host
+        replies always produce the same output.
+      </>
+    ),
+    href: "/subset/",
+  },
+  {
+    title: "Fast & lightweight",
+    description:
+      "Pure-JS AST interpreter with zero core dependencies. Compile once and run in-process in sub-millisecond calls — no WASM download or startup tax.",
+    href: "/compare/quickjs/",
+  },
+  {
+    title: "Cross-engine portable",
+    description: (
+      <>
+        Identical behavior in Chromium, Firefox, WebKit/Safari, Node.js, and
+        Edge runtimes under strict <code>script-src 'self'</code>.
+      </>
+    ),
+    href: "#examples",
   },
   {
     title: "Durable",
     description:
-      "Pause a task for approval and resume it later using the host’s saved execution journal.",
+      "Pause an async guest task for human approval and resume it later on any worker using a host-stored execution journal.",
     href: "#durable",
   },
 ]
 
 const apps = [
   {
-    title: "ts0.app",
-    href: "https://ts0.app/",
-    image: "/url-app.jpg",
-    description: "Share an interactive TSX app with its source in the link.",
-  },
-  {
     title: "Story Studio",
     href: "/story/",
     image: "/story.jpg",
     description:
-      "Ask an AI to rewrite an interactive report and the components it is built from.",
+      "Prompt an AI to stream an interactive data report, inspect any element’s TSX, and edit copy directly in place.",
   },
   {
     title: "Malleable Ops Workbench",
     href: "/workbench/",
     image: "/workbench.png",
     description:
-      "Rewrite a risk formula, stream dashboard widgets, and reshape a live incident queue.",
+      "Rewrite live risk rules, stream React dashboard widgets, and reshape an incident queue without redeploying.",
+  },
+  {
+    title: "ts0.app",
+    href: "https://ts0.app/",
+    image: "/url-app.jpg",
+    description:
+      "Share an interactive TSX mini-app with its full source encoded directly in the URL.",
   },
 ] as const
 
@@ -99,13 +115,18 @@ export default function Home() {
             <Cross />
             <Cross side="right" />
             <div className="flex flex-col justify-center py-11 pr-4 pl-[clamp(1rem,2.4vw,2.8rem)] sm:py-15 lg:py-[clamp(3.2rem,5vw,6rem)]">
+              <p className="mb-3 font-mono text-xs uppercase tracking-[0.08em] text-accent">
+                For apps users reshape after launch
+              </p>
               <h1 className="max-w-[18ch] text-[clamp(2.5rem,4.4vw,5.25rem)] font-medium leading-[1.02] tracking-[-.04em]">
-                <BrandText /> is an embeddable{" "}
-                <span className="text-accent">TypeScript runtime.</span>
+                Run AI-generated{" "}
+                <span className="text-accent">TypeScript &amp; TSX</span> safely
+                inside your app.
               </h1>
-              <p className="mt-5 text-lg font-medium tracking-tight sm:text-xl">
-                The missing layer to run AI-generated TypeScript &amp; TSX
-                safely inside your app.
+              <p className="mt-5 max-w-[46ch] text-lg font-medium tracking-tight text-ink sm:text-xl">
+                <BrandText /> is an embeddable TypeScript runtime for malleable
+                UI and user-defined logic — not for building your app, but for
+                letting users and in-app AI extend it after you ship.
               </p>
               <div className="mt-7 flex flex-wrap gap-2.5">
                 <a
@@ -117,15 +138,48 @@ export default function Home() {
                 </a>
                 <Install />
               </div>
+              <a
+                href="/subset/"
+                className="mt-3 self-start text-xs font-medium text-muted underline underline-offset-4 hover:text-accent"
+              >
+                See what’s in the TypeScript subset →
+              </a>
             </div>
             <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:border-t-0 lg:border-l">
               <ExplodedDiagram />
               <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs text-muted">
-                Run <BrandText /> on the server, in the browser, or in both.
+                Pure JavaScript interpreter — zero WASM, zero <code>eval</code>,
+                identical in Chrome, Safari, Firefox, Node, and Edge.
               </figcaption>
             </figure>
           </div>
         </section>
+        <div className="border-b border-rule">
+          <div className={`${margin} relative border-x border-rule`}>
+            <Cross />
+            <Cross side="right" />
+            <ul className="flex flex-wrap gap-x-6 gap-y-2 px-[clamp(1rem,2.4vw,2.8rem)] py-4 text-sm font-medium">
+              {[
+                <>
+                  Zero <code>eval</code>.
+                </>,
+                "Zero iframes or WASM.",
+                "Zero core dependencies.",
+                <>
+                  Works under strict CSP (<code>script-src 'self'</code>).
+                </>,
+              ].map((item, index) => (
+                <li key={index} className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 shrink-0 bg-accent"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
         <section
           id="why"
           aria-labelledby="why-title"
@@ -138,45 +192,34 @@ export default function Home() {
               Why <BrandText />?
             </h2>
             <h3 className="mt-3 text-[clamp(1.65rem,2.85vw,3.2rem)] leading-[1.08] font-medium tracking-[-.035em] text-balance">
-              To let users change how your app works after you ship it
+              Let users reshape your app without shipping a sandbox cluster — or
+              locking them into JSON.
             </h3>
             <div className="mt-5 max-w-[49ch] space-y-4 text-base leading-relaxed sm:text-lg">
               <p>
-                Today, making apps malleable often means adding infrastructure
-                for full VM sandboxes. <BrandText /> runs right where your code
-                lives, whether that’s Node.js, the edge, or the browser.
+                JSON component schemas break down the moment a user asks for a
+                custom filter, a derived metric, or conditional layout. Full VM
+                sandboxes solve logic, but add containers, iframes, or
+                WebAssembly overhead for every widget.
               </p>
               <p>
-                As a TypeScript subset, <BrandText /> lets LLMs write code they
-                know and love. Using TypeScript and TSX can get you better
-                results than translating your app into a JSON schema or relying
-                on a custom language.
+                Custom AI languages force you to prompt-engineer or fine-tune
+                for today’s model and give up its design intuition.{" "}
+                <BrandText /> runs a deterministic subset of TypeScript and TSX
+                — code every frontier model already writes well. Every new model
+                release improves your app automatically.
               </p>
             </div>
           </div>
           <div className="divide-y divide-rule border-y border-rule">
             <div className="py-5">
-              <h3 className="text-xl font-medium tracking-tight">Backend</h3>
+              <h3 className="text-xl font-medium tracking-tight">
+                Malleable React UI
+              </h3>
               <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
-                Rules that affect shared data belong on the server, where your
-                app enforces permissions. <BrandText /> lets users add rules and
-                workflows between app releases. Their code can use only the data
-                and operations your app grants it.
-              </p>
-              <a
-                href="#backend"
-                className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
-              >
-                See backend examples <Icon name="arrow" className="size-3.5" />
-              </a>
-            </div>
-            <div className="py-5">
-              <h3 className="text-xl font-medium tracking-tight">Frontend</h3>
-              <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
-                Let users change what a view shows and how it responds to input.{" "}
-                <BrandText /> runs their code in the browser, where interactions
-                can use the current view state and respond locally. Your app
-                supplies the data and components that code can use.
+                Stream AI-generated TSX directly into your app’s React component
+                catalog. Guest code owns filters, reducers, and layout while
+                your host enforces allowed components, props, and styles.
               </p>
               <a
                 href="#frontend"
@@ -185,27 +228,43 @@ export default function Home() {
                 See frontend examples <Icon name="arrow" className="size-3.5" />
               </a>
             </div>
+            <div className="py-5">
+              <h3 className="text-xl font-medium tracking-tight">
+                Direct human + AI editing
+              </h3>
+              <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
+                Prompt-only UI breaks down on small edits. With{" "}
+                <code>jsxCallSites: true</code>, users can trace a rendered
+                component to its definition and usage, edit literal text and
+                props without an LLM, or send an exact element range (
+                <code>jsxElements</code>) for a targeted AI edit.
+              </p>
+              <a
+                href="#hybrid-edit"
+                className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
+              >
+                Try direct editing <Icon name="arrow" className="size-3.5" />
+              </a>
+            </div>
+            <div className="py-5">
+              <h3 className="text-xl font-medium tracking-tight">
+                Portable to Node and Edge
+              </h3>
+              <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
+                Because guest code is pure, deterministic TypeScript, the same
+                runtime handles SSR, user-defined server rules, async host
+                effects, and durable workflows that pause and replay from a
+                journal.
+              </p>
+              <a
+                href="#backend"
+                className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
+              >
+                See backend examples <Icon name="arrow" className="size-3.5" />
+              </a>
+            </div>
           </div>
         </section>
-        <div className="border-b border-rule">
-          <div className={`${margin} relative border-x border-rule`}>
-            <Cross />
-            <Cross side="right" />
-            <ul className="flex flex-wrap gap-x-6 gap-y-2 px-[clamp(1rem,2.4vw,2.8rem)] py-4 text-sm font-medium">
-              {["Zero eval.", "Zero iframes.", "Zero core dependencies."].map(
-                (item) => (
-                  <li key={item} className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 shrink-0 bg-accent"
-                    />
-                    {item}
-                  </li>
-                )
-              )}
-            </ul>
-          </div>
-        </div>
         <section
           id="features"
           aria-labelledby="features-title"
@@ -231,7 +290,7 @@ export default function Home() {
                     />
                   </h3>
                   <p className="mt-2 max-w-[42ch] text-sm leading-relaxed text-muted">
-                    <BrandText>{description}</BrandText>
+                    {description}
                   </p>
                 </a>
               </li>
@@ -248,9 +307,10 @@ export default function Home() {
           <div className="mb-7 grid items-end gap-4 md:grid-cols-[1fr_.85fr]">
             <h2 className={sectionTitle}>Run the examples</h2>
             <p className="max-w-[42ch] self-end text-[15px] leading-relaxed text-muted md:justify-self-end">
-              This page is the host. Frontend examples run against the interface
-              below. Backend examples use the same runtime with local mock
-              services.{" "}
+              This page is the host. Frontend examples compile and render live
+              TSX against React components below — including streaming and
+              direct editing. Backend examples run the same interpreter with
+              local mock services.{" "}
               <a
                 href="#example-apps"
                 className="text-accent underline underline-offset-2"
@@ -262,7 +322,7 @@ export default function Home() {
           <Lab examples={examples} />
           <noscript>
             <p className="mt-4 text-sm">
-              Read all six examples in the{" "}
+              Read examples in the{" "}
               <a href="/docs/" className="underline">
                 API guide
               </a>
@@ -281,6 +341,12 @@ export default function Home() {
           <p className="mt-4 max-w-[56ch] text-[15px] leading-relaxed text-muted">
             Start with the interpreter. Add the packages your host needs for
             views, styles, or interaction.
+          </p>
+          <p className="mt-4 max-w-[56ch] text-[15px] leading-relaxed text-muted">
+            Start with <code>@ts0/core</code> for rules and{" "}
+            <code>@ts0/core/source</code> for direct literal editing. Add{" "}
+            <code>@ts0/react</code>, <code>@ts0/style</code>, or{" "}
+            <code>@ts0/dom</code> when rendering malleable UI.
           </p>
           <div className="mt-8 grid items-stretch border border-rule lg:grid-cols-[.9fr_1.1fr]">
             <div className="canvas-dots flex items-center border-b border-rule lg:border-r lg:border-b-0">

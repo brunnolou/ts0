@@ -1,6 +1,7 @@
 import { BrandText } from "./brand"
 import { SortDemo, AwaitDemo, DurableDemo } from "./backend-demos"
 import { DashboardDemo, PickerDemo, DomDemo } from "./frontend-demos"
+import { HybridEditDemo } from "./hybrid-edit-demo"
 import { ViewStreamDemo } from "./view-stream-demo"
 import type { LabExample } from "./examples"
 
@@ -10,10 +11,11 @@ const scenes = {
   durable: DurableDemo,
   react: DashboardDemo,
   view: ViewStreamDemo,
+  "hybrid-edit": HybridEditDemo,
   picker: PickerDemo,
   dom: DomDemo,
 }
-const hosts = ["Backend", "Frontend"] as const
+const hosts = ["Frontend", "Backend"] as const
 
 function Lab({ examples }: { examples: LabExample[] }) {
   return (

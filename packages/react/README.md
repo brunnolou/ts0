@@ -60,7 +60,11 @@ export { catalog, components, element }
 ```
 
 `compileTsxView` looks for the named export `View` by default. Pass
-`exportName`, core `limits`, or `extraImports` as needed. The catalog's
+`exportName`, core `limits`, or `extraImports` as needed. Supply shared TSX
+source through `modules`, for example `{ cards: "export const Stat = p => <Big count={p.n}/>" }`.
+An entry can then use `import { Stat } from "cards"`. Library components
+expand into the same validated catalog tree. `view.modules` lists the
+reachable keys. Use a new modules record when a library changes. The catalog's
 uppercase component names are available implicitly alongside partial imports
 from `@ui` (or the configured module). Guest declarations and explicit imports
 take precedence. Set `autoImport: false` to require explicit imports.
@@ -69,10 +73,51 @@ stateless views. `view.renderWithMetrics(data)` returns `{ tree, metrics }`,
 with the fuel and peak memory of the same guest call. `view.sourceOf(node)`
 returns the `{ line, column }` of the JSX opening tag that created an element
 of a tree this view returned, including elements built inside a guest
-component. It returns `undefined` for text, fragments, copied records and
+component. A library position also carries its exact key in `module`. It returns `undefined` for text, fragments, copied records and
 nodes from another view. `Ts0View` memoizes evaluation by view, data and any local state.
 Replace the data reference when it changes. Updating components or callbacks
 rebuilds the React elements from the evaluated tree.
+
+### Inspect and edit a rendered element
+
+Compile an editor view with `jsxCallSites: true` to capture the guest JSX
+component calls active when an element was created. If the page calls
+`<Card/>`, which calls `<Badge/>`, which returns a `<p>`, the definition
+point from `sourceOf` locates the paragraph. Its `callSites` array locates
+`<Badge/>` first and `<Card/>` second. Each point in a library carries its
+`module` key. The array is absent when no guest JSX call was active.
+Children created before a call keep their own origin. A render callback
+inherits the calls active when it runs.
+
+```ts
+import { jsxElements, setLiteralProp } from "@ts0/core/source"
+
+const view = compileTsxView(source, { catalog, modules, jsxCallSites: true })
+const tree = view.initialState
+  ? view.render(data, view.initialState(data))
+  : view.render(data)
+const location = view.sourceOf(tree) // or pass a selected descendant
+if (location) {
+  const point = location.callSites?.[0] ?? location
+  const snapshot = point.module === undefined ? source : modules[point.module]
+  const elements = jsxElements(snapshot, { jsx: true })
+  const element = elements.find(
+    (tag) => tag.line === point.line && tag.column === point.column
+  )
+  if (element) {
+    const snippet = snapshot.slice(element.start, element.end)
+    const edited = setLiteralProp(element, "title", "New title")
+  }
+}
+```
+
+Use the snippet and offsets as context for a model, or use the edited source
+for a synchronous inspector change. Apply either result against the same
+source revision, then recompile and render to validate the new view. A call
+site inside `map` is shared by every row created at that site. To edit text
+forwarded through a prop, inspect `jsxLiterals` in the caller’s module and
+match the literal’s element to that call point. Computed props require a
+source or input-data edit.
 
 Compiled views and resolver output go through catalog validation before React
 renders them. Hydration validates serialized slot trees before admission.
@@ -291,11 +336,12 @@ export function View(data, state) {
 
 Mount `<Ts0View view={view} data={{ start: 0 }} components={components} />`.
 Each mount owns its state. Changing data preserves state. Replacing the compiled
-view starts with its initializer. Stateful guests can reference only catalog
-imports. Section streams and dashboard slots require stateless views.
+view starts with its initializer. Stateful views and their libraries can reference only catalog
+elements as host imports. Section streams and dashboard slots require stateless views.
 
 To persist state, pass a decoded snapshot as `defaultState` and serialize the
-snapshot from `onStateChange(next, action)` alongside its guest source. The
+snapshot from `onStateChange(next, action)` alongside the entry and the
+library revisions named in `view.modules`. The
 default applies to the first revision of the mount. State snapshots are bounded
 JSON values with frozen containers. The initializer and restore can run again
 under StrictMode or Suspense retries. If initialization fails, changed data

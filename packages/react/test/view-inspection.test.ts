@@ -1,4 +1,10 @@
 import { compile } from "@ts0/core"
+import {
+  jsxElements,
+  jsxLiterals,
+  replaceLiteral,
+  setLiteralProp,
+} from "@ts0/core/source"
 import { describe, expect, it } from "vitest"
 import {
   compileTsxView,
@@ -171,6 +177,188 @@ describe("view.sourceOf", () => {
   })
 })
 
+describe("guest JSX call sites", () => {
+  const options = { catalog, jsxCallSites: true }
+
+  it("edits a selected instance independently of its shared definition", () => {
+    const source = [
+      "function Card(p) { return <p>{p.title}</p> }",
+      "export const View = () => <div><Card title='A'/><Card title='B'/></div>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    const elements = jsxElements(source, { jsx: true })
+    const locate = (point: { line: number; column: number }) =>
+      elements.find((e) => e.line === point.line && e.column === point.column)!
+    const a = view.sourceOf(child(tree, 0))!
+    const b = view.sourceOf(child(tree, 1))!
+    expect(locate(a)).toBe(locate(b))
+    expect(source.slice(locate(b).start, locate(b).end)).toBe(
+      "<p>{p.title}</p>"
+    )
+    const instance = locate(b.callSites![0]!)
+    expect(source.slice(instance.start, instance.end)).toBe("<Card title='B'/>")
+    expect(Object.isFrozen(b.callSites)).toBe(true)
+    const edited = setLiteralProp(instance, "title", "C")
+    const updated = compileStatelessView(edited, options).render()
+    expect(child(updated, 0).children).toEqual(["A"])
+    expect(child(updated, 1).children).toEqual(["C"])
+    const plain = compileStatelessView(source, { catalog })
+    expect(plain.sourceOf(child(plain.render(), 0))).toEqual({
+      line: a.line,
+      column: a.column,
+    })
+    expect(plain.sourceOf(child(tree, 0))).toBeUndefined()
+    const plainMetrics = plain.renderWithMetrics().metrics
+    expect(view.renderWithMetrics().metrics).toEqual({
+      ...plainMetrics,
+      peakMemory: plainMetrics.peakMemory + 2,
+    })
+  })
+
+  it("locates mapped, nested, local, captured and member component invocations", () => {
+    const source = [
+      "function Item(p) { return <p>{p.n}</p> }",
+      "function List({ Part }) {",
+      "  const UI = { Cell: Part }",
+      "  return <div><Part n={0}/>{[1,2].map(n => <Part n={n}/>)}<UI.Cell n={3}/></div>",
+      "}",
+      "export const View = () => <List Part={Item}/>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    const list = { line: 6, column: columnOf(source, 6, "<List") }
+    expect(view.sourceOf(tree)?.callSites).toEqual([list])
+    for (const [i, tag] of [
+      "<Part n={0}",
+      "<Part n={n}",
+      "<Part n={n}",
+      "<UI.Cell",
+    ].entries()) {
+      expect(view.sourceOf(child(tree, i))).toEqual({
+        line: 1,
+        column: columnOf(source, 1, "<p>"),
+        callSites: [{ line: 4, column: columnOf(source, 4, tag) }, list],
+      })
+    }
+  })
+
+  it("tracks creation through recursive and ordinary calls, including a render callback", () => {
+    const source = [
+      "const shared = <p>module</p>",
+      "function Plain() { return <p>helper</p> }",
+      "function Shell({ children, draw, n }) {",
+      "  if (n) { return <Shell n={0} children={children} draw={draw}/> }",
+      "  const own = Plain()",
+      "  return <div>{children}{draw()}{own}{own}{shared}</div>",
+      "}",
+      "export const View = () => <Shell n={1} draw={() => <p>callback</p>}><p>child</p></Shell>",
+    ].join("\n")
+    const view = compileStatelessView(source, options)
+    const tree = view.render()
+    const callSites = [
+      { line: 4, column: columnOf(source, 4, "<Shell") },
+      { line: 8, column: columnOf(source, 8, "<Shell") },
+    ]
+    expect(view.sourceOf(tree)?.callSites).toEqual(callSites)
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      line: 8,
+      column: columnOf(source, 8, "<p>child"),
+    })
+    expect(view.sourceOf(child(tree, 1))).toEqual({
+      line: 8,
+      column: columnOf(source, 8, "<p>callback"),
+      callSites,
+    })
+    for (const i of [2, 3]) {
+      expect(view.sourceOf(child(tree, i))).toEqual({
+        line: 2,
+        column: columnOf(source, 2, "<p>"),
+        callSites,
+      })
+    }
+    expect(view.sourceOf(child(tree, 4))).toEqual({
+      line: 1,
+      column: columnOf(source, 1, "<p>"),
+    })
+  })
+
+  it("retains a point diagnostic for an imported catalog element inside a guest call", () => {
+    const card = 'export function Card() { return <BigNumber count="bad"/> }'
+    const entry =
+      'import { Card } from "lib:card"; export const View = () => <Card/>'
+    const view = compileStatelessView(entry, {
+      ...options,
+      modules: { "lib:card": card },
+    })
+    try {
+      view.render()
+      expect.unreachable("expected a catalog error")
+    } catch (error) {
+      expect(error).toMatchObject({ code: "INVALID_PROP" })
+      expect((error as { span: unknown }).span).toEqual({
+        line: 1,
+        module: "lib:card",
+        column: columnOf(card, 1, "<BigNumber"),
+      })
+    }
+  })
+
+  it("tracks the complete entry → card → badge call chain", () => {
+    const badge = "export function Badge({ label }) { return <p>{label}</p> }"
+    const card = [
+      'import { Badge } from "lib:badge"',
+      "export function Card({ label }) { return <div><Badge label={label}/></div> }",
+    ].join("\n")
+    const entry = [
+      'import { Card } from "lib:card"',
+      'export const View = () => <Card label="ok"/>',
+    ].join("\n")
+    const view = compileStatelessView(entry, {
+      ...options,
+      modules: { "lib:badge": badge, "lib:card": card },
+    })
+    const tree = view.render()
+    const pageCall = { line: 2, column: columnOf(entry, 2, "<Card") }
+    expect(view.sourceOf(tree)).toEqual({
+      module: "lib:card",
+      line: 2,
+      column: columnOf(card, 2, "<div>"),
+      callSites: [pageCall],
+    })
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      module: "lib:badge",
+      line: 1,
+      column: columnOf(badge, 1, "<p>"),
+      callSites: [
+        {
+          module: "lib:card",
+          line: 2,
+          column: columnOf(card, 2, "<Badge"),
+        },
+        pageCall,
+      ],
+    })
+    const frames = view.sourceOf(child(tree, 0))!.callSites!
+    expect(frames.every(Object.isFrozen)).toBe(true)
+    expect(frames[1]).toBe(view.sourceOf(tree)!.callSites![0])
+    const outer = frames.at(-1)!
+    const pageInstance = jsxLiterals(entry, { jsx: true }).find(
+      ({ element }) =>
+        element.line === outer.line && element.column === outer.column
+    )!
+    expect(pageInstance.value).toBe("ok")
+    const updated = compileStatelessView(
+      replaceLiteral(pageInstance, "edited"),
+      {
+        ...options,
+        modules: { "lib:badge": badge, "lib:card": card },
+      }
+    )
+    expect(child(updated.render(), 0).children).toEqual(["edited"])
+  })
+})
+
 describe("view.renderWithMetrics", () => {
   it("returns the tree and the cost of the same guest call", () => {
     const source =
@@ -220,5 +408,94 @@ describe("view.renderWithMetrics", () => {
         span: { line: 1, column: 27 },
       })
     )
+  })
+})
+
+describe("guest library components", () => {
+  const source = `import { Box } from "cards"
+export const View = data => <Box count={data}><p>entry</p></Box>`
+  const library = `export const Box = ({count, children}) =>
+  <div><BigNumber count={count}/>{children}</div>`
+  const modules = { cards: library }
+
+  it("locates library tags and entry children after catalog admission", () => {
+    const view = compileStatelessView(source, { catalog, modules })
+    const tree = view.render(3)
+    expect(view.modules).toEqual(["cards"])
+    expect(view.imports).toEqual([
+      { module: catalog.module, name: "BigNumber" },
+    ])
+    expect(view.sourceOf(tree)).toEqual({ module: "cards", line: 2, column: 3 })
+    expect(view.sourceOf(child(tree, 0))).toEqual({
+      module: "cards",
+      line: 2,
+      column: 8,
+    })
+    expect(view.sourceOf(child(tree, 1))).toEqual({
+      line: 2,
+      column: columnOf(source, 2, "<p>"),
+    })
+    expect(
+      compileStatelessView(source, { catalog, modules }).sourceOf(tree)
+    ).toBeUndefined()
+    expect(() => view.render("bad")).toThrowError(
+      expect.objectContaining({ span: { module: "cards", line: 2, column: 8 } })
+    )
+  })
+
+  it("attributes guest-result conversion errors to the innermost JSX source", () => {
+    const view = compileStatelessView(source, {
+      catalog,
+      modules: {
+        cards: "export const Box = () =>\n  <BigNumber count={() => 0}/>",
+      },
+    })
+    expect(() => view.render(1)).toThrowError(
+      expect.objectContaining({
+        code: "UNSAFE_DATA",
+        phase: "guest-result",
+        span: { module: "cards", line: 2, column: 3 },
+      })
+    )
+    const entryChild = source.replace(
+      "<p>entry</p>",
+      "<BigNumber count={() => 0}/>"
+    )
+    expect(() =>
+      compileStatelessView(entryChild, { catalog, modules }).render(1)
+    ).toThrowError(
+      expect.objectContaining({
+        code: "UNSAFE_DATA",
+        span: { line: 2, column: columnOf(entryChild, 2, "<BigNumber") },
+      })
+    )
+  })
+
+  it("enforces catalog grants across modules and admits stateful library components", () => {
+    const stateful =
+      source +
+      "\nexport const initialState = () => 0; export const reducer = state => state"
+    const view = compileTsxView(stateful, { catalog, modules })
+    expect(view.initialState?.()).toBe(0)
+    expect(view.render(2, 0)).toEqual(
+      compileStatelessView(source, { catalog, modules }).render(2)
+    )
+    expect(() =>
+      compileTsxView(stateful, {
+        catalog,
+        modules: {
+          cards:
+            library +
+            '\nimport { read } from "svc"; const other = () => read()',
+        },
+        extraImports: { svc: { read: () => 0 } },
+      })
+    ).toThrowError(expect.objectContaining({ code: "UNKNOWN_IMPORT" }))
+    expect(() =>
+      compileTsxView(source, {
+        catalog,
+        modules: { [catalog.module]: library },
+      })
+    ).toThrowError(expect.objectContaining({ code: "INVALID_INPUT" }))
   })
 })

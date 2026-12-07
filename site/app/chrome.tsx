@@ -28,6 +28,9 @@ function Header() {
         <a className="hover:text-accent" href="/#packages">
           Packages
         </a>
+        <a className="hover:text-accent" href="/subset/">
+          Subset
+        </a>
         <a className="hover:text-accent" href="/compare/">
           Compare
         </a>

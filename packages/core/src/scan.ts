@@ -155,6 +155,22 @@ function isIdentPart(c: number): boolean {
   return isIdentStart(c) || (c >= 48 && c <= 57)
 }
 
+function isJsxNamePart(c: number): boolean {
+  return isIdentPart(c) || c === 45
+}
+
+function isJsxName(name: string): boolean {
+  if (!isIdentStart(name.charCodeAt(0))) {
+    return false
+  }
+  for (let i = 1; i < name.length; i++) {
+    if (!isJsxNamePart(name.charCodeAt(i))) {
+      return false
+    }
+  }
+  return true
+}
+
 function isDigit(c: number): boolean {
   return c >= 48 && c <= 57
 }
@@ -1009,7 +1025,7 @@ function scanInto(
       push("jsxEnd", start, pos)
     } else if (isIdentStart(c)) {
       pos += 1
-      while (isIdentPart(charAt(pos)) || charAt(pos) === 45) {
+      while (isJsxNamePart(charAt(pos))) {
         pos += 1
       }
       push("jsxName", start, pos, source.slice(start, pos))
@@ -1587,4 +1603,4 @@ function scanInto(
   push("eof", n, n)
 }
 
-export { scan, scanPrefix }
+export { isJsxName, scan, scanPrefix }

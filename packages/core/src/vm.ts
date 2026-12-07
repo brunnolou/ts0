@@ -1,6 +1,8 @@
 import {
   ARRAY_METHOD_REPLACEMENTS,
   escapeErrorIdent,
+  type DiagnosticSource,
+  type JsxCall,
   makeError,
   Ts0Error,
 } from "./errors.js"
@@ -56,7 +58,8 @@ type HostCallFn = (
   importIndex: number,
   args: readonly VMValue[],
   budget: Budget,
-  offset: number
+  offset: number,
+  source: DiagnosticSource
 ) => VMValue
 
 type TaskRequest = {
@@ -84,14 +87,15 @@ type CallFnImpl = (
 ) => VMValue
 
 type Ctx = {
-  readonly source: string
+  jsxCall?: JsxCall
+  readonly source: DiagnosticSource
   readonly mod: BoundModule
   readonly readConst: (slot: number) => VMValue
   readonly hostCall: HostCallFn
   readonly budget: Budget
   readonly allowCalls: boolean
   readonly invoke: InvokeFn
-  readonly callFn: CallFnImpl
+  callFn: CallFnImpl
 }
 
 type Frame = {
@@ -177,7 +181,7 @@ function checkSlotCount(ctx: Ctx, count: number, offset: number): void {
 function allocSlots(
   count: number,
   budget: Budget,
-  source: string,
+  source: DiagnosticSource,
   offset: number
 ): (SlotCell | undefined)[] {
   if (count === 0) {
@@ -229,19 +233,32 @@ function callFunction(
   offset: number
 ): VMValue {
   const fn = fnAt(ctx, fnId, offset)
-  const height = enterFunction(ctx, fn, offset)
+  ctx.budget.chargeFuel(1, ctx.source, offset)
+  if (fn.source !== undefined && fn.source !== ctx.source) {
+    ctx = createCtx(
+      fn.source,
+      ctx.mod,
+      ctx.readConst,
+      ctx.hostCall,
+      ctx.budget,
+      ctx.allowCalls,
+      ctx.jsxCall
+    )
+  }
+  const height = enterFunction(ctx, fn)
   try {
     const frame = bindFnFrame(ctx, fn, args, captures)
     const signal = execStmts(ctx, fn.body, frame)
     return signal === RETURN ? frame.ret : undefined
+  } catch (e) {
+    throw normalizeNativeError(e, ctx.source, fn.offset)
   } finally {
     ctx.budget.leaveStack(height)
   }
 }
 
-function enterFunction(ctx: Ctx, fn: BoundFn, offset: number): number {
+function enterFunction(ctx: Ctx, fn: BoundFn): number {
   const { budget, source } = ctx
-  budget.chargeFuel(1, source, offset)
   checkSlotCount(ctx, fn.slotCount, fn.offset)
   const height =
     Number.isSafeInteger(fn.stackHeight) && fn.stackHeight > 0
@@ -305,27 +322,23 @@ function callClosure(
 }
 
 function createCtx(
-  source: string,
+  source: DiagnosticSource,
   mod: BoundModule,
   readConst: (slot: number) => VMValue,
   hostCall: HostCallFn,
   budget: Budget,
-  allowCalls: boolean
+  allowCalls: boolean,
+  jsxCall?: JsxCall
 ): Ctx {
   const ctx: Ctx = {
+    jsxCall,
     source,
     mod,
     readConst,
     hostCall,
     budget,
     allowCalls,
-    invoke: (fn: VMClosure, args: readonly VMValue[]) =>
-      callClosure(
-        ctx,
-        fn,
-        args,
-        fn.builtinName !== undefined ? 0 : fnAt(ctx, fn.fnId, 0).offset
-      ),
+    invoke: (fn, args, offset) => callClosure(ctx, fn, args, offset ?? 0),
     callFn: allowCalls
       ? (fnId, args, captures, offset) =>
           callFunction(ctx, fnId, args, captures, offset)
@@ -336,6 +349,25 @@ function createCtx(
             "Module constants cannot call functions.",
             offset
           ),
+  }
+  if (allowCalls && mod.jsxCalls !== undefined) {
+    const calls = mod.jsxCalls.get(source)
+    const run = ctx.callFn
+    // All guest call paths enter here with their arguments already evaluated.
+    ctx.callFn = (id, args, captures, offset) => {
+      const previous = ctx.jsxCall
+      const next = calls?.get(offset)
+      if (next === undefined) {
+        return run(id, args, captures, offset)
+      }
+      budget.chargeMemory(1, source, next)
+      ctx.jsxCall = { source, offset: next, parent: previous }
+      try {
+        return run(id, args, captures, offset)
+      } finally {
+        ctx.jsxCall = previous
+      }
+    }
   }
   return ctx
 }
@@ -796,7 +828,7 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
     case "callImport":
       return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) => {
         budget.chargeFuel(1, source, expr.offset)
-        return ctx.hostCall(expr.importIndex, args, budget, expr.offset)
+        return ctx.hostCall(expr.importIndex, args, budget, expr.offset, source)
       })
     case "callBuiltin": {
       if (!ctx.allowCalls) {
@@ -939,8 +971,12 @@ function evalObject(
     }
   }
   const { offset, jsx } = expr
+  const site =
+    jsx !== undefined && ctx.jsxCall !== undefined
+      ? { ...jsx, call: ctx.jsxCall }
+      : jsx
   if (jsx?.type === undefined) {
-    return finalizeRecord(builder, budget, source, offset, jsx)
+    return finalizeRecord(builder, budget, source, offset, site)
   }
   const child = builder.values.get("children")
   builder.values.delete("children")
@@ -953,7 +989,7 @@ function evalObject(
   addRecordEntry(descriptor, "type", jsx.type, budget, source, offset)
   addRecordEntry(descriptor, "props", props, budget, source, offset)
   addRecordEntry(descriptor, "children", children, budget, source, offset)
-  return finalizeRecord(descriptor, budget, source, offset, jsx)
+  return finalizeRecord(descriptor, budget, source, offset, site)
 }
 
 function evalTemplate(
@@ -1252,7 +1288,7 @@ function evalChain(
 
 function normalizeNativeError(
   e: unknown,
-  source: string,
+  source: DiagnosticSource,
   offset: number
 ): unknown {
   if (e instanceof RangeError && !(e instanceof Ts0Error)) {
@@ -1285,7 +1321,7 @@ function evalModuleConsts(
       offset
     )
   }
-  const ctx = createCtx(
+  let ctx = createCtx(
     source,
     mod,
     (slot) => constSlots[slot]?.value,
@@ -1294,13 +1330,21 @@ function evalModuleConsts(
     false
   )
   const frame: Frame = { slots: constSlots, captures: [], ret: undefined }
+  let activeOrigin: DiagnosticSource = source
+  let activeOffset = 0
   try {
     for (const c of mod.consts) {
-      budget.chargeFuel(1, source, c.offset)
+      const origin = c.source ?? source
+      activeOrigin = origin
+      activeOffset = c.offset
+      if (ctx.source !== origin) {
+        ctx = createCtx(origin, mod, ctx.readConst, hostCall, budget, false)
+      }
+      budget.chargeFuel(1, origin, c.offset)
       bindParam(ctx, c.param, evalExpr(ctx, c.init, frame), frame)
     }
   } catch (e) {
-    throw normalizeNativeError(e, source, 0)
+    throw normalizeNativeError(e, activeOrigin, activeOffset)
   }
   return Object.freeze(constSlots.map((c) => c?.value))
 }

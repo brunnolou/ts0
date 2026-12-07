@@ -39,6 +39,80 @@ const guides = [
     code: 'import { renderTree, streamTsxView } from "@ts0/react"\n\nfor await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton"\n})) {\n  if (event.type === "frame") setPreview(renderTree(event.tree, components))\n  if (event.type === "view") setView(event.view)\n}',
   },
   {
+    name: "guest-modules",
+    title: "Compose shared guest modules",
+    body: "Build malleable apps in three layers with host catalog primitives, shared guest libraries passed in `modules`, and each page’s local view source. Libraries share the host grants and execution budget. Cycles fail at compile time, and `view.modules` lists reachable dependencies. Update a shared module to sync every page that uses it, or fork it into a local copy for one user to customize.",
+    guest: [
+      {
+        label: "Shared guest module",
+        file: "lib:kpi",
+        code: `type KpiProps = { title: string; threshold: number }
+
+export function KpiCard({ title, threshold }: KpiProps) {
+  return (
+    <Card>
+      <Heading>{title}</Heading>
+      <ThresholdBadge value={threshold} />
+    </Card>
+  )
+}`,
+      },
+      {
+        label: "Local guest source",
+        file: "View.ts0.tsx",
+        code: `import { KpiCard } from "lib:kpi"
+
+export const View = () => (
+  <KpiCard title="Pipeline Health" threshold={14} />
+)`,
+      },
+    ],
+    code: `import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+
+const catalog = defineCatalog({
+  components: {
+    Card: { children: true },
+    Heading: { children: true },
+    ThresholdBadge: { props: { value: prop.number() } },
+  },
+})
+
+// kpiModule and pageSource are the guest sources above.
+const view = compileTsxView(pageSource, {
+  catalog,
+  modules: { "lib:kpi": kpiModule },
+  jsxCallSites: true,
+})
+view.modules // ["lib:kpi"]`,
+  },
+  {
+    name: "source-edit",
+    title: "Inspect usage vs. component source and edit directly",
+    body: "With `jsxCallSites: true`, `view.sourceOf(node)` gives the opening tag’s definition coordinates (`module`, `line`, `column`) and, when guest JSX invocations rendered it, the enclosing `callSites` chain (nearest caller first, across nested modules). Match those coordinates to a handle from `jsxElements()`. Use `jsxElementCapabilities(handle)` to enable Delete or check a proposed prop change, rename, or replacement. For an unavailable edit, pass `source.slice(handle.start, handle.end)` to Edit with AI. For inline literal text, use `jsxLiterals()` and `replaceLiteral()`.",
+    code: `import { jsxElementCapabilities, jsxElements, setLiteralProp } from "@ts0/core/source"
+
+// Continue with the view compiled above.
+if (view.initialState !== undefined) {
+  throw new Error("Expected a stateless view.")
+}
+
+const tree = view.render()
+const span = view.sourceOf(tree)
+// { module: "lib:kpi", line: 5, column: 5,
+//   callSites: [{ line: 4, column: 3 }] }
+
+const callSite = span?.callSites?.[0]
+const usage = jsxElements(pageSource, { jsx: true }).find(
+  (el) =>
+    callSite !== undefined && callSite.module === undefined &&
+    el.line === callSite.line && el.column === callSite.column
+)
+const updatedPage = usage && jsxElementCapabilities(usage).canSetLiteralProp("threshold", 20)
+  ? setLiteralProp(usage, "threshold", 20)
+  : pageSource
+// Pass undefined to remove a prop, or use renameElement / removeElement / replaceElement.`,
+  },
+  {
     name: "dom",
     title: "Scope an element",
     body: "createDomScope() binds the host's driver and patch policy. Attach a named slot with explicit grants. During a turn the guest can measure an allowed slot. The scope validates the full revision before flush() applies it.",
@@ -78,19 +152,26 @@ export default function Docs() {
         </div>
         <p className="mt-5 max-w-[68ch] text-sm leading-relaxed text-muted">
           Examples below use the workspace packages. Async and durable execution
-          are previews. See the{" "}
+          are previews. Try the{" "}
           <a
             href="/#picker"
             className="text-accent underline underline-offset-2"
           >
             region picker
-          </a>{" "}
-          or{" "}
+          </a>
+          {", "}
           <a
             href="/workbench/"
             className="text-accent underline underline-offset-2"
           >
             open the workbench
+          </a>
+          {", or "}
+          <a
+            href="/subset/"
+            className="text-accent underline underline-offset-2"
+          >
+            read the <BrandText /> subset at a glance
           </a>
           .
         </p>
@@ -120,13 +201,43 @@ export default function Docs() {
                   <BrandText>{g.title}</BrandText>
                 </h2>
                 <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
-                  <BrandText>{g.body}</BrandText>
+                  {g.body
+                    .split("`")
+                    .map((part, index) =>
+                      index % 2 === 0 ? (
+                        <BrandText key={index}>{part}</BrandText>
+                      ) : (
+                        <code key={index}>{part}</code>
+                      )
+                    )}
                 </p>
-                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
-                  <code>
-                    <Highlight code={g.code} lines={syntaxLines(g.code)} />
-                  </code>
-                </pre>
+                {[
+                  ...(g.guest ?? []),
+                  {
+                    label: g.guest ? "Host TypeScript" : undefined,
+                    file: undefined,
+                    code: g.code,
+                  },
+                ].map(({ label, file, code }) => (
+                  <figure key={label ?? g.name} className="mt-4">
+                    {label && (
+                      <figcaption className="border border-rule bg-face px-5 py-2 text-xs font-medium text-muted">
+                        {label}
+                        {file && (
+                          <>
+                            {" "}
+                            · <code>{file}</code>
+                          </>
+                        )}
+                      </figcaption>
+                    )}
+                    <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
+                      <code>
+                        <Highlight code={code} lines={syntaxLines(code)} />
+                      </code>
+                    </pre>
+                  </figure>
+                ))}
               </section>
             ))}
             <a

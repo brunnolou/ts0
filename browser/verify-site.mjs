@@ -313,7 +313,7 @@ try {
       .getByRole("button", { name: "Restart example", exact: true })
       .click()
   assert.equal(await page.locator("#backend article").count(), 3)
-  assert.equal(await page.locator("#frontend article").count(), 4)
+  assert.equal(await page.locator("#frontend article").count(), 5)
   const accountRows = page
     .getByRole("table", { name: "Account queue" })
     .locator("tbody tr")

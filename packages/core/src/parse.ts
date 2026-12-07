@@ -186,7 +186,18 @@ type RecordLiteral = (
   key?: string
 ) => void
 
-type CollectElement = (name: string, offset: number) => RecordLiteral
+type ElementObserver = {
+  literal: RecordLiteral
+  attribute(key: string | undefined, start: number, end: number): void
+  close(endToken: number): void
+}
+
+type CollectElement = (
+  name: string,
+  openToken: number,
+  nameEndToken: number,
+  directChild: boolean
+) => ElementObserver
 
 class Parser {
   private readonly src: string
@@ -988,6 +999,7 @@ class Parser {
       )
     }
     this.expect("{")
+    const empty = this.cur().kind === "}"
     const specifiers: ParsedImportSpecifier[] = []
     while (this.cur().kind !== "}") {
       if (this.isTypeOnlySpecifier()) {
@@ -1035,6 +1047,11 @@ class Parser {
     }
     this.consumeSemi()
     this.count(importTok)
+    // Inline type specifiers erase the dependency. An explicit empty import
+    // still names a module, even though it declares no local bindings.
+    if (!empty && specifiers.length === 0) {
+      return
+    }
     this.imports.push({
       module: moduleTok.value as string,
       specifiers,
@@ -2455,7 +2472,7 @@ class Parser {
     return value
   }
 
-  private jsxAttributes(record?: RecordLiteral): ParsedObjProp[] {
+  private jsxAttributes(observer?: ElementObserver): ParsedObjProp[] {
     const props: ParsedObjProp[] = []
     while (this.cur().kind !== "jsxTagEnd" && this.cur().kind !== "jsxEnd") {
       const tok = this.cur()
@@ -2473,6 +2490,7 @@ class Parser {
         const arg = this.withColonCtx(0, () => this.parseAssign())
         this.expect("}")
         this.count(tok)
+        observer?.attribute(undefined, tok.start, this.toks[this.pos - 1]!.end)
         props.push({ kind: "spread", arg, offset: tok.start })
         continue
       }
@@ -2490,11 +2508,11 @@ class Parser {
         if (next.kind === "str") {
           this.pos += 1
           value = this.jsxLiteral(next, next.value as string)
-          record?.(next.value as string, next.start, next.end, key)
+          observer?.literal(next.value as string, next.start, next.end, key)
         } else if (next.kind === "jsxOpen") {
           value = this.parseJsxElement()
         } else if (next.kind === "{") {
-          const expr = this.jsxContainer(record, key)
+          const expr = this.jsxContainer(observer?.literal, key)
           if (expr === undefined) {
             this.fail("SYNTAX_ERROR", "A JSX attribute requires a value.", next)
           }
@@ -2503,6 +2521,7 @@ class Parser {
           this.unexpected(next)
         }
       }
+      observer?.attribute(key, tok.start, this.toks[this.pos - 1]!.end)
       props.push(this.jsxProp(tok, key, value))
     }
     return props
@@ -2527,7 +2546,7 @@ class Parser {
           children.push(this.jsxChild(value))
         }
       } else if (tok.kind === "jsxOpen") {
-        children.push(this.jsxChild(this.parseJsxElement(record)))
+        children.push(this.jsxChild(this.parseJsxElement(record, true)))
       } else {
         this.fail("SYNTAX_ERROR", "Unclosed JSX element.", open)
       }
@@ -2548,22 +2567,31 @@ class Parser {
   }
 
   // A fragment's literals belong to the element it is written in as a child.
-  private parseJsxElement(parent?: RecordLiteral): ParsedExpr {
+  private parseJsxElement(
+    parent?: RecordLiteral,
+    directChild = false
+  ): ParsedExpr {
     this.enter()
     try {
+      const openToken = this.pos
       const open = this.expect("jsxOpen")
       const fragment = this.cur().kind === "jsxTagEnd"
       const parts = fragment ? [] : this.jsxName()
       const name = fragment ? null : parts.map((part) => part.value).join(".")
-      const record =
-        name === null ? parent : this.collectElement?.(name, open.start)
-      const props = fragment ? [] : this.jsxAttributes(record)
+      const observer =
+        name === null
+          ? undefined
+          : this.collectElement?.(name, openToken, this.pos - 1, directChild)
+      const record = fragment ? parent : observer?.literal
+      const props = fragment ? [] : this.jsxAttributes(observer)
       let children: ParsedExpr[] = []
       if (this.cur().kind === "jsxEnd") {
         this.pos += 1
       } else {
         children = this.jsxChildren(open, name, record)
       }
+
+      observer?.close(this.pos - 1)
 
       const root = parts[0]
       if (root !== undefined && /^[A-Z]/.test(String(root.value))) {

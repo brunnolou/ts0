@@ -59,14 +59,46 @@ it into the project's agent skills. Sync finds it through `@ts0/core` or
 - Unknown fields in `options` or `options.limits` raise `INVALID_LIMIT` and suggest a supported spelling.
 - A string in `options.imports` names an element type usable only as a JSX tag. With `jsx: true`, a tag bound to that import constructs a `{ type, props, children }` descriptor in the VM. String entries require `jsx: true`. Function imports remain callable.
 - Set `options.implicitImports` to a module-to-names map such as `{ "@ui": ["Text"] }` to make selected `options.imports` bindings available without an import declaration. Guest bindings take precedence. Referenced bindings appear in `Program.imports`.
-- `Program.exports`: sorted exported function names
+- `Program.exports`: sorted exported function names from the entry source
 - `Program.imports` is a static dependency list of referenced host functions and element types. It is sorted and deduplicated by `{ module, name }`, using the imported name for aliases.
 - `Program.call(exportName, args?)`: accepts top-level `Arg` (`Data | undefined`) values (nested arrays forbid `undefined`; `undefined`-valued record fields are omitted across the boundary) and returns deeply frozen `Arg`
 - `Program.callWithMetrics(exportName, args?)` returns the same value in a `CallResult` with frozen `CallMetrics` containing `fuelUsed`, `maxFuel`, `peakMemory`, and `maxMemory`. Memory is measured in engine units, and the peak includes argument and result conversion.
 - `currentCallSpan()` returns the frozen, 1-based `SourceSpan` of the guest call site during a synchronous host import. Outside that import it returns `undefined`.
-- `program.jsxElementSpan(value)` returns the frozen, 1-based `SourceSpan` of the opening `<` for an intrinsic or imported element record from that program. Copies, deserialized records, fragments and records from other programs return `undefined`.
-- `Ts0Error`: structured compile/runtime/boundary error with `code: Ts0ErrorCode`, derived `category: Ts0ErrorCategory`, and optional 1-based `{ line, column }` point `span`
+- `program.jsxElementSpan(value)` returns the frozen, 1-based `SourceSpan` of the opening `<` for an intrinsic or imported element record from that program. With `{ jsx: true, jsxCallSites: true }`, its optional `callSites` array lists the guest JSX component calls active at creation, nearest first. The array and each point are frozen. Library points carry their exact module specifier. Tracking costs one memory unit per guest JSX component call. Copies, deserialized records, fragments and records from other programs return `undefined`.
+- `Ts0Error`: structured compile/runtime/boundary error with `code: Ts0ErrorCode`, derived `category: Ts0ErrorCategory`, and optional 1-based `{ line, column, module? }` point `span`
 - Import result conversion errors use the guest call-site span. Exported guest result conversion errors include `phase: "guest-result"`. Exceptions from inside the host callback propagate unchanged.
+
+### Shared guest source
+
+Pass a read-only record of guest source strings in `modules`. Each import
+specifier matches a key exactly. A library can import another library, refer
+to its own private declarations, and use the same host grants as the entry.
+Guest functions can be called, used as TSX tags, or passed as guest callbacks.
+
+<!-- consumer: core-modules.ts -->
+
+```ts
+import { compile } from "@ts0/core"
+
+const modules = { scoring: "export const score = amount => amount * 2" }
+const entry =
+  'import { score } from "scoring"; export const total = n => score(n) + 1'
+const program = compile(entry, { modules })
+program.call("total", [3]) // 7
+program.modules // ["scoring"]
+```
+
+`program.modules` lists the sorted reachable keys. `program.imports` includes
+host imports throughout those sources. The registry admits 64 keys of up to
+256 UTF-16 code units each. The entry and each distinct reachable library
+count toward one `maxSourceLength`. Initializers share one compile budget.
+Each call shares one fuel, memory and stack budget across all guest functions.
+
+Recompile with updated library text to pick up a shared edit. To fork a
+library for one entry, keep its source in that host's local revision and
+compile with the local copy. Existing programs retain their compiled revision.
+A span inside a library identifies its exact key in `span.module`. An entry
+span contains only `line` and `column`.
 
 Guest arguments and import replies are already-decoded data. Cap untrusted
 payload bytes at the transport before decoding, and cap record members and
@@ -149,8 +181,17 @@ Host callback time and host heap are outside the meter.
 - `declarationPrefixLength(source, { jsx?, limits? })` measures the syntax that no appended text can change. It returns the offset after the last settled top-level declaration, or 0. A declaration is settled when every token read to decide it was scanned without reading past the end, and no earlier `<` still waits for its lookahead. The offset never shrinks as text is appended, and the declarations before it parse the same in every longer source. An error that more text could still change is deferred. An error raised from settled tokens, and every input, limit and `TROJAN_SOURCE` error, throws as `compile` reports it. Only scanning and parsing run, so compile the slice to find binding and runtime errors such as `DUPLICATE_BINDING`.
 - `compilePreview(source, options?)` is `compile` plus `jsxFallback`, an element type name. Each capitalized JSX tag whose name, or member root, resolves to nothing becomes `{ type: jsxFallback, props: {}, children: [] }`, and its attributes and children are not evaluated. Any other reference to an unknown name still raises `UNKNOWN_IDENTIFIER`. It requires `jsx: true`. Grant a preview only inert element types, so it never calls the host.
 
-- `jsxLiterals(source, { jsx?, limits? })` scans and parses only. It takes the same `jsx` and `limits` options as `compile`, so pass `{ jsx: true }` for TSX. It returns frozen literals in source order. Each has an `element` with the written tag name and 1-based opening line and column, a cooked `value`, and UTF-16 offsets `start` (inclusive) and `end` (exclusive). A `"prop"` has a `key`. A `"child"` can be text or a braced literal. Containers admit a single primitive literal, including a signed negative number. Parentheses, templates, expressions and shorthand props are skipped. A fragment written as an element's child gives its literals to that element. Literals in any other fragment are skipped.
+- `jsxElements(source, { jsx: true, limits? })` parses the complete source and returns frozen handles for named JSX elements in opening-tag order. Each has the written `name`, UTF-16 offsets `start` and `end`, and 1-based positions `line`, `column`, `endLine` and `endColumn`. The start is inclusive and the end is exclusive. `source.slice(element.start, element.end)` includes the entire closing tag or `/>`. Fragments contribute their named descendants.
+- `jsxElementCapabilities(element)` inspects one original handle. Read `canRemove` to enable Delete. Every named element is a rename or replace target, including an element inside a `map` or conditional. Check `canRenameElement(name)`, `canReplaceElement(jsx)`, or `canSetLiteralProp(key, value)` to enable a specific edit. Each check validates the same edit against the complete snapshot and its limits. A successful check guarantees the edit accepts those arguments on that handle.
+- The capability object's `props` lists each written key as `"literal"` (including bare attributes), `"dynamic"`, or `"reserved"` for `children`. A missing key is a candidate for insertion. A spread or duplicate makes `props` null and blocks every prop edit. The record has a null prototype, so names such as `toString` work as ordinary keys. For an unavailable edit, pass `source.slice(element.start, element.end)` to **Edit with AI**.
+- `renameElement(element, name)` rewrites the opening and closing tag names together, preserving the props and children. Self-closing tags and qualified names such as `UI.Card` are supported.
+- `removeElement(element)` deletes a direct child of a JSX element or fragment. It rejects expression positions and deletions that would merge, change, or discard neighboring JSX text children.
+- `replaceElement(element, jsx)` replaces the selected subtree with one complete named JSX element. The replacement must start at the opening `<` and end at its closing `>`. To insert a sibling, replace the enclosing named element with its updated JSX.
+- `setLiteralProp(element, key, value)` returns the handle's source snapshot with the named prop inserted or updated. Pass `undefined` explicitly to remove it. Primitive values include strings, finite numbers, booleans and null. Bare attributes are editable booleans. Any spread or duplicate attribute on the target element, an expression in the target prop, or the keys `children` and `__proto__` produce `INVALID_INPUT`. Removing an absent prop returns the snapshot. Changes reparse under the original source length limit and must read back the requested value. Get fresh handles after each edit.
+- `jsxLiterals(source, { jsx?, limits? })` scans and parses only. It takes the same `jsx` and `limits` options as `compile`, so pass `{ jsx: true }` for TSX. It returns frozen literals in source order. Each has an `element` handle that also works with `setLiteralProp`, a cooked `value`, and UTF-16 offsets `start` (inclusive) and `end` (exclusive). A `"prop"` has a `key`. A `"child"` can be text or a braced literal. Containers admit a single primitive literal, including a signed negative number. Parentheses, templates, expressions and shorthand props are skipped. A fragment written as an element's child gives its literals to that element. Literals in any other fragment are skipped.
 - To edit a heading in place, match the rendered heading’s opening line and column to a child in `jsxLiterals(source, { jsx: true })`. Pass that child and the new title to `replaceLiteral(child, title)`. It returns the source the child came from with only that literal rewritten. It keeps the surrounding source and indentation, and escapes the replacement when necessary. It accepts only a literal that `jsxLiterals` returned, and a string, finite number, boolean or null.
+
+Each edit returns a new version of its handle’s original source. Inspect the returned source for the next edit. All edits reparse the complete result within the snapshot’s source length limit. Compile the result to validate bindings before using it.
 
 <!-- consumer: core-source.ts -->
 

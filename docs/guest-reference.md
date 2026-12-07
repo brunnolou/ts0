@@ -42,12 +42,14 @@ name and data shape requested by the host. Return plain data or a catalog view.
 
 - **Core** — the host grants named functions and, in TSX, element types.
   Call functions in place and use element types as `<Name />`. No browser
-  globals, clock or randomness.
+  globals, clock or randomness. Synchronous programs can also import named
+  guest functions from libraries the host supplies as source. Specifiers match
+  the host's keys exactly. Libraries can import other libraries in acyclic order.
 - **React** — export `View(data)` by default. Import catalog names from
   `@ui` or the host's configured module. Uppercase names can be implicit.
   For a stateful view, export `initialState(data)` and
   `reducer(state, action)` together and use `View(data, state)`.
-  Return bounded JSON state and reference only catalog imports. Sections
+  Return bounded JSON state. All host imports referenced by a stateful view or its libraries must be catalog elements. Sections
   require stateless views.
   When a view streams, write `initialState` and `reducer` first, then
   `View`, then the components it uses. Declare each plain helper before its
@@ -72,7 +74,7 @@ name and data shape requested by the host. Return plain data or a catalog view.
 
 - `INVALID_INPUT` — Pass source text, valid compile options, or decoded call arguments.
 - `INVALID_LIMIT` — Use a supported option name and an integer within its documented range.
-- `SOURCE_LIMIT`, `TOKEN_LIMIT` — Shorten the source or move reusable computation into a host-granted helper when the host permits it. A single-view host compiles one source and cannot import other guest modules.
+- `SOURCE_LIMIT`, `TOKEN_LIMIT` — Shorten the entry and its reachable guest sources, or move computation into a host-granted helper.
 - `SYNTAX_ERROR` — Fix the indicated token, quote, bracket or statement terminator.
 - `DISALLOWED_SYNTAX` — Use the supported syntax above. For a mutable local, rewrite `n += a + b` as `n = n + (a + b)`. Keep the original right-hand expression grouped for `-=`, `*=`, `/=`, `%=`, `&&=`, `||=` and `??=` too. Remove side-effect imports and put needed setup inside a guest function.
 - `ASI_HAZARD` — Add a semicolon at an ambiguous join or move a return value onto the return line.
@@ -83,6 +85,7 @@ name and data shape requested by the host. Return plain data or a catalog view.
 - `DUPLICATE_BINDING` — Use a distinct local name in the current scope.
 - `CONST_REASSIGN` — Use a local `let` if you need to reassign it.
 - `CLOSURE_MUTATION` — Return an updated value and assign it in the owning function.
+- `IMPORT_CYCLE` — Remove the circular import or move the shared helper into a third module.
 - `UNKNOWN_IMPORT` — Ask the host to grant the named import or inline the helper in the current source.
 - `IMPORT_NOT_VALUE` — Use `<Name />` for an element type. Call a host function directly and use its returned data.
 - `NON_CONSTANT_INIT` — Move live initialization inside a function.

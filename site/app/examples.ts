@@ -102,6 +102,32 @@ function NextSteps({ items }) {
   )
 }`
 
+const alertModuleSource = `type AlertProps = {
+  title: string
+  subtitle: string
+  threshold: number
+  pinned?: boolean
+}
+
+export function AlertCard({ title, subtitle, threshold, pinned }: AlertProps) {
+  return (
+    <Card>
+      <Heading text={title} />
+      <Subtitle text={subtitle} />
+      <ThresholdBadge threshold={threshold} count={18} />
+      <PinTag pinned={pinned === true} />
+    </Card>
+  )
+}`
+
+const hybridEditSource = `import { AlertCard } from "lib:alert"
+export const View = () => (
+  <AlertCard
+    title="Q4 Pipeline Health"
+    subtitle="Enterprise accounts at risk"
+    threshold={14} />
+)`
+
 const pickerSource = `export const initialState = () =>
   ({ region: null, open: false })
 
@@ -149,6 +175,79 @@ export function nextFailure(checks, previous) {
 
 const exampleData = [
   {
+    id: "view",
+    title: "Streaming a whole view",
+    api: "streamTsxView()",
+    description:
+      "The model writes one TSX program, view first, and the page renders it while the code is still arriving. Every frame compiles the declarations finished so far. Components not written yet draw a placeholder. Use it when the model writes the layout too.",
+    side: "Frontend",
+    file: "report.ts0.tsx",
+    prompt: "Write a weekly store report with highlights and next steps.",
+    source: viewSource,
+    host: 'for await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton", signal\n})) {\n  if (event.type === "frame" || event.type === "view") {\n    setPreview(renderTree(event.tree, components))\n  } else if (event.type === "error") {\n    setError(event.error)\n  }\n}',
+  },
+  {
+    id: "hybrid-edit",
+    title: "Direct editing without an LLM",
+    api: "modules · view.sourceOf() · jsxElements() · setLiteralProp()",
+    description:
+      "Compose views in three layers with host catalog primitives, a shared guest module (lib:alert), and the local page source. Turn on Inspect to see the component definition and page usage. Edit props directly or toggle Pin to insert and remove the optional pinned prop with zero LLM calls.",
+    side: "Frontend",
+    file: "View.ts0.tsx",
+    prompt:
+      "Edit the title, subtitle, or threshold, or toggle Pin. ts0 rewrites the page’s <AlertCard /> usage with setLiteralProp(), leaving the shared component module untouched.",
+    source: hybridEditSource,
+  },
+  {
+    id: "picker",
+    title: "A stateful region picker",
+    api: "Ts0View",
+    description:
+      "Focus the picker and type a region’s initial. UI SDK handles keyboard matching. The guest reducer owns the selected region and whether the list is open.",
+    side: "Frontend",
+    file: "picker.ts0.tsx",
+    prompt: "Find the region that starts with the letter I type.",
+    source: pickerSource,
+    host: "const view = compileTsxView(source, { catalog })\nconst components = {\n  Select, SelectLabel, SelectTrigger,\n  SelectValue, SelectContent, SelectItem\n}\nconst picker = (\n  <Ts0View view={view} data={{ regions }}\n    components={components} />\n)",
+  },
+  {
+    id: "react",
+    title: "Streaming a dashboard",
+    api: "streamTsxSections()",
+    description:
+      "Show the first widget while the model is still writing the next one. Each completed TSX section is checked against the host’s component catalog and rendered into its named slot. Use it when your app fixes the layout.",
+    side: "Frontend",
+    file: "dashboard.ts0.md",
+    prompt: "Build my operations dashboard one widget at a time.",
+    source: streamSource,
+    host: 'const slots = ["volume", "trend", "capacity", "region"]\n\nfor await (const event of streamTsxSections(chunks, {\n  slots, catalog, data, signal\n})) {\n  if (event.type === "section") {\n    const widget = renderTree(event.tree, components)\n    setViews(previous => ({ ...previous, [event.id]: widget }))\n  }\n}',
+  },
+  {
+    id: "dom",
+    title: "Jump to the next failed test",
+    api: "scrollIntoView()",
+    description:
+      "Review the failures in a checkout test run. Each click finds the next failed test and scrolls its result into view. Your app grants scroll access to the result rows.",
+    side: "Frontend",
+    file: "test-results.ts0.ts",
+    prompt: "Take me to the next failed test. Skip the ones that passed.",
+    source: domSource,
+    host: `const scope = createDomScope(createBrowserDriver(), policy)
+for (const row of resultRows) {
+  scope.attach(row.dataset.check, row, { scroll: true })
+}
+const rule = compile(source, {
+  imports: { "@ts0/dom/guest": scope.imports }
+})
+function nextFailure() {
+  const previous = scope.currentRevision()?.state ?? null
+  scope.flush(scope.run({ kind: "user-event" },
+    () => rule.call("nextFailure", [checks, previous]),
+    () => ({})
+  ))
+}`,
+  },
+  {
     id: "sort",
     title: "Deterministic transformations",
     api: "compile()",
@@ -184,73 +283,13 @@ const exampleData = [
       "Hold this release until someone reviews it. Record their decision and act on it.",
     source: durableSource,
   },
-  {
-    id: "view",
-    title: "Streaming a whole view",
-    api: "streamTsxView()",
-    description:
-      "The model writes one TSX program, view first, and the page renders it while the code is still arriving. Every frame compiles the declarations finished so far. Components not written yet draw a placeholder. Use it when the model writes the layout too.",
-    side: "Frontend",
-    file: "report.ts0.tsx",
-    prompt: "Write a weekly store report with highlights and next steps.",
-    source: viewSource,
-    host: 'for await (const event of streamTsxView(chunks, {\n  catalog, data, pending: "Skeleton", signal\n})) {\n  if (event.type === "frame" || event.type === "view") {\n    setPreview(renderTree(event.tree, components))\n  } else if (event.type === "error") {\n    setError(event.error)\n  }\n}',
-  },
-  {
-    id: "react",
-    title: "Streaming a dashboard",
-    api: "streamTsxSections()",
-    description:
-      "Show the first widget while the model is still writing the next one. Each completed TSX section is checked against the host’s component catalog and rendered into its named slot. Use it when your app fixes the layout.",
-    side: "Frontend",
-    file: "dashboard.ts0.md",
-    prompt: "Build my operations dashboard one widget at a time.",
-    source: streamSource,
-    host: 'const slots = ["volume", "trend", "capacity", "region"]\n\nfor await (const event of streamTsxSections(chunks, {\n  slots, catalog, data, signal\n})) {\n  if (event.type === "section") {\n    const widget = renderTree(event.tree, components)\n    setViews(previous => ({ ...previous, [event.id]: widget }))\n  }\n}',
-  },
-  {
-    id: "picker",
-    title: "A stateful region picker",
-    api: "Ts0View",
-    description:
-      "Focus the picker and type a region’s initial. UI SDK handles keyboard matching. The guest reducer owns the selected region and whether the list is open.",
-    side: "Frontend",
-    file: "picker.ts0.tsx",
-    prompt: "Find the region that starts with the letter I type.",
-    source: pickerSource,
-    host: "const view = compileTsxView(source, { catalog })\nconst components = {\n  Select, SelectLabel, SelectTrigger,\n  SelectValue, SelectContent, SelectItem\n}\nconst picker = (\n  <Ts0View view={view} data={{ regions }}\n    components={components} />\n)",
-  },
-  {
-    id: "dom",
-    title: "Jump to the next failed test",
-    api: "scrollIntoView()",
-    description:
-      "Review the failures in a checkout test run. Each click finds the next failed test and scrolls its result into view. Your app grants scroll access to the result rows.",
-    side: "Frontend",
-    file: "test-results.ts0.ts",
-    prompt: "Take me to the next failed test. Skip the ones that passed.",
-    source: domSource,
-    host: `const scope = createDomScope(createBrowserDriver(), policy)
-for (const row of resultRows) {
-  scope.attach(row.dataset.check, row, { scroll: true })
-}
-const rule = compile(source, {
-  imports: { "@ts0/dom/guest": scope.imports }
-})
-function nextFailure() {
-  const previous = scope.currentRevision()?.state ?? null
-  scope.flush(scope.run({ kind: "user-event" },
-    () => rule.call("nextFailure", [checks, previous]),
-    () => ({})
-  ))
-}`,
-  },
 ] as const
 type LabExample = (typeof exampleData)[number] & {
   sourceLines: ColorRange[][]
   hostLines: ColorRange[][]
 }
 export {
+  alertModuleSource,
   exampleData,
   sortSource,
   awaitSource,

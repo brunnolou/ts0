@@ -5,6 +5,13 @@ import { Icon } from "./icons"
 
 const repoDocs = "https://github.com/brunnolou/ts0/blob/main/docs/"
 
+const blocked = [
+  ["eval / Function / globalThis", "No ambient globals"],
+  ["__proto__ / constructor", "Rejected at boundary"],
+  ["while (true)", "Cut by fuel budget"],
+  ["fetch / url(...) / <script>", "No network or raw URLs"],
+] as const
+
 const checks = [
   {
     value: 360,
@@ -55,35 +62,55 @@ function Safety() {
             Why it’s safe
           </h2>
           <p className="mt-5 max-w-[43ch] text-lg leading-relaxed">
-            Untrusted guest code runs inside a bounded TypeScript VM separated
-            from your app by one validated boundary. Your host decides every
-            value, function and UI component it can reach.
+            Untrusted guest code runs inside a bounded pure-JS TypeScript
+            interpreter separated from your app by one validated boundary. Your
+            host decides every value, function and UI component it can reach.
           </p>
           <dl className="mt-7 max-w-[52ch] divide-y divide-rule border-y border-rule text-sm">
             <div className="py-3">
-              <dt className="font-semibold">Explicit access</dt>
+              <dt className="font-semibold">Explicit capabilities</dt>
               <dd className="mt-1 text-muted">
-                The interpreter accepts a subset of TypeScript. Guest code gets
-                plain data and named host functions. There’s no ambient network,
-                filesystem or DOM access.
+                Guest code receives only plain data, named host functions, and
+                registered catalog components. There is no ambient network,
+                filesystem, clock, or DOM access.
               </dd>
             </div>
             <div className="py-3">
-              <dt className="font-semibold">Bounded execution</dt>
+              <dt className="font-semibold">Deterministic resource caps</dt>
               <dd className="mt-1 text-muted">
-                Fuel limits the work a guest can do. Memory and call-depth
-                limits stop oversized computations.
+                Fuel caps total computation without wall-clock timers. Memory,
+                stack-depth, tree-node, and source-length limits stop infinite
+                loops and payload bombs.
               </dd>
             </div>
             <div className="py-3">
-              <dt className="font-semibold">Checked output</dt>
+              <dt className="font-semibold">Checked UI &amp; style output</dt>
               <dd className="mt-1 text-muted">
-                Values cross a validated boundary. For UI, the React catalog
-                checks components and props, and the DOM scope checks patches
-                before applying them.
+                Every returned value crosses a validated boundary. React
+                catalogs verify components and props, CSS/SVG/HTML URLs are
+                stripped by default, and DOM patches validate atomically before
+                flush.
               </dd>
             </div>
           </dl>
+          <div className="mt-6">
+            <h3 className="font-mono text-xs tracking-[0.06em] text-muted uppercase">
+              Blocked by default
+            </h3>
+            <dl className="mt-2 grid max-w-[52ch] grid-cols-2 gap-2 font-mono text-xs">
+              {blocked.map(([operation, result]) => (
+                <div
+                  key={operation}
+                  className="min-w-0 border border-rule bg-paper p-2.5"
+                >
+                  <dt className="wrap-anywhere font-semibold">
+                    <code>{operation}</code>
+                  </dt>
+                  <dd className="mt-1 text-muted">{result}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
         <figure
           aria-label="ts0 in-process containment plan"

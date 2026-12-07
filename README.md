@@ -13,13 +13,13 @@ Run AI- and user-generated TypeScript and TSX safely inside your app, without `e
   <img alt="Four stacked layers: Backend for data and services, ts0 on the server for rules and workflows, Frontend that sends code to ts0, and ts0 in the browser for views and interactions." src="./assets/diagram-light.svg" />
 </picture>
 
-**[Read the docs](https://ts0.dev/docs)** · **[Try the examples](https://ts0.dev/#examples)**
+**[Read the docs](https://ts0.dev/docs)** · **[Subset at a glance](https://ts0.dev/subset)** · **[Compare](https://ts0.dev/compare)** · **[Try the examples](https://ts0.dev/#examples)**
 
 ## Why ts0
 
 Letting users or models reshape an app after it ships usually forces a tradeoff. JSON UI schemas keep things safe, but as soon as someone needs a custom filter, formula, or layout rule, you have to extend the schema. Iframes and WASM sandboxes can run broader code, at the cost of message boundaries, heavier bundles, separate SSR wiring, and CSP friction.
 
-Models already write good TypeScript and TSX. With `ts0`, you compile that code once and run it right where your app lives, under fuel, memory, and capability limits.
+Custom AI languages lock you into today’s models and drop their coding and design intuition. Models already write good TypeScript and TSX — with `ts0`, you compile that code once and run it right where your app lives, under fuel, memory, and capability limits, improving automatically with every new model release.
 
 ## Install
 
@@ -103,7 +103,56 @@ function Approval({
 export { Approval }
 ```
 
-Pass updated `data` to `<Ts0View>` to reuse the compiled view without recompiling. If a model is still streaming its response, feed chunks into `SectionStream` or `streamTsxSections` to render sections as they arrive. See the [React guide](packages/react/README.md).
+Pass updated `data` to `<Ts0View>` to reuse the compiled view without recompiling. If a model is still streaming its response, feed chunks into `streamTsxView`, `SectionStream`, or `streamTsxSections` to render as declarations arrive. See the [React guide](packages/react/README.md).
+
+### Shared guest modules and direct editing
+
+Compose malleable UI in three layers — rigid host catalog primitives, shared malleable guest libraries via `modules`, and each page’s local view — and let users edit literal props or static JSX structure directly without an LLM round-trip. With `jsxCallSites: true`, `view.sourceOf(node)` returns both the component definition and the enclosing `callSites` chain; `@ts0/core/source` exposes handle-checked `jsxElements()`, `jsxElementCapabilities()`, `setLiteralProp()`, `replaceLiteral()`, `renameElement()`, `removeElement()`, and `replaceElement()` (kept out of the `@ts0/core` root bundle).
+
+<!-- consumer: root-hybrid-edit.ts -->
+
+```ts
+import {
+  jsxElementCapabilities,
+  jsxElements,
+  setLiteralProp,
+} from "@ts0/core/source"
+import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+
+const catalog = defineCatalog({
+  components: {
+    Card: { children: true },
+    Badge: { props: { threshold: prop.number() } },
+  },
+})
+
+const kpiModule = `export function Kpi({ threshold }: { threshold: number }) {
+  return <Card><Badge threshold={threshold} /></Card>
+}`
+const pageSource = `import { Kpi } from "lib:kpi"
+export const View = () => <Kpi threshold={14} />`
+
+const view = compileTsxView(pageSource, {
+  catalog,
+  modules: { "lib:kpi": kpiModule },
+  jsxCallSites: true,
+})
+const tree =
+  view.initialState === undefined
+    ? view.render()
+    : view.render(undefined, view.initialState())
+const span = view.sourceOf(tree)
+const caller = span?.callSites?.[0]
+const usage = jsxElements(pageSource, { jsx: true }).find(
+  (el) => el.line === caller?.line && el.column === caller?.column
+)
+const updatedPage =
+  usage && jsxElementCapabilities(usage).canSetLiteralProp("threshold", 20)
+    ? setLiteralProp(usage, "threshold", 20)
+    : pageSource
+
+export { updatedPage }
+```
 
 ### TypeScript logic
 
@@ -172,10 +221,10 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; a
 
 | Package                                                       | Incremental gzip-9 | Assembled gzip-9 |
 | ------------------------------------------------------------- | -----------------: | ---------------: |
-| [`@ts0/core`](packages/core/README.md)                        |           36,332 B |         36,332 B |
-| [`@ts0/core/async (call)`](packages/core/README.md)           |           38,174 B |         38,260 B |
-| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,103 B |         41,365 B |
-| [`@ts0/react`](packages/react/README.md)                      |           14,999 B |         54,539 B |
+| [`@ts0/core`](packages/core/README.md)                        |           38,061 B |         38,061 B |
+| [`@ts0/core/async (call)`](packages/core/README.md)           |           39,107 B |         39,181 B |
+| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,310 B |         42,298 B |
+| [`@ts0/react`](packages/react/README.md)                      |           15,199 B |         56,078 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |
 

@@ -1,4 +1,4 @@
-import { escapeErrorIdent, makeError } from "./errors.js"
+import { type DiagnosticSource, escapeErrorIdent, makeError } from "./errors.js"
 import type { Budget } from "./budget.js"
 import {
   addRecordEntry,
@@ -25,7 +25,11 @@ import {
 } from "./value.js"
 
 /** Calls a guest closure; supplied by the VM so this module never imports it. */
-type InvokeFn = (fn: VMClosure, args: readonly VMValue[]) => VMValue
+type InvokeFn = (
+  fn: VMClosure,
+  args: readonly VMValue[],
+  offset?: number
+) => VMValue
 
 const BUILTIN_NAMES: ReadonlySet<string> = new Set([
   "Number",
@@ -114,7 +118,7 @@ type Call = {
   readonly args: readonly VMValue[]
   readonly budget: Budget
   readonly invoke: InvokeFn
-  readonly source?: string
+  readonly source?: DiagnosticSource
   readonly offset?: number
 }
 
@@ -591,7 +595,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       const out: VMValue[] = []
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        const item = invoke(fn, [els[i], i, a])
+        const item = invoke(fn, [els[i], i, a], c.offset)
         budget.chargeMemory(1, c.source, c.offset)
         reserved += 1
         out.push(item)
@@ -605,7 +609,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       const out: VMValue[] = []
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a]))) {
+        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
           budget.chargeMemory(1, c.source, c.offset)
           reserved += 1
           out.push(els[i])
@@ -618,7 +622,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       const fn = callback(c, name)
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a]))) {
+        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
           return name === "find" ? els[i] : i
         }
       }
@@ -630,7 +634,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       const want = name === "some"
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a])) === want) {
+        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset)) === want) {
           return want
         }
       }
@@ -808,7 +812,7 @@ function reduce(a: VMArray, c: Call): VMValue {
   }
   for (; i < els.length; i++) {
     c.budget.chargeFuel(1, c.source, c.offset)
-    acc = c.invoke(fn, [acc, els[i], i, a])
+    acc = c.invoke(fn, [acc, els[i], i, a], c.offset)
   }
   return acc
 }
@@ -874,7 +878,7 @@ function toSorted(a: VMArray, c: Call): VMValue {
   } else {
     sorted = mergeSort(defined, (x, y) => {
       c.budget.chargeFuel(1, c.source, c.offset)
-      const r = num(c, c.invoke(cmpArg, [x, y]))
+      const r = num(c, c.invoke(cmpArg, [x, y], c.offset))
       return Number.isNaN(r) ? 0 : r
     })
   }
@@ -890,7 +894,7 @@ function callBuiltin(
   args: readonly VMValue[],
   budget: Budget,
   invoke: InvokeFn,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMValue {
   budget.chargeFuel(1, source, offset)
@@ -904,7 +908,7 @@ function callMethod(
   args: readonly VMValue[],
   budget: Budget,
   invoke: InvokeFn,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMValue {
   budget.chargeFuel(1, source, offset)

@@ -22,6 +22,7 @@ import {
   originalRenderError,
   requireStatelessSection,
   renderView,
+  sameModuleSources,
   serializeTree,
   treeSources,
   validateCatalogTree,
@@ -592,6 +593,7 @@ function SlotView<C extends CatalogConfig>({
         previous.error.code !== error.code ||
         previous.error.category !== error.category ||
         previous.error.message !== error.message ||
+        previous.error.span?.module !== error.span?.module ||
         previous.error.span?.line !== error.span?.line ||
         previous.error.span?.column !== error.span?.column)
     ) {
@@ -615,7 +617,9 @@ function SectionStream<C extends CatalogConfig>({
   data,
   exportName,
   autoImport,
+  jsxCallSites,
   limits,
+  modules,
   extraImports,
   maxSectionBytes,
   signal,
@@ -628,8 +632,24 @@ function SectionStream<C extends CatalogConfig>({
   onSectionError,
 }: SectionStreamProps<C>): ReactNode {
   const options = useMemo<CompileTsxOptions<C>>(
-    () => ({ catalog, exportName, autoImport, limits, extraImports }),
-    [catalog, exportName, autoImport, limits, extraImports]
+    () => ({
+      catalog,
+      exportName,
+      autoImport,
+      jsxCallSites,
+      limits,
+      modules,
+      extraImports,
+    }),
+    [
+      catalog,
+      exportName,
+      autoImport,
+      jsxCallSites,
+      limits,
+      modules,
+      extraImports,
+    ]
   )
   // The slot IDs and byte limit belong to the stream's framing.
   const layout = useMemo(
@@ -674,7 +694,11 @@ function SectionStream<C extends CatalogConfig>({
             return {
               ...initialInputs,
               compiled: {
-                value: origin.catalog === catalog ? view : undefined,
+                value:
+                  origin.catalog === catalog &&
+                  sameModuleSources(origin.moduleSources, modules)
+                    ? view
+                    : undefined,
               },
               source: origin.source,
               result: {

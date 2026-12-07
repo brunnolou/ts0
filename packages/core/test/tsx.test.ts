@@ -10,6 +10,91 @@ const view = (body: string, args: readonly Arg[] = []) =>
     args
   )
 
+describe("guest JSX provenance", () => {
+  it("validates the opt-in at the boundary without invoking accessors", () => {
+    const source = "export const View = () => <i/>"
+    const invalid = expect.objectContaining({ code: "INVALID_INPUT" })
+    for (const options of [
+      { jsxCallSites: true },
+      { jsx: true, jsxCallSites: 1 },
+      {
+        jsx: true,
+        get jsxCallSites() {
+          throw new Error("read getter")
+        },
+      },
+    ]) {
+      expect(() => compile(source, options as CompileOptions)).toThrow(invalid)
+    }
+  })
+
+  it("bounds recursive call chains by the guest stack and charges only opted-in frames", () => {
+    const source = [
+      "function Nest({ n }) { return n ? <Nest n={n-1}/> : <i/> }",
+      "export const View = n => <Nest n={n}/>",
+    ].join("\n")
+    const plain = compile(source, { jsx: true })
+    const tracked = compile(source, { jsx: true, jsxCallSites: true })
+    const base = plain.callWithMetrics("View", [6])
+    const result = tracked.callWithMetrics("View", [6])
+    const sites = tracked.jsxElementSpan(result.value as object)!.callSites!
+    expect(sites).toHaveLength(7)
+    expect(sites.slice(0, -1)).toEqual(Array(6).fill({ line: 1, column: 35 }))
+    expect(sites[6]).toEqual({ line: 2, column: 26 })
+    expect(result.metrics.peakMemory).toBe(base.metrics.peakMemory + 7)
+    const limits = { maxMemory: base.metrics.peakMemory }
+    expect(() =>
+      compile(source, { jsx: true, limits }).call("View", [6])
+    ).not.toThrow()
+    expect(() =>
+      compile(source, { jsx: true, jsxCallSites: true, limits }).call(
+        "View",
+        [6]
+      )
+    ).toThrow(expect.objectContaining({ code: "MEMORY_LIMIT" }))
+    expect(() => tracked.call("View", [1000])).toThrow(
+      expect.objectContaining({ code: "STACK_OVERFLOW" })
+    )
+  })
+
+  it.each(["1", "undefined"])(
+    "locates original host arguments with prop value %s",
+    (value) => {
+      const source = [
+        'import { Text, echo } from "ui"',
+        "const Label = () => <Text value={" + value + "}/>",
+        "export const View = () => echo(<Label/>)",
+      ].join("\n")
+      let received!: object
+      const program = compile(source, {
+        jsx: true,
+        jsxCallSites: true,
+        imports: {
+          ui: {
+            Text: "text",
+            echo: (arg) => {
+              received = arg as object
+              return arg
+            },
+          },
+        },
+      })
+      const raw = program.call("View") as object
+      const origin = {
+        line: 2,
+        column: 21,
+        callSites: [{ line: 3, column: 32 }],
+      }
+      expect(program.jsxElementSpan(received)).toEqual(origin)
+      expect(program.jsxElementSpan(raw)).toEqual(
+        value === "1" ? origin : undefined
+      )
+      expect(Object.keys(raw)).toEqual(["type", "props", "children"])
+      expect(program.jsxElementSpan({ ...raw })).toBeUndefined()
+    }
+  )
+})
+
 describe("bounded assertion lookahead", () => {
   it("rejects every list still open at an earlier probe's window", () => {
     const body = "a as A<" + " ".repeat(4085) + "a as B<Long>, a"

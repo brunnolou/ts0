@@ -21,7 +21,9 @@
       "type",
       "type CompileOptions = {",
       "    readonly jsx?: boolean;",
+      "    readonly jsxCallSites?: boolean;",
       "    readonly imports?: Readonly<Record<string, Readonly<Record<string, HostFn | string>>>>;",
+      "    readonly modules?: Readonly<Record<string, string>>;",
       "    readonly implicitImports?: Readonly<Record<string, readonly string[]>>;",
       "    readonly limits?: Limits;",
       "};"
@@ -54,16 +56,20 @@
     "Program": [
       "type",
       "type Program = {",
+      "    readonly modules: readonly string[];",
       "    readonly exports: readonly string[];",
       "    readonly imports: readonly ImportRef[];",
       "    call(exportName: string, args?: readonly Arg[]): Arg;",
       "    callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult;",
-      "    jsxElementSpan(value: object): SourceSpan | undefined;",
+      "    jsxElementSpan(value: object): (SourceSpan & {",
+      "        readonly callSites?: readonly SourceSpan[];",
+      "    }) | undefined;",
       "};"
     ],
     "SourceSpan": [
       "type",
       "type SourceSpan = {",
+      "    readonly module?: string;",
       "    readonly line: number;",
       "    readonly column: number;",
       "};"
@@ -84,7 +90,7 @@
     ],
     "Ts0ErrorCode": [
       "type",
-      "type Ts0ErrorCode = \"INVALID_INPUT\" | \"INVALID_LIMIT\" | \"SOURCE_LIMIT\" | \"TOKEN_LIMIT\" | \"SYNTAX_ERROR\" | \"DISALLOWED_SYNTAX\" | \"ASI_HAZARD\" | \"TROJAN_SOURCE\" | \"UNSUPPORTED_TYPE\" | \"DEPTH_LIMIT\" | \"UNKNOWN_IDENTIFIER\" | \"DUPLICATE_BINDING\" | \"CONST_REASSIGN\" | \"CLOSURE_MUTATION\" | \"UNKNOWN_IMPORT\" | \"IMPORT_NOT_VALUE\" | \"NON_CONSTANT_INIT\" | \"MISSING_EXPORT\" | \"FUEL_EXCEEDED\" | \"MEMORY_LIMIT\" | \"EFFECT_LIMIT\" | \"STACK_OVERFLOW\" | \"REENTRY_FORBIDDEN\" | \"TYPE_ERROR\" | \"RANGE_ERROR\" | \"DISALLOWED_CALL\" | \"DISALLOWED_METHOD\" | \"UNSAFE_DATA\" | \"NON_FINITE_NUMBER\" | \"PROMISE_FORBIDDEN\" | \"CYCLE_DETECTED\" | \"RESERVED_KEY\" | \"INTERNAL_ERROR\";"
+      "type Ts0ErrorCode = \"INVALID_INPUT\" | \"INVALID_LIMIT\" | \"SOURCE_LIMIT\" | \"TOKEN_LIMIT\" | \"SYNTAX_ERROR\" | \"DISALLOWED_SYNTAX\" | \"ASI_HAZARD\" | \"TROJAN_SOURCE\" | \"UNSUPPORTED_TYPE\" | \"DEPTH_LIMIT\" | \"UNKNOWN_IDENTIFIER\" | \"DUPLICATE_BINDING\" | \"CONST_REASSIGN\" | \"CLOSURE_MUTATION\" | \"IMPORT_CYCLE\" | \"UNKNOWN_IMPORT\" | \"IMPORT_NOT_VALUE\" | \"NON_CONSTANT_INIT\" | \"MISSING_EXPORT\" | \"FUEL_EXCEEDED\" | \"MEMORY_LIMIT\" | \"EFFECT_LIMIT\" | \"STACK_OVERFLOW\" | \"REENTRY_FORBIDDEN\" | \"TYPE_ERROR\" | \"RANGE_ERROR\" | \"DISALLOWED_CALL\" | \"DISALLOWED_METHOD\" | \"UNSAFE_DATA\" | \"NON_FINITE_NUMBER\" | \"PROMISE_FORBIDDEN\" | \"CYCLE_DETECTED\" | \"RESERVED_KEY\" | \"INTERNAL_ERROR\";"
     ],
     "compile": [
       "value",
@@ -308,12 +314,33 @@
     ]
   },
   "@ts0/core/source": {
+    "JsxElement": [
+      "type",
+      "type JsxElement = SourceSpan & {",
+      "    readonly name: string;",
+      "    readonly start: number;",
+      "    readonly end: number;",
+      "    readonly endLine: number;",
+      "    readonly endColumn: number;",
+      "};",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "JsxElementCapabilities": [
+      "type",
+      "type JsxElementCapabilities = {",
+      "    readonly props: Readonly<Record<string, PropKind | undefined>> | null;",
+      "    readonly canRemove: boolean;",
+      "    canSetLiteralProp(key: string, value: LiteralValue | undefined): boolean;",
+      "    canRenameElement(name: string): boolean;",
+      "    canReplaceElement(jsx: string): boolean;",
+      "};",
+      "type LiteralValue = string | number | boolean | null;",
+      "type PropKind = \"literal\" | \"dynamic\" | \"reserved\";"
+    ],
     "JsxLiteral": [
       "type",
       "type JsxLiteral = {",
-      "    readonly element: SourceSpan & {",
-      "        readonly name: string;",
-      "    };",
+      "    readonly element: JsxElement;",
       "    readonly value: LiteralValue;",
       "    readonly start: number;",
       "    readonly end: number;",
@@ -324,7 +351,6 @@
       "    readonly kind: \"child\";",
       "    readonly key?: never;",
       "});",
-      "SourceSpan = @ts0/core.SourceSpan",
       "type LiteralValue = string | number | boolean | null;"
     ],
     "PreviewOptions": [
@@ -344,14 +370,42 @@
       "declare function declarationPrefixLength(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): number;",
       "CompileOptions = @ts0/core.CompileOptions"
     ],
+    "jsxElementCapabilities": [
+      "value",
+      "declare function jsxElementCapabilities(element: JsxElement): JsxElementCapabilities;"
+    ],
+    "jsxElements": [
+      "value",
+      "declare function jsxElements(source: string, options?: SourceOptions): readonly JsxElement[];",
+      "type SourceOptions = Pick<CompileOptions, \"jsx\" | \"limits\">;",
+      "CompileOptions = @ts0/core.CompileOptions"
+    ],
     "jsxLiterals": [
       "value",
-      "declare function jsxLiterals(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): readonly JsxLiteral[];",
+      "declare function jsxLiterals(source: string, options?: SourceOptions): readonly JsxLiteral[];",
+      "type SourceOptions = Pick<CompileOptions, \"jsx\" | \"limits\">;",
       "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "removeElement": [
+      "value",
+      "declare function removeElement(element: JsxElement): string;"
+    ],
+    "renameElement": [
+      "value",
+      "declare function renameElement(element: JsxElement, name: string): string;"
+    ],
+    "replaceElement": [
+      "value",
+      "declare function replaceElement(element: JsxElement, jsx: string): string;"
     ],
     "replaceLiteral": [
       "value",
       "declare function replaceLiteral(literal: JsxLiteral, value: LiteralValue): string;",
+      "type LiteralValue = string | number | boolean | null;"
+    ],
+    "setLiteralProp": [
+      "value",
+      "declare function setLiteralProp(element: JsxElement, key: string, value: LiteralValue | undefined): string;",
       "type LiteralValue = string | number | boolean | null;"
     ]
   },
@@ -984,7 +1038,9 @@
       "    readonly catalog: Catalog<C>;",
       "    readonly exportName?: string;",
       "    readonly limits?: Limits;",
+      "    readonly jsxCallSites?: boolean;",
       "    readonly autoImport?: boolean;",
+      "    readonly modules?: CompileOptions[\"modules\"];",
       "    readonly extraImports?: CompileOptions[\"imports\"];",
       "};",
       "CompileOptions = @ts0/core.CompileOptions",
@@ -1160,7 +1216,7 @@
     ],
     "SectionStream": [
       "value",
-      "declare function SectionStream<C extends CatalogConfig>({ stream, slots, catalog, data, exportName, autoImport, limits, extraImports, maxSectionBytes, signal, components, initialSlots, placeholder, errorFallback, onAction, onCommand, onSectionError, }: SectionStreamProps<C>): ReactNode;",
+      "declare function SectionStream<C extends CatalogConfig>({ stream, slots, catalog, data, exportName, autoImport, jsxCallSites, limits, modules, extraImports, maxSectionBytes, signal, components, initialSlots, placeholder, errorFallback, onAction, onCommand, onSectionError, }: SectionStreamProps<C>): ReactNode;",
       "ReactNode = react.ReactNode"
     ],
     "SectionStreamProps": [
@@ -1208,13 +1264,14 @@
       "Arg = @ts0/core.Arg",
       "Data = @ts0/core.Data",
       "type ViewExports = {",
+      "    readonly modules: readonly string[];",
       "    readonly exports: readonly string[];",
       "    readonly imports: readonly ImportRef[];",
       "    readonly exportName: string;",
-      "    sourceOf(node: ValidatedTreeNode): SourceSpan | undefined;",
+      "    sourceOf(node: ValidatedTreeNode): ReturnType<Program[\"jsxElementSpan\"]>;",
       "};",
       "ImportRef = @ts0/core.ImportRef",
-      "SourceSpan = @ts0/core.SourceSpan"
+      "Program = @ts0/core.Program"
     ],
     "StatelessTsxView": [
       "type",
@@ -1227,13 +1284,14 @@
       "};",
       "Arg = @ts0/core.Arg",
       "type ViewExports = {",
+      "    readonly modules: readonly string[];",
       "    readonly exports: readonly string[];",
       "    readonly imports: readonly ImportRef[];",
       "    readonly exportName: string;",
-      "    sourceOf(node: ValidatedTreeNode): SourceSpan | undefined;",
+      "    sourceOf(node: ValidatedTreeNode): ReturnType<Program[\"jsxElementSpan\"]>;",
       "};",
       "ImportRef = @ts0/core.ImportRef",
-      "SourceSpan = @ts0/core.SourceSpan"
+      "Program = @ts0/core.Program"
     ],
     "StreamTsxOptions": [
       "type",

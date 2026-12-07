@@ -1,4 +1,4 @@
-import { bind } from "./bind.js"
+import { link } from "./link.js"
 import {
   assertNotActiveGuest,
   createProgram,
@@ -21,8 +21,6 @@ import {
   type Ts0ErrorCategory,
   type Ts0ErrorCode,
 } from "./errors.js"
-import { parse } from "./parse.js"
-import { scan } from "./scan.js"
 
 /**
  * Compiles ts0 source code into an isolated, deterministic, fuel- and
@@ -31,11 +29,9 @@ import { scan } from "./scan.js"
  */
 function compile(source: string, options?: CompileOptions): Program {
   assertNotActiveGuest()
-  const { limits, imports, implicit, jsx } = readCompileInputs(source, options)
-  const scanned = scan(source, limits, jsx)
-  const parsed = parse(source, scanned, limits, jsx)
-  const bound = bind(source, parsed, imports.allowed, implicit, imports.jsx)
-  return createProgram(source, bound, limits, imports)
+  const inputs = readCompileInputs(source, options)
+  const { bound, modules } = link(inputs)
+  return createProgram(source, bound, inputs.limits, inputs.imports, modules)
 }
 
 export { compile, currentCallSpan, isReusableData, Ts0Error }

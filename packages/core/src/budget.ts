@@ -1,4 +1,5 @@
 import {
+  type DiagnosticSource,
   makeError,
   MAX_STACK_HEIGHT,
   MAX_VALUE_DEPTH,
@@ -15,11 +16,11 @@ type Budget = {
   readonly fuelLeft: number
   readonly memoryLeft: number
   readonly stackLeft: number
-  chargeFuel(cost?: number, source?: string, offset?: number): void
-  chargeMemory(units: number, source?: string, offset?: number): void
+  chargeFuel(cost?: number, source?: DiagnosticSource, offset?: number): void
+  chargeMemory(units: number, source?: DiagnosticSource, offset?: number): void
   releaseMemory(units: number): void
-  reserveString(len: number, source?: string, offset?: number): void
-  enterStack(height: number, source?: string, offset?: number): void
+  reserveString(len: number, source?: DiagnosticSource, offset?: number): void
+  enterStack(height: number, source?: DiagnosticSource, offset?: number): void
   leaveStack(height: number): void
 }
 
@@ -65,7 +66,7 @@ class Ledger implements Budget {
     return this.#stack
   }
 
-  chargeFuel(cost = 1, source?: string, offset?: number): void {
+  chargeFuel(cost = 1, source?: DiagnosticSource, offset?: number): void {
     if (!isCount(cost)) {
       throw makeError("INTERNAL_ERROR", "Invalid fuel charge.", source, offset)
     }
@@ -76,7 +77,11 @@ class Ledger implements Budget {
     }
   }
 
-  chargeMemory(units: number, source?: string, offset?: number): void {
+  chargeMemory(
+    units: number,
+    source?: DiagnosticSource,
+    offset?: number
+  ): void {
     if (!isCount(units) || units > this.#memory) {
       throw makeError("MEMORY_LIMIT", "Memory limit exceeded.", source, offset)
     }
@@ -91,14 +96,14 @@ class Ledger implements Budget {
     this.#memory = Math.min(this.maxMemory, this.#memory + units)
   }
 
-  reserveString(len: number, source?: string, offset?: number): void {
+  reserveString(len: number, source?: DiagnosticSource, offset?: number): void {
     if (!isCount(len)) {
       throw makeError("MEMORY_LIMIT", "Invalid string length.", source, offset)
     }
     this.chargeMemory(Math.max(1, len), source, offset)
   }
 
-  enterStack(height: number, source?: string, offset?: number): void {
+  enterStack(height: number, source?: DiagnosticSource, offset?: number): void {
     if (!isCount(height)) {
       throw makeError("INTERNAL_ERROR", "Invalid stack height.", source, offset)
     }

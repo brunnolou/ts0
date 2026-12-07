@@ -26,7 +26,52 @@ import {
   type RenderResult,
 } from "./types.js"
 
-type ViewSource = { source: string; catalog: object }
+type ViewSource = {
+  source: string
+  catalog: object
+  moduleSources?: ReadonlyMap<string, string>
+}
+
+function snapshotModuleSources(
+  names: readonly string[],
+  raw: CompileTsxOptions["modules"]
+): ReadonlyMap<string, string> | undefined {
+  if (names.length === 0 || raw === undefined) {
+    return undefined
+  }
+  const sources = new Map<string, string>()
+  for (const name of names) {
+    const desc = Object.getOwnPropertyDescriptor(raw, name)
+    if (desc?.enumerable && typeof desc.value === "string") {
+      sources.set(name, desc.value)
+    }
+  }
+  return sources
+}
+
+function sameModuleSources(
+  snapshot: ReadonlyMap<string, string> | undefined,
+  current: CompileTsxOptions["modules"]
+): boolean {
+  if (snapshot === undefined || snapshot.size === 0) {
+    return true
+  }
+  if (typeof current !== "object" || current === null) {
+    return false
+  }
+  for (const [name, text] of snapshot) {
+    const desc = Object.getOwnPropertyDescriptor(current, name)
+    if (
+      desc === undefined ||
+      !desc.enumerable ||
+      !Object.hasOwn(desc, "value") ||
+      desc.value !== text
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 // Keep the unparsed prop data for revalidation across a serialization boundary.
 const treeSources = new WeakMap<object, { raw: Data; origin: ViewSource }>()
@@ -192,7 +237,9 @@ function compileView<C extends CatalogConfig>(
     }
   }
   const compileOptions = {
+    modules: options.modules,
     jsx: true,
+    jsxCallSites: frame === undefined && options.jsxCallSites,
     imports,
     implicitImports:
       options.autoImport !== false && names.length > 0
@@ -233,7 +280,11 @@ function compileView<C extends CatalogConfig>(
       )
     }
   }
-  const origin: ViewSource = { source, catalog }
+  const origin: ViewSource = {
+    source,
+    catalog,
+    moduleSources: snapshotModuleSources(program.modules, options.modules),
+  }
   function admit(raw: Arg): ValidatedTreeNode<C> {
     try {
       const tree = validateCatalogTree(catalog, raw)
@@ -244,8 +295,12 @@ function compileView<C extends CatalogConfig>(
     } catch (error) {
       if (error instanceof CatalogError && error.span === undefined) {
         for (const node of catalogErrorNodes.get(error) ?? []) {
-          const span = program.jsxElementSpan(node)
+          let span = program.jsxElementSpan(node)
           if (span !== undefined) {
+            if (span.callSites !== undefined) {
+              const { callSites, ...definition } = span
+              span = Object.freeze(definition)
+            }
             throw new CatalogError(error.code, error.message, span)
           }
         }
@@ -255,6 +310,7 @@ function compileView<C extends CatalogConfig>(
   }
   const metadata = {
     exports: program.exports,
+    modules: program.modules,
     imports: program.imports,
     exportName,
   }
@@ -591,6 +647,7 @@ export {
   requireStatelessSection,
   renderFailure,
   renderView,
+  sameModuleSources,
   serializeTree,
   treeSources,
   tsxPrefixLength,

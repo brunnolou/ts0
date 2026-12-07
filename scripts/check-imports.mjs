@@ -35,6 +35,7 @@ const ALLOWED_CORE_IMPORTS = {
     "task-types.ts",
   ]),
   "task-types.ts": new Set(["errors.ts"]),
+  "link.ts": new Set(["bind.ts", "errors.ts", "parse.ts", "scan.ts"]),
   "task-front.ts": new Set([
     "ast.ts",
     "bind.ts",
@@ -68,21 +69,12 @@ const ALLOWED_CORE_IMPORTS = {
     "task-journal.ts",
     "task-types.ts",
   ]),
-  "index.ts": new Set([
-    "errors.ts",
-    "ast.ts",
-    "scan.ts",
-    "parse.ts",
-    "bind.ts",
-    "budget.ts",
-    "vm.ts",
-    "boundary.ts",
-  ]),
+  "index.ts": new Set(["errors.ts", "boundary.ts", "link.ts"]),
   "source.ts": new Set([
     "errors.ts",
     "scan.ts",
     "parse.ts",
-    "bind.ts",
+    "link.ts",
     "boundary.ts",
   ]),
 }

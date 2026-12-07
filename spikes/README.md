@@ -2,6 +2,8 @@
 
 Each alternative lives in `spikes/<slug>/` as a private `@ts0-spike/<slug>` workspace package. Use Node 24, `.mjs` scripts, exact competitor dependency versions and `workspace:*` for ts0 packages. Keep the workspace install policies. Expose a single `spike` script so recursive build, type-check and test commands skip the measurement. Run `pnpm build`, then `pnpm --filter @ts0-spike/<slug> spike`. Measure the built ts0 `dist` files. Workspace package exports point at source, so resolve both the entry and any nested ts0 imports to `dist` explicitly.
 
+- [LLM first-try validity](llm-eval/README.md) grades model-written ts0 logic and TSX on 14 tasks, with offline verification and optional live diagnostic repair.
+
 ## Measurement rules
 
 - Use equivalent workloads on the same machine and in the same run. Assert equivalent output when possible. Use the alternative’s smallest documented production setup that supports the workload.

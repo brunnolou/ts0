@@ -5,6 +5,7 @@ import {
   spellingDistance,
 } from "./errors.js"
 import type {
+  DiagnosticSource,
   ImportBinding,
   ImportRef,
   JsxImports,
@@ -59,9 +60,15 @@ const GLOBAL_FNS: ReadonlySet<string> = new Set([
   "parseInt",
 ])
 
+type FunctionBinding = {
+  readonly kind: "fn"
+  readonly fnId: number
+  readonly imported?: true
+}
+
 type TopBinding =
   | { readonly kind: "const"; readonly slot: number; tdz: boolean }
-  | { readonly kind: "fn"; readonly fnId: number }
+  | FunctionBinding
   | ImportBinding
 
 type LocalBinding = {
@@ -89,7 +96,7 @@ type LocalRef = {
 type Resolved =
   | LocalRef
   | { readonly kind: "const"; readonly slot: number }
-  | { readonly kind: "fn"; readonly fnId: number }
+  | FunctionBinding
   | ImportBinding
   | { readonly kind: "builtin"; readonly name: string }
   | { readonly kind: "jsxFallback"; readonly type: string }
@@ -107,25 +114,36 @@ type ImportUse = {
   readonly nodes: MutableCallImport[]
 }
 
+/** Each binder owns its lexical scope. Only resolved slots and IDs are shared. */
+class LinkState {
+  readonly functions: BoundFn[] = []
+  readonly consts: BoundConst[] = []
+  constSlotCount = 0
+  readonly importUses = new Map<string, Map<string, ImportUse>>()
+  jsxCalls?: Map<DiagnosticSource, Map<number, number>>
+  constructor(
+    readonly moduleExports?: ReadonlyMap<string, ReadonlyMap<string, number>>
+  ) {}
+}
+
 class Binder {
-  private readonly src: string
+  private readonly fnBase: number
   protected readonly parsed: ParsedModule
   private readonly granted: ReadonlyMap<string, ReadonlySet<string>>
   private readonly top = new Map<string, TopBinding>()
-  private readonly functions: (BoundFn | undefined)[] = []
-  private readonly importUses = new Map<string, Map<string, ImportUse>>()
   /** Fn IDs of top-level constants initialized directly with an arrow. */
   private readonly constArrowFns = new Map<string, number>()
 
   constructor(
-    source: string,
+    private readonly src: DiagnosticSource,
     parsed: ParsedModule,
     granted: ReadonlyMap<string, ReadonlySet<string>>,
     private readonly implicit?: ReadonlyMap<string, ImportBinding>,
     private readonly jsx?: JsxImports,
-    private readonly jsxFallback?: string
+    private readonly jsxFallback?: string,
+    private readonly state = new LinkState()
   ) {
-    this.src = source
+    this.fnBase = state.functions.length
     this.parsed = parsed
     this.granted = granted
   }
@@ -154,46 +172,43 @@ class Binder {
   // -------------------------------------------------------------------------
 
   bindModule(): BoundModule {
+    const exported = this.bindDeclarations()
+    return {
+      ...exported,
+      jsxCalls: this.state.jsxCalls,
+      consts: this.state.consts,
+      functions: this.state.functions,
+      constSlotCount: this.state.constSlotCount,
+      imports: this.finishImports(),
+    }
+  }
+
+  bindDeclarations() {
     this.declareTopLevel()
 
-    const consts: BoundConst[] = []
     for (const c of this.parsed.consts) {
       const init = this.bindConstInit(c.param, c.init)
       const param = this.buildParam(c.param, null)
-      consts.push({ param, init, offset: c.offset })
+      this.state.consts.push({
+        param,
+        init,
+        offset: c.offset,
+        source: this.src,
+      })
     }
 
     this.parsed.functions.forEach((f, id) => {
-      this.bindFunction(f.params, f.body, null, f.name, f.offset, id)
+      this.bindFunction(
+        f.params,
+        f.body,
+        null,
+        f.name,
+        f.offset,
+        this.fnBase + id
+      )
     })
 
-    const imports = this.finishImports()
-    const { exports, exportFnIds } = this.collectExports()
-
-    const functions: BoundFn[] = []
-    for (let i = 0; i < this.functions.length; i++) {
-      const fn = this.functions[i]
-      if (fn === undefined) {
-        throw makeError("INTERNAL_ERROR", "Unbound function slot.")
-      }
-      functions.push(fn)
-    }
-
-    let constSlotCount = 0
-    for (const b of this.top.values()) {
-      if (b.kind === "const") {
-        constSlotCount += 1
-      }
-    }
-
-    return {
-      imports,
-      exports,
-      exportFnIds,
-      constSlotCount,
-      consts,
-      functions,
-    }
+    return this.collectExports()
   }
 
   private declareTop(name: string, binding: TopBinding, offset: number): void {
@@ -209,8 +224,32 @@ class Binder {
 
   private declareTopLevel(): void {
     for (const imp of this.parsed.imports) {
+      const guest = this.state.moduleExports?.get(imp.module)
       const allowed = this.granted.get(imp.module)
+      if (imp.specifiers.length === 0 && !guest && !allowed) {
+        this.fail(
+          "UNKNOWN_IMPORT",
+          `Unknown module ${this.q(imp.module)}.`,
+          imp.offset
+        )
+      }
       for (const spec of imp.specifiers) {
+        if (guest !== undefined) {
+          const fnId = guest.get(spec.imported)
+          if (fnId === undefined) {
+            this.fail(
+              "MISSING_EXPORT",
+              `Guest module ${this.q(imp.module)} has no function export ${this.q(spec.imported)}. Mark type imports with "type".`,
+              spec.offset
+            )
+          }
+          this.declareTop(
+            spec.local,
+            { kind: "fn", fnId, imported: true },
+            spec.offset
+          )
+          continue
+        }
         if (allowed === undefined || !allowed.has(spec.imported)) {
           this.fail(
             "UNKNOWN_IMPORT",
@@ -226,14 +265,16 @@ class Binder {
       }
     }
     this.parsed.functions.forEach((f, id) => {
-      this.declareTop(f.name, { kind: "fn", fnId: id }, f.offset)
-      this.functions.push(undefined)
+      this.declareTop(f.name, { kind: "fn", fnId: this.fnBase + id }, f.offset)
+      this.state.functions.length++
     })
-    let slot = 0
     for (const c of this.parsed.consts) {
       forEachName(c.param, (name, offset) => {
-        this.declareTop(name, { kind: "const", slot, tdz: true }, offset)
-        slot += 1
+        this.declareTop(
+          name,
+          { kind: "const", slot: this.state.constSlotCount++, tdz: true },
+          offset
+        )
       })
     }
   }
@@ -241,17 +282,20 @@ class Binder {
   private bindConstInit(param: ParsedParam, init: ParsedExpr): BoundExpr {
     if (param.kind === "id" && init.kind === "arrow") {
       const closure = this.bindArrow(init, null, param.name)
-      if (closure.kind === "closure") {
-        this.constArrowFns.set(param.name, closure.fnId)
+      this.constArrowFns.set(param.name, closure.fnId)
+      // References through the local constant and its export share one function.
+      return {
+        kind: "slot",
+        loc: { kind: "fn", fnId: closure.fnId },
+        offset: init.offset,
       }
-      return closure
     }
     return this.bindExpr(init, null)
   }
 
   private finishImports(): ImportRef[] {
     const uses: ImportUse[] = []
-    for (const byName of this.importUses.values()) {
+    for (const byName of this.state.importUses.values()) {
       for (const use of byName.values()) {
         uses.push(use)
       }
@@ -292,13 +336,13 @@ class Binder {
     }
     const topFn = (name: string): number | undefined => {
       const binding = this.top.get(name)
-      return binding?.kind === "fn"
+      return binding?.kind === "fn" && !binding.imported
         ? binding.fnId
         : this.constArrowFns.get(name)
     }
     this.parsed.functions.forEach((f, id) => {
       if (f.exported) {
-        add(f.name, id, f.offset)
+        add(f.name, this.fnBase + id, f.offset)
       }
     })
     for (const alias of this.parsed.exportAliases) {
@@ -354,9 +398,9 @@ class Binder {
     e: Extract<ParsedExpr, { kind: "arrow" }>,
     parent: FnCtx | null,
     name: string
-  ): BoundExpr {
-    const id = this.functions.length
-    this.functions.push(undefined)
+  ): Extract<BoundExpr, { kind: "closure" }> {
+    const id = this.state.functions.length
+    this.state.functions.length++
     this.bindFunction(e.params, e.body, parent, name, e.offset, id)
     return { kind: "closure", fnId: id, offset: e.offset }
   }
@@ -390,7 +434,8 @@ class Binder {
     for (const s of boundBody) {
       depth = Math.max(depth, stmtDepth(s))
     }
-    this.functions[id] = {
+    this.state.functions[id] = {
+      source: this.src,
       id,
       name,
       params: boundParams,
@@ -893,7 +938,9 @@ class Binder {
           ),
           offset: e.offset,
           jsx:
-            e.jsx && this.jsx ? { jsx: this.jsx, offset: e.offset } : undefined,
+            e.jsx && this.jsx
+              ? { source: this.src, jsx: this.jsx, offset: e.offset }
+              : undefined,
         }
       case "unary":
         return {
@@ -957,7 +1004,7 @@ class Binder {
       case "fn":
         return { kind: "slot", loc: { kind: "fn", fnId: r.fnId }, offset }
       case "import":
-        if (this.jsx?.get(r.module)?.has(r.imported)) {
+        if (this.jsx?.types.get(r.module)?.has(r.imported)) {
           return this.failJsxOnly(name, offset)
         }
         return this.fail(
@@ -1006,10 +1053,10 @@ class Binder {
     name: string,
     node?: MutableCallImport
   ): void {
-    let byName = this.importUses.get(module)
+    let byName = this.state.importUses.get(module)
     if (byName === undefined) {
       byName = new Map()
-      this.importUses.set(module, byName)
+      this.state.importUses.set(module, byName)
     }
     let use = byName.get(name)
     if (use === undefined) {
@@ -1032,10 +1079,30 @@ class Binder {
     const base = e.base
     if (base.kind === "ident") {
       const r = this.resolve(base.name, base.offset, ctx, base.jsxTag)
+      if (
+        base.jsxTag !== undefined &&
+        this.jsx?.callSites &&
+        (r.kind === "fn" ||
+          r.kind === "const" ||
+          r.kind === "local" ||
+          r.kind === "capture")
+      ) {
+        // Direct function calls use the identifier for diagnostics. Local and
+        // member calls use the call link, which JSX places at the opening '<'.
+        const offset =
+          r.kind === "fn" && first.kind === "call" ? base.offset : e.offset
+        let bySource = this.state.jsxCalls?.get(this.src)
+        if (bySource === undefined) {
+          bySource = new Map()
+          this.state.jsxCalls ??= new Map()
+          this.state.jsxCalls.set(this.src, bySource)
+        }
+        bySource.set(offset, e.offset)
+      }
       switch (r.kind) {
         case "import": {
           const jsx = this.jsx
-          const type = jsx?.get(r.module)?.get(r.imported)
+          const type = jsx?.types.get(r.module)?.get(r.imported)
           if (jsx !== undefined && type !== undefined) {
             if (base.jsxTag === undefined || first.kind !== "call") {
               return this.failJsxOnly(base.name, base.offset)
@@ -1051,7 +1118,7 @@ class Binder {
             this.recordImport(r.module, r.imported)
             head = {
               ...props,
-              jsx: { type, jsx, offset: first.offset },
+              jsx: { source: this.src, type, jsx, offset: first.offset },
             }
             break
           }
@@ -1119,7 +1186,12 @@ class Binder {
             kind: "object",
             props: [],
             offset: base.offset,
-            jsx: { type: r.type, jsx: this.jsx!, offset: e.offset },
+            jsx: {
+              source: this.src,
+              type: r.type,
+              jsx: this.jsx!,
+              offset: e.offset,
+            },
           }
           start = links.length
           break
@@ -1403,5 +1475,5 @@ function bind(
   ).bindModule()
 }
 
-export { bind, Binder }
+export { bind, Binder, LinkState }
 export type { FnCtx }

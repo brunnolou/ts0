@@ -1,4 +1,9 @@
-import { escapeErrorIdent, makeError, type JsxSite } from "./errors.js"
+import {
+  type DiagnosticSource,
+  escapeErrorIdent,
+  makeError,
+  type JsxSite,
+} from "./errors.js"
 import type { Budget } from "./budget.js"
 
 /** Primitive guest values. */
@@ -214,7 +219,7 @@ function checkBounds(
   depth: number,
   treeSize: number,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): void {
   if (depth > budget.maxValueDepth) {
@@ -239,7 +244,7 @@ function checkBounds(
 function makeArray(
   elements: readonly VMValue[],
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number,
   precharged = 0
 ): VMArray {
@@ -267,7 +272,7 @@ type RecordBuilder = {
 
 function createRecordBuilder(
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): RecordBuilder {
   budget.chargeMemory(1, source, offset)
@@ -279,7 +284,7 @@ function addRecordEntry(
   key: string,
   value: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): void {
   if (typeof key !== "string") {
@@ -310,7 +315,7 @@ function addRecordEntry(
 function finalizeRecord(
   builder: RecordBuilder,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number,
   jsxSite?: JsxSite
 ): VMRecord {
@@ -344,7 +349,7 @@ function finalizeRecord(
 function makeRecord(
   entries: Iterable<readonly [string, VMValue]>,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMRecord {
   const builder = createRecordBuilder(budget, source, offset)
@@ -385,7 +390,7 @@ function vmTruthy(v: VMValue): boolean {
 function chargeStringScan(
   len: number,
   budget?: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): void {
   const cost = Math.floor(len / 16)
@@ -398,7 +403,7 @@ function chargeStringScan(
 function vmToNumber(
   v: VMValue,
   budget?: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): number {
   if (typeof v === "number") {
@@ -460,7 +465,7 @@ function joinInto(
   sep: string,
   budget: Budget,
   state: { total: number },
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): string {
   const parts: string[] = []
@@ -498,7 +503,7 @@ function vmJoin(
   elements: readonly VMValue[],
   sep: string,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): string {
   const out = joinInto(elements, sep, budget, { total: 0 }, source, offset)
@@ -510,7 +515,7 @@ function vmJoin(
 function vmToString(
   v: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): string {
   if (v instanceof VMArray) {
@@ -534,7 +539,7 @@ function vmToString(
 function vmToPrimitive(
   v: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMScalar {
   if (v instanceof VMArray || v instanceof VMRecord || v instanceof VMClosure) {
@@ -547,7 +552,7 @@ function vmToPrimitive(
 function vmToPropertyKey(
   v: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): string {
   if (typeof v === "string") {
@@ -563,7 +568,7 @@ function vmStrictEquals(
   a: VMValue,
   b: VMValue,
   budget?: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): boolean {
   if (typeof a === "string" && typeof b === "string") {
@@ -589,7 +594,7 @@ function vmCompareStrings(
   a: string,
   b: string,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): -1 | 0 | 1 {
   chargeStringScan(Math.min(a.length, b.length), budget, source, offset)
@@ -601,7 +606,7 @@ function vmLooseEquals(
   a: VMValue,
   b: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): boolean {
   if (a === null || a === undefined) {
@@ -657,7 +662,7 @@ function vmLooseEquals(
 function nullishRead(
   obj: null | undefined,
   prop: string,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): never {
   throw makeError(
@@ -673,7 +678,7 @@ function vmGetProp(
   obj: VMValue,
   prop: string,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMValue {
   if (obj === null || obj === undefined) {
@@ -714,7 +719,7 @@ function vmGetIndex(
   obj: VMValue,
   key: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMValue {
   if (obj === null || obj === undefined) {
@@ -746,7 +751,7 @@ function vmHasProp(
   rec: VMRecord,
   key: string,
   budget?: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): boolean {
   chargeStringScan(key.length, budget, source, offset)
@@ -771,7 +776,7 @@ function requireEntriesMemory(
   count: number,
   maxOmitted: number,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): void {
   if (count - maxOmitted > budget.memoryLeft) {
@@ -784,7 +789,7 @@ function forEachOwnEntry(
   v: VMValue,
   budget: Budget,
   visit: (key: string, value: VMValue) => void,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): void {
   if (v instanceof VMRecord) {
@@ -816,7 +821,7 @@ function forEachOwnEntry(
 function vmOwnEntries(
   v: VMValue,
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number,
   maxOmitted = 0
 ): readonly (readonly [string, VMValue])[] {
@@ -847,7 +852,7 @@ function vmRecordRest(
   rec: VMRecord,
   omittedKeys: readonly string[],
   budget: Budget,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number
 ): VMRecord {
   for (let i = 0; i < omittedKeys.length; i++) {

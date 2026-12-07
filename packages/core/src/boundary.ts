@@ -3,6 +3,7 @@ import { createBudget, type Budget } from "./budget.js"
 import {
   computeSpan,
   escapeErrorIdent,
+  type DiagnosticSource,
   makeError,
   resolveLimits,
   spellingDistance,
@@ -14,6 +15,7 @@ import {
   type HostFn,
   type ImportBinding,
   type ImportRef,
+  type JsxCall,
   type JsxImports,
   type JsxSite,
   type Limits,
@@ -71,7 +73,14 @@ function isReusableData(
   )
 }
 
-const COMPILE_OPTION_KEYS = ["jsx", "limits", "implicitImports", "imports"]
+const COMPILE_OPTION_KEYS = [
+  "jsx",
+  "jsxCallSites",
+  "limits",
+  "implicitImports",
+  "imports",
+  "modules",
+]
 const LIMIT_KEYS = ["maxSourceLength", "maxFuel", "maxMemory"]
 const ENTRIES_PER_FUEL = 16
 
@@ -84,7 +93,7 @@ class HostErrorBox {
 
 let activeGuest = false
 let activeCall:
-  { source: string; offset: number; span?: SourceSpan } | undefined
+  { source: DiagnosticSource; offset: number; span?: SourceSpan } | undefined
 
 /** Returns the guest call site during a synchronous host import. @experimental */
 function currentCallSpan(): SourceSpan | undefined {
@@ -177,6 +186,64 @@ function rejectUnknownKey(
   )
 }
 
+function assertString(value: unknown, label: string): asserts value is string {
+  if (typeof value !== "string") {
+    throw new Ts0Error("INVALID_INPUT", label + " must be a string.")
+  }
+}
+
+/** Bound the registry before inspecting descriptors. Source strings are immutable. */
+function snapshotModules(
+  raw: unknown,
+  host: ImportSnapshot["allowed"]
+): ReadonlyMap<string, string> {
+  if (!isPlainObject(raw)) {
+    throw new Ts0Error("INVALID_INPUT", "modules must be a plain object.")
+  }
+  const keys = Reflect.ownKeys(raw)
+  if (keys.length > 64) {
+    throw new Ts0Error("SOURCE_LIMIT", "Supply at most 64 guest modules.")
+  }
+  const modules = new Map<string, string>()
+  for (const key of keys) {
+    if (
+      typeof key !== "string" ||
+      !key.length ||
+      key.length > 256 ||
+      key.includes("\0")
+    ) {
+      throw new Ts0Error(
+        "INVALID_INPUT",
+        "Module names must be nonempty strings of at most 256 characters without NUL."
+      )
+    }
+    if (key === "__proto__") {
+      throw new Ts0Error(
+        "RESERVED_KEY",
+        'Module name "__proto__" is forbidden.'
+      )
+    }
+    const desc = Object.getOwnPropertyDescriptor(raw, key)!
+    if (!Object.hasOwn(desc, "value")) {
+      throw new Ts0Error(
+        "INVALID_INPUT",
+        "modules cannot use getters or setters."
+      )
+    }
+    if (!desc.enumerable) {
+      continue
+    }
+    if (typeof desc.value !== "string" || host.has(key)) {
+      throw new Ts0Error(
+        "INVALID_INPUT",
+        `Guest module "${escapeErrorIdent(key)}" requires source text and a name distinct from host imports.`
+      )
+    }
+    modules.set(key, desc.value)
+  }
+  return modules
+}
+
 /**
  * Validates and snapshots untrusted `compile()` source and options.
  */
@@ -185,18 +252,19 @@ function readCompileInputs(
   options?: CompileOptions
 ): {
   readonly source: string
+  readonly modules?: ReadonlyMap<string, string>
   readonly limits: ResolvedLimits
   readonly imports: ImportSnapshot
   readonly implicit: ReadonlyMap<string, ImportBinding> | undefined
   readonly jsx: boolean
 } {
-  if (typeof source !== "string") {
-    throw new Ts0Error("INVALID_INPUT", "source must be a string.")
-  }
+  assertString(source, "source")
 
   let rawLimits: unknown
+  let rawJsxCallSites: unknown
   let rawJsx: unknown
   let rawImplicit: unknown
+  let rawModules: unknown
   let rawImports: CompileOptions["imports"]
   if (options !== undefined) {
     assertPlainObjectSafe(
@@ -206,7 +274,9 @@ function readCompileInputs(
       COMPILE_OPTION_KEYS
     )
     rawJsx = readOwnEnumerableValue(options, "jsx")
+    rawJsxCallSites = readOwnEnumerableValue(options, "jsxCallSites")
     rawLimits = readOwnEnumerableValue(options, "limits")
+    rawModules = readOwnEnumerableValue(options, "modules")
     rawImplicit = readOwnEnumerableValue(options, "implicitImports")
     rawImports = readOwnEnumerableValue(
       options,
@@ -215,6 +285,16 @@ function readCompileInputs(
   }
   if (rawJsx !== undefined && typeof rawJsx !== "boolean") {
     throw new Ts0Error("INVALID_INPUT", "options.jsx must be a boolean.")
+  }
+
+  if (rawJsxCallSites !== undefined && typeof rawJsxCallSites !== "boolean") {
+    throw new Ts0Error(
+      "INVALID_INPUT",
+      "options.jsxCallSites must be a boolean."
+    )
+  }
+  if (rawJsxCallSites === true && rawJsx !== true) {
+    throw new Ts0Error("INVALID_INPUT", "options.jsxCallSites requires JSX.")
   }
 
   let cleanLimits: Limits | undefined
@@ -238,9 +318,17 @@ function readCompileInputs(
     )
   }
 
-  const imports = snapshotImports<HostFn>(rawImports, rawJsx === true)
+  const imports = snapshotImports<HostFn>(
+    rawImports,
+    rawJsx === true,
+    rawJsxCallSites === true
+  )
   const implicit = snapshotImplicitImports(rawImplicit, imports.allowed)
-  return { source, limits, imports, implicit, jsx: rawJsx === true }
+  const modules =
+    rawModules === undefined
+      ? undefined
+      : snapshotModules(rawModules, imports.allowed)
+  return { source, limits, imports, implicit, modules, jsx: rawJsx === true }
 }
 
 /**
@@ -316,7 +404,8 @@ function isPromiseLike(val: unknown): boolean {
  */
 function snapshotImports<F>(
   rawImports?: Readonly<Record<string, Readonly<Record<string, F | string>>>>,
-  jsx?: boolean
+  jsx?: boolean,
+  callSites = false
 ): ImportSnapshot<F> {
   const allowed = new Map<string, Set<string>>()
   const fnMap = new Map<string, Map<string, F>>()
@@ -424,7 +513,7 @@ function snapshotImports<F>(
 
   return Object.freeze({
     allowed,
-    jsx: jsx ? jsxTypes : undefined,
+    jsx: jsx ? { types: jsxTypes, callSites } : undefined,
     resolve(refs: readonly ImportRef[]): readonly (F | undefined)[] {
       return refs.map((ref) => fnMap.get(ref.module)?.get(ref.name))
     },
@@ -684,7 +773,7 @@ function vmToHostValue(
   budget: Budget,
   depth: number,
   cache?: ConversionCache,
-  source?: string,
+  source?: DiagnosticSource,
   offset?: number,
   jsxIdentity?: JsxImports
 ): Arg {
@@ -719,6 +808,7 @@ function vmToHostValue(
   }
   const jsxSite = jsxIdentity === undefined || array ? undefined : val.jsxSite
   if (jsxSite !== undefined && jsxSite.jsx === jsxIdentity) {
+    source = jsxSite.source
     offset = jsxSite.offset
   }
   const cached = cache?.vmToHost.get(val)
@@ -731,7 +821,7 @@ function vmToHostValue(
     )
   }
   if (cached !== undefined) {
-    budget.chargeMemory(1)
+    budget.chargeMemory(1, source, offset)
     return cached
   }
   if (depth >= budget.maxValueDepth) {
@@ -745,7 +835,7 @@ function vmToHostValue(
 
   if (array) {
     const elems = val.elements
-    budget.chargeMemory(1 + elems.length)
+    budget.chargeMemory(1 + elems.length, source, offset)
     const out: Data[] = []
     let subtreeClean = true
     for (let i = 0; i < elems.length; i++) {
@@ -780,7 +870,7 @@ function vmToHostValue(
   for (let i = 0; i < entries.length; i++) {
     memCost += entries[i]![0].length + 1
   }
-  budget.chargeMemory(memCost)
+  budget.chargeMemory(memCost, source, offset)
 
   const out: Record<string, Data> = {}
   let subtreeClean = true
@@ -927,7 +1017,7 @@ function marshalCallArgs(
 function marshalHostArgs(
   vmArgs: readonly VMValue[],
   budget: Budget,
-  source: string,
+  source: DiagnosticSource,
   offset: number,
   cache?: ConversionCache,
   jsxIdentity?: JsxImports
@@ -960,7 +1050,7 @@ function invokeHost<A extends readonly unknown[], R>(
 function readHostResult(
   value: unknown,
   budget: Budget,
-  source: string,
+  source: DiagnosticSource,
   offset: number,
   cache?: ConversionCache
 ): VMValue {
@@ -1011,7 +1101,7 @@ function marshalResult(
   budget: Budget,
   exportName: string,
   cache?: ConversionCache,
-  source?: string,
+  source?: DiagnosticSource,
   jsxIdentity?: JsxImports
 ): Arg {
   try {
@@ -1044,7 +1134,8 @@ function createProgram(
   source: string,
   bound: BoundModule,
   limits: ResolvedLimits,
-  snapshot: ImportSnapshot
+  snapshot: ImportSnapshot,
+  modules: readonly string[]
 ): Program {
   assertNotActiveGuest()
 
@@ -1097,8 +1188,14 @@ function createProgram(
 
     const budget = createBudget(limits)
 
-    const hostCall: HostCallFn = (importIndex, vmArgs, vmBudget, offset) => {
-      vmBudget.chargeFuel(1)
+    const hostCall: HostCallFn = (
+      importIndex,
+      vmArgs,
+      vmBudget,
+      offset,
+      source
+    ) => {
+      vmBudget.chargeFuel(1, source, offset)
       const hostFn = resolvedHostFns[importIndex]
       if (!hostFn) {
         throw makeError(
@@ -1173,15 +1270,29 @@ function createProgram(
   }
 
   return Object.freeze({
+    modules: Object.freeze(modules),
     exports: exportsList,
     imports: importsList,
-    jsxElementSpan(value: object): SourceSpan | undefined {
+    jsxElementSpan(value: object) {
       const vm = syncCache.hostToVm.get(value)
       const site = isVMRecord(vm) ? vm.jsxSite : jsxSites.get(value)
       if (site === undefined || site.jsx !== jsxIdentity) {
         return undefined
       }
-      return Object.freeze(computeSpan(source, site.offset))
+      const span = computeSpan(site.source, site.offset)
+      if (site.call === undefined) {
+        return Object.freeze(span)
+      }
+      const callSites: SourceSpan[] = []
+      for (
+        let call: JsxCall | undefined = site.call;
+        call;
+        call = call.parent
+      ) {
+        call.span ??= Object.freeze(computeSpan(call.source, call.offset))
+        callSites.push(call.span)
+      }
+      return Object.freeze({ ...span, callSites: Object.freeze(callSites) })
     },
     call(exportName: string, args?: readonly Arg[]): Arg {
       return invoke(exportName, args, (value) => value)
@@ -1329,6 +1440,7 @@ function observeReply<T>(
 }
 
 export {
+  assertString,
   applyHost,
   assertNotActiveGuest,
   createProgram,

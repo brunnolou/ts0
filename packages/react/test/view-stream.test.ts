@@ -449,3 +449,25 @@ function Counter({ count }) { return <Big count={count} /> }
     })
   })
 })
+
+it("links library components in frames and grants host functions only to the final view", async () => {
+  const source =
+    'import { Panel } from "cards";\nexport const View = () => <Panel/>;\n' +
+    " ".repeat(128)
+  const inert = await collect([source], {
+    modules: { cards: "export const Panel = () => <Big count={3}/>" },
+  })
+  expect(inert).toContain("frame <b>3</b>")
+  expect(inert.at(-1)).toBe("view <b>3</b>")
+  const read = vi.fn(() => 4)
+  const events = await collect([source], {
+    modules: {
+      cards:
+        'import { read } from "api"; export const Panel = () => <Big count={read()}/>',
+    },
+    extraImports: { api: { read } },
+  })
+  expect(events).toContain("frame-error UNKNOWN_IMPORT")
+  expect(events.at(-1)).toBe("view <b>4</b>")
+  expect(read).toHaveBeenCalledTimes(1)
+})

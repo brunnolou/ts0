@@ -1092,7 +1092,10 @@ describe("bind", () => {
       export function f() { return helper(A) }
     `)
     expect(mod.constSlotCount).toBe(4)
-    expect(mod.consts[2]!.init.kind).toBe("closure")
+    expect(mod.consts[2]!.init).toMatchObject({
+      kind: "slot",
+      loc: { kind: "fn" },
+    })
   })
 
   it("allows let mutation inside the owning function only", () => {
