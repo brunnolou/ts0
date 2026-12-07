@@ -10,7 +10,6 @@ type Scalar = string | number | boolean | null
 type Row = Readonly<Record<string, Scalar>>
 const descriptions = new Map<PropSchema, string>()
 const actionValues = new Map<PropSchema, string>()
-const optionalProps = new WeakSet<PropSchema>()
 
 function describe<T extends PropSchema>(schema: T, description: string): T {
   descriptions.set(schema, description)
@@ -18,9 +17,7 @@ function describe<T extends PropSchema>(schema: T, description: string): T {
 }
 
 function optional<T extends PropSchema>(schema: T) {
-  const result = describe(prop.optional(schema), `${descriptions.get(schema)}?`)
-  optionalProps.add(result)
-  return result
+  return describe(prop.optional(schema), `${descriptions.get(schema)}?`)
 }
 
 function action<T extends PropSchema | undefined>(
@@ -429,12 +426,12 @@ function listComponents() {
 }
 
 function canOmitCatalogProp(name: string, key: string) {
-  const component = Object.hasOwn(components, name)
-    ? (components as Record<string, ComponentSchema>)[name]
-    : undefined
-  const schema = component?.props?.[key]
-  return schema === undefined || optionalProps.has(schema)
+  return catalogPropInfo(name, key)?.optional === true
 }
 
-export { canOmitCatalogProp, catalog, listComponents }
+function catalogPropInfo(name: string, key: string) {
+  return catalog.propsOf(name)?.[key]
+}
+
+export { canOmitCatalogProp, catalog, catalogPropInfo, listComponents }
 export type { Props, Row, Scalar }

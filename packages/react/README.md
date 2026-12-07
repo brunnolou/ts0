@@ -156,6 +156,9 @@ host imports unchanged.
 Catalog props are required by default. Use `prop.optional(schema)` for an
 optional prop, `prop.nullable(schema)` to also accept `null`, and `prop.array`,
 `prop.object`, or a custom parser for structured data.
+Hosts can call `catalog.propsOf(component)` for a read-only record of declared
+prop kinds, optional and nullable flags, and enum values. Custom parsers report
+the `custom` kind. Unknown components return `undefined`.
 Declare `children: true` to accept children or use
 `children: { allowed: ["Item"], max: 4 }` to restrict the child types and count.
 Declare `within: ["Root"]` on a component to require a named ancestor in the

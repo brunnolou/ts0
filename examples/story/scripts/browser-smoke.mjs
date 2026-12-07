@@ -362,7 +362,7 @@ async function measureSlider(page) {
 async function exerciseHybridInspector(page) {
   const source = [
     'import { Card } from "lib:card"',
-    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}</article>',
+    'export const View = () => <article><Card title="First" count={1} visible /><Card title="Second" count={2} visible /><p>Remove me</p>{["Mapped"].map(label => <div className={label ? "italic" : ""}>{label}</div>)}<svg width={120} height={30}><text x={60} y={20} textAnchor="middle">Enum control</text></svg></article>',
   ].join("\n")
   const modules = {
     "lib:card":
@@ -516,6 +516,41 @@ async function exerciseHybridInspector(page) {
   await chip.waitFor({ state: "detached" })
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByText("Remove me", { exact: true }).waitFor()
+
+  const enumText = page.getByText("Enum control", { exact: true })
+  await enumText.click()
+  const anchor = panel.getByRole("combobox", { name: "textAnchor" })
+  assert.equal(await anchor.inputValue(), "middle")
+  assert.deepEqual(await anchor.getByRole("option").allTextContents(), [
+    "start",
+    "middle",
+    "end",
+  ])
+  const number = panel.getByRole("spinbutton", { name: "x", exact: true })
+  const appearance = (control) =>
+    control.evaluate((node) => {
+      const { backgroundColor, color, height } = getComputedStyle(node)
+      return { backgroundColor, color, height }
+    })
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    assert.deepEqual(await appearance(anchor), await appearance(number))
+  }
+  await panel
+    .locator("label")
+    .filter({ hasText: /^textAnchor$/ })
+    .click()
+  assert.equal(
+    await anchor.evaluate((node) => node === document.activeElement),
+    true
+  )
+  await anchor.selectOption("end")
+  await enumText.and(page.locator('[text-anchor="end"]')).waitFor()
+  await chip
+    .locator("code")
+    .filter({ hasText: /textAnchor="end"/ })
+    .waitFor()
+
   await sourcePane.getByRole("tab", { name: "lib:heading" }).click()
   assert.equal(await activeFile.textContent(), "lib:heading")
   assert.match(

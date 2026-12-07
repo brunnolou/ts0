@@ -294,6 +294,40 @@ describe("Story Studio element inspection", () => {
     expect(story.read().source).toContain('<p className="italic">Copy</p>')
   })
 
+  it("renders catalog enum choices and preserves an out-of-range literal", async () => {
+    const story = await createStory(
+      'export const View = () => <svg><text x={40} textAnchor="middle">Label</text></svg>'
+    )
+    const { targets, active } = trace(story, "text")
+    const target = targets[active]
+    const render = (active: InspectionTarget) =>
+      renderToStaticMarkup(
+        <ElementInspector
+          targets={[active]}
+          active={active}
+          onSelect={noop}
+          onEdit={noop}
+          onAsk={noop}
+        />
+      )
+    expect(render(target)).toMatch(
+      /<select[^>]*aria-label="textAnchor"[^>]*><option value="start">start<\/option><option value="middle" selected="">middle<\/option><option value="end">end<\/option><\/select>/
+    )
+    expect(render(target)).toContain('aria-label="Remove textAnchor"')
+    const outOfRange = {
+      ...target,
+      literalProps: target.literalProps.map((prop) =>
+        prop.key === "textAnchor" ? { ...prop, value: "legacy" } : prop
+      ),
+    }
+    expect(render(outOfRange)).toContain(
+      '<option value="legacy" selected="">legacy</option>'
+    )
+    expect(render({ ...target, usage: true })).toMatch(
+      /<input[^>]*aria-label="textAnchor"/
+    )
+  })
+
   it("uses the compiler's line breaks in source navigation and Chat context", async () => {
     const story = await createStory(
       "function Blurb() {\r  return <p>Copy</p>\u2028}\nexport const View = () => <Blurb/>"

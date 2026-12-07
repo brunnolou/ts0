@@ -911,6 +911,7 @@
       "    readonly [catalogConfig]?: C;",
       "    readonly module: string;",
       "    readonly imports: Readonly<Record<string, string>>;",
+      "    propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined;",
       "    validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>;",
       "};"
     ],
@@ -1153,6 +1154,18 @@
       "    readonly maxSectionBytes?: number;",
       "    readonly signal?: AbortSignal;",
       "};"
+    ],
+    "PropInfo": [
+      "type",
+      "type PropInfo = {",
+      "    readonly optional: boolean;",
+      "    readonly nullable: boolean;",
+      "} & ({",
+      "    readonly kind: \"enum\";",
+      "    readonly values: readonly string[];",
+      "} | {",
+      "    readonly kind: \"string\" | \"number\" | \"boolean\" | \"safeUrl\" | \"array\" | \"object\" | \"action\" | \"command\" | \"custom\";",
+      "});"
     ],
     "PropSchema": [
       "type",

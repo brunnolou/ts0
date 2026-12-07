@@ -1128,11 +1128,24 @@ button.message-version {
 }
 
 .inspector-control input,
+.inspector-control select,
 .inspector-prop > input {
   flex: 1;
   min-width: 0;
   height: 30px;
   font-size: 13px;
+}
+
+.inspector-control select {
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  border: 1px solid var(--ui-input);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-background);
+  color: var(--ui-foreground);
+}
+
+.inspector-control select:focus-visible {
+  border-color: var(--ui-ring-border);
 }
 
 .inspector-control input[type="number"] {

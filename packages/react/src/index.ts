@@ -36,6 +36,7 @@ export type {
   JsxElementSpan,
   OptionalPropSchema,
   ParseTsxSectionsOptions,
+  PropInfo,
   PropSchema,
   PropShape,
   ReactRegistry,

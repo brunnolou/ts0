@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Field, FieldControl, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import {
@@ -10,7 +10,7 @@ import {
 } from "@ts0/core/source"
 import type { JsxEdit } from "@ts0/core/source"
 import { useId, useState } from "react"
-import { canOmitCatalogProp } from "./catalog"
+import { canOmitCatalogProp, catalogPropInfo } from "./catalog"
 import type { InspectionTarget } from "./story-elements"
 import { entryName, inspectionRole } from "./story-elements"
 
@@ -72,7 +72,8 @@ function PropEditor({
   const { element, usage } = target
   const { key, value } = prop
   const editable = !element.propEditsBlocked
-  const removable = editable && (usage || canOmitCatalogProp(element.name, key))
+  const info = usage ? undefined : catalogPropInfo(element.name, key)
+  const removable = editable && (usage || info?.optional === true)
   const set = (next: LiteralProp["value"] | undefined) =>
     onEdit(() => setLiteralProp(element, key, next))
   return (
@@ -81,6 +82,25 @@ function PropEditor({
       <div className="inspector-control">
         {!editable || value === null ? (
           <code>{JSON.stringify(value)}</code>
+        ) : info?.kind === "enum" && typeof value === "string" ? (
+          <FieldControl
+            render={
+              <select
+                aria-label={key}
+                value={value}
+                onChange={(event) => set(event.target.value)}
+              />
+            }
+          >
+            {!info.values.includes(value) && (
+              <option value={value}>{value}</option>
+            )}
+            {info.values.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </FieldControl>
         ) : typeof value === "boolean" ? (
           <Switch aria-label={key} checked={value} onCheckedChange={set}>
             <SwitchThumb />

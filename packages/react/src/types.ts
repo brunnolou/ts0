@@ -17,6 +17,25 @@ type PropSchema<T = unknown> =
 
 type PropShape = Readonly<Record<string, PropSchema>>
 
+type PropInfo = {
+  readonly optional: boolean
+  readonly nullable: boolean
+} & (
+  | { readonly kind: "enum"; readonly values: readonly string[] }
+  | {
+      readonly kind:
+        | "string"
+        | "number"
+        | "boolean"
+        | "safeUrl"
+        | "array"
+        | "object"
+        | "action"
+        | "command"
+        | "custom"
+    }
+)
+
 declare const optionalProp: unique symbol
 declare const commandProp: unique symbol
 declare const actionProp: unique symbol
@@ -288,6 +307,7 @@ type Catalog<C extends CatalogConfig = CatalogConfig> = {
   readonly [catalogConfig]?: C
   readonly module: string
   readonly imports: Readonly<Record<string, string>>
+  propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined
   validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>
 }
 
@@ -613,6 +633,7 @@ export type {
   InferProp,
   OptionalPropSchema,
   ParseTsxSectionsOptions,
+  PropInfo,
   PropSchema,
   PropShape,
   ReactRegistry,
