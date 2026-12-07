@@ -7,7 +7,7 @@ import {
   readLiteralValue,
   readPreviewInputs,
 } from "./boundary.js"
-import { computeSpan, isTrojanSource, makeError } from "./errors.js"
+import { computeSpan, isTrojanSource, makeError, Ts0Error } from "./errors.js"
 import type {
   CompileOptions,
   PreviewOptions,
@@ -71,6 +71,15 @@ type JsxElement = SourceSpan & {
   readonly end: number
   readonly endLine: number
   readonly endColumn: number
+}
+type PropKind = "literal" | "dynamic" | "reserved"
+type JsxElementCapabilities = {
+  /** Written attributes by key, or null when a spread or duplicate blocks all prop edits. */
+  readonly props: Readonly<Record<string, PropKind | undefined>> | null
+  readonly canRemove: boolean
+  canSetLiteralProp(key: string, value: LiteralValue | undefined): boolean
+  canRenameElement(name: string): boolean
+  canReplaceElement(jsx: string): boolean
 }
 type JsxLiteral = {
   readonly element: JsxElement
@@ -304,6 +313,10 @@ function checkLength(length: number, limits: ResolvedLimits): void {
   }
 }
 
+function isReservedProp(key: string): boolean {
+  return key === "__proto__" || key === "children"
+}
+
 /** Set a literal attribute on its original source snapshot. Pass undefined to remove it. */
 function setLiteralProp(
   element: JsxElement,
@@ -316,8 +329,7 @@ function setLiteralProp(
   if (
     key.length > limits.maxSourceLength ||
     !isJsxName(key) ||
-    key === "__proto__" ||
-    key === "children"
+    isReservedProp(key)
   ) {
     throw makeError("INVALID_INPUT", "Expected an editable JSX attribute name.")
   }
@@ -459,9 +471,58 @@ function removeElement(element: JsxElement): string {
   return result
 }
 
+// Edits are pure. Checking the actual edit includes contextual parsing and the
+// snapshot's limits without maintaining a second set of acceptance rules.
+function acceptsEdit(edit: () => string): boolean {
+  try {
+    edit()
+    return true
+  } catch (error) {
+    if (error instanceof Ts0Error) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Inspect one original handle and preflight edits against its complete snapshot. */
+function jsxElementCapabilities(element: JsxElement): JsxElementCapabilities {
+  const info = requireElement(element)
+  let props: Record<string, PropKind | undefined> | null = null
+  if (!info.ambiguous) {
+    props = Object.create(null) as Record<string, PropKind | undefined>
+    for (const [key, attr] of info.attributes) {
+      props[key] = isReservedProp(key)
+        ? "reserved"
+        : attr.literal === undefined
+          ? "dynamic"
+          : "literal"
+    }
+    Object.freeze(props)
+  }
+  let removable: boolean | undefined
+  return Object.freeze({
+    props,
+    get canRemove() {
+      return (removable ??=
+        info.directChild && acceptsEdit(() => removeElement(element)))
+    },
+    canSetLiteralProp(...args: [key: string, value: LiteralValue | undefined]) {
+      return acceptsEdit(() => setLiteralProp(element, ...args))
+    },
+    canRenameElement(name: string) {
+      return acceptsEdit(() => renameElement(element, name))
+    },
+    canReplaceElement(jsx: string) {
+      return acceptsEdit(() => replaceElement(element, jsx))
+    },
+  })
+}
+
 export {
   compilePreview,
   declarationPrefixLength,
+  jsxElementCapabilities,
   jsxElements,
   jsxLiterals,
   removeElement,
@@ -470,4 +531,4 @@ export {
   replaceLiteral,
   setLiteralProp,
 }
-export type { JsxElement, JsxLiteral, PreviewOptions }
+export type { JsxElement, JsxElementCapabilities, JsxLiteral, PreviewOptions }

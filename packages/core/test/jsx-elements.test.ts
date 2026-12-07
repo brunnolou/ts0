@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { compile } from "../src/index.js"
 import {
+  jsxElementCapabilities,
   jsxElements,
   jsxLiterals,
   removeElement,
@@ -61,6 +62,144 @@ describe("jsxElements", () => {
     expect(() => first(source + "//\u2066")).toThrow(
       expect.objectContaining({ code: "TROJAN_SOURCE" })
     )
+  })
+})
+
+describe("jsxElementCapabilities", () => {
+  it.each([
+    ["<p><X/></p>", true],
+    ["<X/>", false],
+    ["<p>{xs.map(x => <X/>)}</p>", false],
+    ["<p>{cond && <X/>}</p>", false],
+    ["cond ? <X/> : null", false],
+    ["<p icon=<X/>/>", false],
+    ["<>left<X/>right</>", false],
+    ["<>&<X/>amp;</>", false],
+    ["<>ap;&amp;\n<X/>\t</>", false],
+    ["<>left <X/>\n</>", false],
+    ["<>\n<X/> right</>", false],
+    ["<>left<X/>\n</>", true],
+    ["<>\r\n  <X/>\r\n</>", true],
+  ] as const)("preflights the named element in %s", (expr, removable) => {
+    const source = prefix + expr
+    const handle = jsxElements(source, tsx).find((e) => e.name === "X")!
+    const caps = jsxElementCapabilities(handle)
+    expect(caps.canRemove).toBe(removable)
+    if (removable) {
+      expect(removeElement(handle)).toBe(source.replace("<X/>", ""))
+    } else {
+      expect(() => removeElement(handle)).toThrow(invalid)
+    }
+    expect(caps.canRenameElement("UI.Card")).toBe(true)
+    expect(renameElement(handle, "UI.Card")).toBe(
+      source.replace("<X/>", "<UI.Card/>")
+    )
+    expect(caps.canReplaceElement("<i>ok</i>")).toBe(true)
+    expect(replaceElement(handle, "<i>ok</i>")).toBe(
+      source.replace("<X/>", "<i>ok</i>")
+    )
+    expect(caps.canSetLiteralProp("open", false)).toBe(true)
+    expect(setLiteralProp(handle, "open", false)).toBe(
+      source.replace("<X/>", "<X open={false}/>")
+    )
+  })
+
+  it("classifies written props and checks both editing an existing key and inserting a new key", () => {
+    const source =
+      prefix +
+      '<X bare a={-1} title="t" expr={p.x} paren={(1)} icon=<I/> children="reserved" constructor/>'
+    const handle = jsxLiterals(source, tsx)[0]!.element
+    const caps = jsxElementCapabilities(handle)
+    expect(Object.isFrozen(caps)).toBe(true)
+    expect(Object.isFrozen(caps.props)).toBe(true)
+    expect(Object.getPrototypeOf(caps.props)).toBeNull()
+    expect(caps.props).toEqual({
+      bare: "literal",
+      a: "literal",
+      title: "literal",
+      expr: "dynamic",
+      paren: "dynamic",
+      icon: "dynamic",
+      children: "reserved",
+      constructor: "literal",
+    })
+    expect(caps.props?.toString).toBeUndefined()
+    for (const key of [
+      "bare",
+      "a",
+      "title",
+      "constructor",
+      "toString",
+      "new-key",
+    ]) {
+      for (const value of [true, undefined]) {
+        expect(caps.canSetLiteralProp(key, value)).toBe(true)
+        expect(() => setLiteralProp(handle, key, value)).not.toThrow()
+      }
+    }
+    for (const key of [
+      "expr",
+      "paren",
+      "icon",
+      "children",
+      "__proto__",
+      "x.y",
+    ]) {
+      for (const value of [null, undefined]) {
+        expect(caps.canSetLiteralProp(key, value)).toBe(false)
+        expect(() => setLiteralProp(handle, key, value)).toThrow(invalid)
+      }
+    }
+  })
+
+  it.each(["<X a {...props}/>", "<X a a/>"])(
+    "blocks only prop edits on %s",
+    (tag) => {
+      const handle = first(prefix + "<>" + tag + "</>")
+      const caps = jsxElementCapabilities(handle)
+      expect(caps.props).toBeNull()
+      for (const key of ["a", "absent"]) {
+        for (const value of [true, undefined]) {
+          expect(caps.canSetLiteralProp(key, value)).toBe(false)
+          expect(() => setLiteralProp(handle, key, value)).toThrow(invalid)
+        }
+      }
+      expect(caps.canRemove).toBe(true)
+      expect(removeElement(handle)).toBe(prefix + "<></>")
+      expect(caps.canRenameElement("p")).toBe(true)
+      expect(renameElement(handle, "p")).toContain(tag.replace("<X", "<p"))
+      expect(caps.canReplaceElement("<i/>")).toBe(true)
+      expect(replaceElement(handle, "<i/>")).toBe(prefix + "<><i/></>")
+    }
+  )
+
+  it("checks the concrete edit in context and under the original limits", () => {
+    const handle = first(prefix + "[a as T<1, <b>x</b>, '>']")
+    const snippet = "<b>it's</b>"
+    expect(first(prefix + snippet).name).toBe("b")
+    expect(jsxElementCapabilities(handle).canReplaceElement(snippet)).toBe(
+      false
+    )
+    expect(() => replaceElement(handle, snippet)).toThrow(
+      expect.objectContaining({ code: "SYNTAX_ERROR" })
+    )
+
+    const source = prefix + "<X/>"
+    const limited = jsxElements(source, {
+      ...tsx,
+      limits: { maxSourceLength: source.length },
+    })[0]!
+    const caps = jsxElementCapabilities(limited)
+    for (const name of ["UI.__proto__", "long"]) {
+      expect(caps.canRenameElement(name)).toBe(false)
+      expect(() => renameElement(limited, name)).toThrow()
+    }
+    expect(caps.canReplaceElement("<p/>")).toBe(true)
+    expect(replaceElement(limited, "<p/>")).toBe(prefix + "<p/>")
+    expect(caps.canReplaceElement("<p />")).toBe(false)
+    expect(caps.canSetLiteralProp("a", null)).toBe(false)
+    expect(caps.canSetLiteralProp("a", undefined)).toBe(true)
+    expect(setLiteralProp(limited, "a", undefined)).toBe(source)
   })
 })
 
@@ -320,6 +459,7 @@ describe("structural JSX edits", () => {
       },
     ]) {
       expect(() => renameElement(fake as JsxElement, "h2")).toThrow(invalid)
+      expect(() => jsxElementCapabilities(fake as JsxElement)).toThrow(invalid)
       expect(() => replaceElement(fake as JsxElement, "<i/>")).toThrow(invalid)
       expect(() => removeElement(fake as JsxElement)).toThrow(invalid)
     }

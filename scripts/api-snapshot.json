@@ -325,6 +325,18 @@
       "};",
       "SourceSpan = @ts0/core.SourceSpan"
     ],
+    "JsxElementCapabilities": [
+      "type",
+      "type JsxElementCapabilities = {",
+      "    readonly props: Readonly<Record<string, PropKind | undefined>> | null;",
+      "    readonly canRemove: boolean;",
+      "    canSetLiteralProp(key: string, value: LiteralValue | undefined): boolean;",
+      "    canRenameElement(name: string): boolean;",
+      "    canReplaceElement(jsx: string): boolean;",
+      "};",
+      "type LiteralValue = string | number | boolean | null;",
+      "type PropKind = \"literal\" | \"dynamic\" | \"reserved\";"
+    ],
     "JsxLiteral": [
       "type",
       "type JsxLiteral = {",
@@ -357,6 +369,10 @@
       "value",
       "declare function declarationPrefixLength(source: string, options?: Pick<CompileOptions, \"jsx\" | \"limits\">): number;",
       "CompileOptions = @ts0/core.CompileOptions"
+    ],
+    "jsxElementCapabilities": [
+      "value",
+      "declare function jsxElementCapabilities(element: JsxElement): JsxElementCapabilities;"
     ],
     "jsxElements": [
       "value",
