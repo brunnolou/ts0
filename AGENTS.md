@@ -39,6 +39,11 @@ When more than one design works, pick the one that is lean, fast, and clean for 
 
 Reject a design that needs a hack to hold together: a special case that patches a symptom, machinery whose only job is to hide a mismatch, or a rule that cannot be stated in one sentence. When the clean design costs a limitation, take the limitation and record it in `docs/limitations.md`.
 
+## Copy, Diagrams & Examples
+
+- **Product-first explanations.** Explain `ts0`'s own model directly (host, boundary, grants, VM, catalog) instead of leading with a fictional domain (such as a billing or invoice app) that looks like part of `ts0` or forces readers to translate concepts back to the product. Keep domain scenarios strictly inside clearly labeled examples.
+- **Separate host and guest visually.** In code examples and layouts, never mix host code and guest code in the same panel or code block. Give host and guest distinct visual containers and clear layout boundaries.
+
 ## Compatibility
 
 Until v1, ts0 keeps no compatibility with its own earlier versions. When a decision changes, remove the old form in the same change: no fallback, no alias, no deprecation path, no migration. Each input has one accepted form. Describe a removal in the pull request, not in the code and not in `docs/limitations.md`. Every package is versioned as a beta prerelease until then.

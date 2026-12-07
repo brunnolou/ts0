@@ -49,7 +49,8 @@ function SortDemo({ example }: { example: LabExample }) {
   async function run({ signal, ts0 }: Run) {
     const { compile } = await import("@ts0/core")
     signal.throwIfAborted()
-    const result = ts0(() => compile(sortSource).call("prioritize", [accounts]))
+    const rule = ts0("Compile", () => compile(sortSource))
+    const result = ts0("Call", () => rule.call("prioritize", [accounts]))
     if (!Array.isArray(result)) {
       throw new Error("Expected an account list")
     }
@@ -114,7 +115,7 @@ function AwaitDemo({ example }: { example: LabExample }) {
     try {
       const { compileAsync } = await import("@ts0/core/async")
       signal.throwIfAborted()
-      const task = ts0(() =>
+      const task = ts0("Compile", () =>
         compileAsync(awaitSource, {
           effects: {
             "app:shipping": {
@@ -138,7 +139,9 @@ function AwaitDemo({ example }: { example: LabExample }) {
           },
         })
       )
-      const result = await ts0(() => task.call("quote", [order], { signal }))
+      const result = await ts0("Call", () =>
+        task.call("quote", [order], { signal })
+      )
       signal.throwIfAborted()
       if (typeof result !== "number") {
         throw new Error("Expected a shipping price")
@@ -337,7 +340,7 @@ function DurableDemo({ example }: { example: LabExample }) {
         setStatus(status)
         await delay(850, signal)
       })
-    const task = ts0(() =>
+    const task = ts0("Compile", () =>
       compileAsync(durableSource, {
         effects: {
           "app:release": {
@@ -352,7 +355,7 @@ function DurableDemo({ example }: { example: LabExample }) {
               if (!("pending" in ctx)) {
                 throw new Error("Approval requires a durable run")
               }
-              line(6)
+              host(() => line(6))
               return ctx.pending
             },
             record: async () => {
@@ -372,7 +375,7 @@ function DurableDemo({ example }: { example: LabExample }) {
     )
     const identity = { runId: "release-42", scope: "studio:v1" }
     const [manifest] = JSON.parse(
-      ts0(() => createRun(task, "deploy", ["R42"], identity))
+      ts0("Create run", () => createRun(task, "deploy", ["R42"], identity))
     )
     const receipts: Journal["receipts"] = []
     setJournal({ manifest, receipts: [] })
@@ -390,16 +393,18 @@ function DurableDemo({ example }: { example: LabExample }) {
         setJournal({ manifest, receipts: [...receipts] })
         return true
       })
-    const activate = () =>
-      ts0(() =>
+    const activate = (label: string) => {
+      const snapshot = JSON.stringify([manifest, ...receipts])
+      return ts0(label, () =>
         runDurable(task, {
           ...identity,
-          journal: JSON.stringify([manifest, ...receipts]),
+          journal: snapshot,
           append,
           signal,
         })
       )
-    const first = await activate()
+    }
+    const first = await activate("First activation")
     signal.throwIfAborted()
     if (first.status !== "suspended") {
       throw new Error("Release did not suspend")
@@ -421,7 +426,7 @@ function DurableDemo({ example }: { example: LabExample }) {
     signal.throwIfAborted()
     setAwaiting(false)
     setPayload(vote)
-    const final = await activate()
+    const final = await activate("Resume")
     signal.throwIfAborted()
     if (final.status !== "done" || typeof final.value !== "string") {
       throw new Error("Release did not complete")
