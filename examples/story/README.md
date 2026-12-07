@@ -116,8 +116,9 @@ An accepted assistant edit keeps the reader's filters, selections and open
 menus. Each key of the new program's initial state keeps its previous value
 when that key existed in the previous state with the same JSON type. Any other
 key takes the new initial value, and a removed key is dropped. The merged state
-goes through the usual state checks, render and class checks. If any of them
-fails, the edit starts from the new initial state instead, without an error.
+goes through the usual state checks, render and class checks. A class error in
+the retained state sends the proposal back for repair. Other state or render
+failures in that state fall back to the new initial state.
 The tool result tells the model which happened. **Reset** and saved or shared
 snapshots keep their own state as before.
 
@@ -172,9 +173,9 @@ stopped response brings back the last accepted report.
 
 If the current request used web research, the browser shows the validated
 preview with **Apply change** and **Decline change**. Applying it commits the
-previewed version with its validated interaction state. If the story changes
-while you are reviewing it, the assistant reads the current source and
-prepares a new proposal for review.
+previewed version with its validated interaction state. Finish any text edit
+in progress before reviewing the preview. If the story changes before you
+apply, the assistant reads the current source and prepares a new proposal.
 
 The seed follows the order that gives early frames: types, the
 `initialState` and `reducer` exports, constants and the helpers the view calls,

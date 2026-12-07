@@ -600,17 +600,21 @@ async function exerciseStaleReview(page) {
           })
           break
         case 3:
-          send({
-            type: "source-url",
-            sourceId: "source",
-            url: "https://example.com/",
-            title: "Example source",
-          })
-          tool("old-proposal", "edit_story", {
-            find: "Average hot nights per district",
-            replace: "Outdated proposal",
-          })
-          break
+          window.proposeChange = () => {
+            send({
+              type: "source-url",
+              sourceId: "source",
+              url: "https://example.com/",
+              title: "Example source",
+            })
+            tool("old-proposal", "edit_story", {
+              find: "Average hot nights per district",
+              replace: "Outdated proposal",
+            })
+            send({ type: "finish-step" })
+            finish()
+          }
+          return
         case 4:
           tool("reread", "read_story", {})
           break
@@ -641,16 +645,32 @@ async function exerciseStaleReview(page) {
   await prompt.press("Enter")
   await page.getByText("Done.", { exact: true }).waitFor()
 
+  await page.getByRole("button", { name: "Inspect" }).click()
   await prompt.fill("Retitle the chart with web research.")
   await prompt.press("Enter")
+  await page.waitForFunction(() => typeof window.proposeChange === "function")
+  await page.locator("h1[data-story-line]").dblclick()
+  await page.keyboard.insertText("My new headline")
+  await page.evaluate(() => window.proposeChange())
+  await page
+    .getByText("Finish editing the report text", { exact: false })
+    .waitFor()
+  await page
+    .locator("h1[contenteditable]")
+    .getByText("My new headline")
+    .waitFor()
   const apply = page.getByRole("button", { name: "Apply change" })
-  await apply.waitFor()
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  assert.equal(await apply.count(), 0)
+  await page.keyboard.press("Enter")
   const preview = page.locator(".story-preview[data-draft]")
   await preview
     .getByText("District night temperatures", { exact: true })
     .waitFor()
-  assert.equal(await savedSource(page), seedSource)
+  const manualSource = seedSource.replace(
+    "When the city can’t cool down",
+    "My new headline"
+  )
+  assert.equal(await savedSource(page), manualSource)
   const stale = await page.evaluate(
     () =>
       window.chatRequests[3].messages
@@ -662,7 +682,7 @@ async function exerciseStaleReview(page) {
   await page.getByText("Done.", { exact: true }).nth(1).waitFor()
   assert.equal(
     await savedSource(page),
-    seedSource.replace(
+    manualSource.replace(
       "Average hot nights per district",
       "District night temperatures"
     )

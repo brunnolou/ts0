@@ -293,7 +293,10 @@ async function createStory(
           if (JSON.stringify(merged) !== JSON.stringify(fresh)) {
             mergedView = await evaluate(nextSource, merged, nextView, revision)
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof InvalidClass) {
+            throw error
+          }
           // The merged state does not admit or render. Start fresh instead.
         }
       }

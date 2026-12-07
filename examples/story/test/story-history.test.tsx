@@ -29,6 +29,21 @@ function memoryStorage() {
 }
 
 describe("state across accepted edits", () => {
+  it("reports a class error in the active state before proposing a reset", async () => {
+    const story = await createStory(stateful("{ a: 1 }"))
+    await set(story, { a: 7 })
+    const original = story.read()
+    const source = stateful(
+      "{ a: 1 }",
+      '<p className={state.a === 7 ? "space-y-5" : "p-4"}>{String(state.a)}</p>'
+    )
+    expect(await story.propose({ source }, "reviewed")).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_CLASS" },
+    })
+    expect(story.read()).toBe(original)
+  })
+
   it("commits the exact admitted proposal with the active interaction state", async () => {
     const story = await createStory(stateful("{ a: 1 }"))
     await set(story, { a: 7 })

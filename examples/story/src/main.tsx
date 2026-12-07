@@ -34,6 +34,8 @@ function Studio({
   const [chatVisible, setChatVisible] = useState(false)
   const [tab, setTab] = useState("preview")
   const [inspecting, setInspecting] = useState(false)
+  const [editingText, setEditingText] = useState(false)
+  const visibleDraft = editingText ? undefined : draft
   // Small screens hide Inspect and its source pane, so leave the mode there.
   useEffect(() => {
     const narrow = matchMedia("(max-width: 760px)")
@@ -116,9 +118,10 @@ function Studio({
           onHover: setHovered,
           onPick: (line) => setPicked({ line, revision }),
           onEdit: (edit) => void apply(story.editText(edit)),
+          onEditingChange: setEditingText,
         }
       : undefined,
-    draft
+    visibleDraft
   )
 
   return (
@@ -150,6 +153,7 @@ function Studio({
           initial={messages}
           storage={storage}
           selection={selection}
+          editingText={editingText}
           onSelectionClear={() => setPicked(undefined)}
           onRestore={(index) => void apply(story.restore(index))}
           onViewPreview={
@@ -169,9 +173,9 @@ function Studio({
                 <TabsTab value="source">Source</TabsTab>
               </TabsList>
               <div className="workspace-actions">
-                {draft ? (
+                {visibleDraft ? (
                   <span className="render-status stream-status" role="status">
-                    {draft.streaming
+                    {visibleDraft.streaming
                       ? "Writing the report…"
                       : "Proposed changes"}
                   </span>

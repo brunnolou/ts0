@@ -374,6 +374,7 @@ function Chat({
   initial,
   storage,
   selection,
+  editingText,
   onSelectionClear,
   onRestore,
   onViewPreview,
@@ -383,6 +384,7 @@ function Chat({
   initial: UIMessage[]
   storage?: Storage
   selection?: StorySelection
+  editingText: boolean
   onSelectionClear: () => void
   onRestore: (index: number) => void
   onViewPreview?: () => void
@@ -469,7 +471,12 @@ function Chat({
   )
 
   useEffect(() => {
-    if (status !== "ready" || !pendingWrite || !lastMessage) {
+    if (
+      status !== "ready" ||
+      !pendingWrite ||
+      !lastMessage ||
+      (editingText && !hasWebContext)
+    ) {
       return
     }
     const { toolCallId, input } = pendingWrite
@@ -492,7 +499,15 @@ function Chat({
       }
     }
     void settleWrite(tool, lastMessage.id)
-  }, [status, lastMessage, pendingWrite, hasWebContext, story, addToolOutput])
+  }, [
+    status,
+    lastMessage,
+    pendingWrite,
+    hasWebContext,
+    editingText,
+    story,
+    addToolOutput,
+  ])
 
   useEffect(() => {
     if (staleReview) {
@@ -654,7 +669,12 @@ function Chat({
             ))}
           </div>
         )}
-        {readyReview && (
+        {status === "ready" && pendingWrite && editingText && (
+          <p className="tool-call" role="status">
+            Finish editing the report text to continue the assistant's change.
+          </p>
+        )}
+        {readyReview && !editingText && (
           <div className="tool-call">
             <p>
               Review the preview before applying the change from web research.
