@@ -278,8 +278,9 @@ function assertionTypeArgumentsAhead(
   // When the window stops at the end of the source, a read near that end may
   // change once more source arrives.
   const open = start + 1 + ASSERTION_LOOKAHEAD > source.length
+  // Backticks belong to expression scanning, where interpolations are tracked.
   const token =
-    /(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/)|([A-Za-z_$][\w$]*|-?(?:0[xX][0-9a-fA-F_]+|0[bBoO][0-9_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]+)?)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|=>|&&|\|\||\?\?|[<>!=]=|[<>()\[\]{}.,:;?|&=])/y
+    /(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/)|([A-Za-z_$][\w$]*|-?(?:0[xX][0-9a-fA-F_]+|0[bBoO][0-9_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]+)?)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|=>|&&|\|\||\?\?|[<>!=]=|[<>()\[\]{}.,:;?|&=])/y
   let wordStart = 0
   function next(): string | undefined {
     let match: RegExpExecArray | null

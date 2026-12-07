@@ -971,6 +971,9 @@ class Parser {
         this.pos += 2
         if (this.cur().kind === ",") {
           this.pos += 1
+          if (this.cur().kind !== "{") {
+            this.unexpected()
+          }
           this.skipBalanced()
         }
         this.skipFromClause(true)

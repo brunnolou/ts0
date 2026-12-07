@@ -369,12 +369,16 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 type Suspension = {
   settled?: { repeatError: unknown }
   readonly waiters: Set<() => void>
+  readonly wakeable: Promise<void>
 }
 
 const suspensions = new WeakMap<PromiseLike<unknown>, Suspension>()
 
-function observeSuspension(thenable: PromiseLike<unknown>): Suspension {
-  const suspension: Suspension = { waiters: new Set() }
+function getSuspension(thenable: PromiseLike<unknown>): Suspension {
+  const observed = suspensions.get(thenable)
+  if (observed !== undefined) {
+    return observed
+  }
   const settle = (repeatError: Error) => {
     suspension.settled = { repeatError }
     for (const wake of suspension.waiters) {
@@ -382,17 +386,56 @@ function observeSuspension(thenable: PromiseLike<unknown>): Suspension {
     }
     suspension.waiters.clear()
   }
-  void new Promise<void>((resolve, reject) => {
+  const wakeable = new Promise<void>((resolve, reject) => {
     thenable.then(() => resolve(), reject)
   }).then(
     () => settle(fulfilledThenable),
     (error: unknown) => settle(new HostRenderError(error))
   )
+  const suspension: Suspension = { waiters: new Set(), wakeable }
+  suspensions.set(thenable, suspension)
   return suspension
 }
 
 // Each evaluation has its own fuel, so this bounds the total work of one call.
 const MAX_SUSPENSIONS = 64
+
+type RenderSuspensions = {
+  readonly count: number
+  readonly pending?: Suspension
+}
+
+function evaluateWithSuspense<T>(
+  evaluate: () => T,
+  previous: RenderSuspensions | undefined,
+  save: (suspensions: RenderSuspensions) => void
+): T {
+  if (previous !== undefined && previous.count > MAX_SUSPENSIONS) {
+    throw suspensionLimit
+  }
+  const pending = previous?.pending
+  try {
+    return evaluate()
+  } catch (error) {
+    if (!isThenable(error)) {
+      throw error
+    }
+    const suspension = getSuspension(error)
+    if (suspension.settled !== undefined) {
+      throw suspension.settled.repeatError
+    }
+    if (pending === suspension) {
+      throw suspension.wakeable
+    }
+    const count = (previous?.count ?? 0) + 1
+    if (count > MAX_SUSPENSIONS) {
+      save({ count })
+      throw suspensionLimit
+    }
+    save({ count, pending: suspension })
+    throw suspension.wakeable
+  }
+}
 
 function evaluateUntilSettled<T>(
   evaluate: () => T,
@@ -405,9 +448,7 @@ function evaluateUntilSettled<T>(
   ): Promise<T> {
     let suspended = 1
     for (;;) {
-      const suspension =
-        suspensions.get(thenable) ?? observeSuspension(thenable)
-      suspensions.set(thenable, suspension)
+      const suspension = getSuspension(thenable)
       if (suspension.settled !== undefined) {
         throw suspension.settled.repeatError
       }
@@ -509,11 +550,12 @@ function formatRenderError(error: unknown): RenderErrorInfo {
   if (error === fulfilledThenable) {
     return { ...renderFailure, message: fulfilledThenable.message }
   }
-  if (error === suspensionLimit) {
+  if (error === suspensionLimit || error === mountLimit) {
     return {
       code: "SUSPENSION_LIMIT",
       category: "limit",
-      message: suspensionLimit.message,
+      message:
+        error === mountLimit ? mountLimit.message : suspensionLimit.message,
     }
   }
   if (isRenderDiagnostic(error)) {
@@ -539,6 +581,10 @@ const fulfilledThenable = new Error(
   "The view threw an already fulfilled thenable."
 )
 
+const mountLimit = new Error(
+  `Already tracking ${MAX_SUSPENSIONS} unfinished initial renders with scalar data for this view.`
+)
+
 const suspensionLimit = new Error(
   `The view suspended more than ${MAX_SUSPENSIONS} times. Load the data before rendering or batch the keys.`
 )
@@ -548,9 +594,12 @@ export {
   compileView,
   evaluateSlot,
   evaluateUntilSettled,
+  evaluateWithSuspense,
   formatRenderError,
   isThenable,
   isReusableData,
+  MAX_SUSPENSIONS,
+  mountLimit,
   originalRenderError,
   requireStatelessSection,
   renderFailure,
@@ -561,3 +610,4 @@ export {
   validateCatalogTree,
   viewSources,
 }
+export type { RenderSuspensions }

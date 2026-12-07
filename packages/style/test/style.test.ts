@@ -41,6 +41,28 @@ test("normalizes Webref names, vendor prefixes and case-sensitive custom propert
   })
 })
 
+test.each([
+  "view-transition-name",
+  "view-transition-class",
+  "view-transition-group",
+  "view-transition-scope",
+  "anchor-name",
+  "anchor-scope",
+  "container-name",
+  "container",
+  "timeline-scope",
+  "scroll-timeline-name",
+  "scroll-timeline",
+  "view-timeline-name",
+  "view-timeline",
+  "timeline-trigger-name",
+  "timeline-trigger",
+])("keeps document-scoped names out of the default policy (%s)", (property) => {
+  expect(() => styleAttribute({ [property]: "sample" })).toThrow(
+    expect.objectContaining({ code: "DISALLOWED_PROPERTY" })
+  )
+})
+
 test("formats lengths and unitless values and omits empty declarations", () => {
   expect(
     styleAttribute({

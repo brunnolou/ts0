@@ -46,12 +46,12 @@ const toolDefinitions = {
   },
   write_story: {
     description:
-      "Replace the TSX source. The preview renders it while you write, so follow the streaming order. An accepted write keeps compatible interaction state. A rejected write preserves the current source and state. STALE_SOURCE means the user changed the source since your last read_story.",
+      "Replace the TSX source. The preview renders it while you write, so follow the streaming order. An accepted write keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
     inputSchema: z.strictObject({ source: sourceText }),
   },
   edit_story: {
     description:
-      "Replace one exact, unique span in the current TSX source. An accepted edit keeps compatible interaction state. A rejected edit preserves the current source and state. STALE_SOURCE means the user changed the source since your last read_story.",
+      "Replace one exact, unique span in the current TSX source. An accepted edit keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
     inputSchema: z.strictObject({
       find: sourceText.min(1),
       replace: sourceText,

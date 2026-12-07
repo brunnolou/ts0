@@ -16,7 +16,7 @@ const classPolicy = {
 const classRules = [
   "Style the allowed HTML and SVG tags with Tailwind utilities in className. Use grid gap-6 md:grid-cols-2, dark:text-slate-100, and hover:underline. Write classes without a guest prefix.",
   `For class names, ${classPolicy.variant}, ${classPolicy.customProperty}, and ${classPolicy.important}. For variant groups and arbitrary values, ${classPolicy.syntax}. In generated CSS, ${classPolicy.functions}, and ${classPolicy.output}.`,
-  `Use at most ${maxTokenLength} characters per token, ${maxElementTokens} tokens per element and ${maxStoryTokens} distinct tokens per story. Use gap on a flex or grid parent for spacing between children.`,
+  `Use at most ${maxTokenLength} characters per token, ${maxElementTokens} tokens per element and ${maxStoryTokens} distinct tokens per story. Utilities space-x-* and space-y-* are unavailable. For child spacing use a gap utility on a flex or grid parent, for example flex flex-col gap-5 for a vertical stack.`,
   "Classes are checked for the state being rendered. A class used only after a filter change is checked when that state renders. An invalid class rejects the state change and keeps the previous story.",
 ]
 

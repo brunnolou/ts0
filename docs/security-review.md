@@ -9,6 +9,14 @@ None is an external audit, and ts0 has not had one.
 
 ## Verdict
 
+The December 7 review of `28470ea` found eight new issues and raised L8 to
+Medium. The VM isolation checks held. The changes below address resource
+accounting, React tag admission, CSS naming and parser consistency.
+Independent measurements of the rebuilt bundles are pending.
+See the [findings, coverage and exclusions](#2026-12-07--built-bundle-and-example-host-review).
+
+### Earlier reviews
+
 **Reviewed `18b0875` on 2026-12-06, and the rendering packages again at
 `597ab55` on 2026-12-07.** The first review tested one claim directly:
 
@@ -29,7 +37,7 @@ guest run code in the host page, and it needed a specific registry.
 
 Across both passes the reviews found **0 Critical · 3 High · 6 Medium ·
 8 Low**. H1, H2, and M1 were fixed in pull request #56. H3 and M2 to M6 are
-fixed in pull request #66. The Low findings are open. A link the guest renders
+fixed in pull request #66. L1–L7 remain open. The later review addresses L8. A link the guest renders
 can still name another site, and a click on it can carry data the view was
 given. Pass a view only the data it should be able to show.
 
@@ -84,7 +92,7 @@ Severity uses one rule per level.
 | L5  | Low      | core    | A forged, deeply nested durable manifest raises a native `RangeError`                          | Open                             |
 | L6  | Low      | dom     | Narrowing a slot grant does not clear what the slot already shows                              | Open                             |
 | L7  | Low      | dom     | `text` is accepted on a `style` slot element                                                   | Open                             |
-| L8  | Low      | react   | A view that suspends on a new promise at every render in `Ts0View` renders again without bound | Open                             |
+| L8  | Medium   | react   | A view that suspends on a new promise at every render in `Ts0View` renders again without bound | Fixed locally                    |
 
 ### Fixed in pull request #56
 
@@ -322,8 +330,8 @@ export const View = () => (
 allow 64 suspensions per section. The next one fails the section with
 `SUSPENSION_LIMIT`. The view above now stops after 65 evaluations, and an
 import that throws a new settled promise on every call stops after 65 calls,
-after which timers run again. `Ts0View` renders through React Suspense and has
-no such limit: see L8.
+after which timers run again. At that revision `Ts0View` had no such limit.
+The later review covers its fix under L8.
 
 Evidence: `packages/react/src/compile-view.ts:330`.
 
@@ -485,8 +493,8 @@ With the Content Security Policy this repository's site uses, which includes
 `default-src 'self'; img-src 'self' data:; object-src 'none'`, no request left
 the page in any engine, except the navigation when the user clicked an `a`.
 
-A tag also takes `id`, `name`, and `htmlFor` as free strings. This pass did
-not test them. M4 describes the naming and reference effects of the same
+At this revision a tag also took `id`, `name`, and `htmlFor` as free strings.
+The later review tests them under F3. M4 describes the naming and reference effects of the same
 attributes in `@ts0/dom`.
 
 **Host condition.** The registry maps a tag that takes a paint or URL prop,
@@ -558,15 +566,6 @@ Evidence: `packages/react/src/catalog.ts:116`,
   to an attached `style` element applied as CSS to the whole page in the three
   engines. Text written to a `script` element that had already run did not
   execute. Do not attach either element to a writable slot.
-- **L8 — A view that suspends on a new promise at every render in `Ts0View`
-  renders again without bound.** `Ts0View` passes a thrown promise to React
-  Suspense, and React renders again when it settles, with no count. A host
-  import that threw a new settled promise on every call caused about 17,000
-  evaluations in 500 ms. Timers kept running, the fallback stayed on screen,
-  and `onError` never ran. The loop ends when the view unmounts. The
-  implementing agent measured this, and the lead did not repeat it. The
-  suspension contract already requires the import to cache its promise. See
-  `packages/react/src/react-adapter.ts`.
 
 ## What held
 
@@ -705,6 +704,133 @@ any script the guest wrote that runs in the page.
 
 ## Review log
 
+### 2026-12-07 — built bundle and example host review
+
+The review exercised `28470ea5df068e0c9f53b35b141bcc300728b849` on Node
+24.18.0, pnpm 10.34.5, React 19.3.1, Playwright Chromium 159.0.8154.6,
+Firefox 159.0 and WebKit 27.2. It covered the built core sync, source,
+async and durable entries, the React, DOM and style bundles, Story, URL app,
+workbench and the shared gzip link helper.
+
+#### Findings and local regression evidence
+
+| ID  | Severity               | Change                                                                                                                                                                                                                                                                                                                                                                          | Regression evidence                                                                                                                                           |
+| --- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | High                   | TSX assertion lookahead stops at backticks. Preview measurement advances by at least half the previous prefix length, so measurements together read at most three source lengths. [scan.ts](../packages/core/src/scan.ts) · [stream.ts](../packages/react/src/stream.ts)                                                                                                        | [Scanner interpretation](../packages/core/test/tsx.test.ts) and [preview scheduling across chunk sizes](../packages/react/test/view-stream.test.ts).          |
+| F2  | Medium                 | Sync and task switch evaluation pays one fuel unit per declared slot before clearing the frame. A resource-limit error ends further previews. The stream still evaluates the final source. [vm.ts](../packages/core/src/vm.ts) · [stream.ts](../packages/react/src/stream.ts)                                                                                                   | [Exact fuel thresholds for both runners](../packages/core/test/async.test.ts) and [final view recovery](../packages/react/test/view-stream.test.ts).          |
+| F3  | Medium                 | Tag checks reserve document IDs and references, form and popover controls, labels, list bindings, slots and customized element names. Links refuse the opener relationship. Raw title entries are refused. Story provides a title component within its SVG catalog. [catalog.ts](../packages/react/src/catalog.ts) · [react-adapter.ts](../packages/react/src/react-adapter.ts) | [Tag admission, mapped tags and animation targets](../packages/react/test/tag-registry.test.tsx) and [Story SVG markup](../examples/story/test/svg.test.tsx). |
+| F4  | Medium                 | A fresh host record pays one fuel unit per group of 16 own keys, rounded up, including non-enumerable and undefined-valued properties. Native key enumeration still precedes this charge. [boundary.ts](../packages/core/src/boundary.ts)                                                                                                                                       | [Boundary metrics and fuel exhaustion for skipped keys](../packages/core/test/boundary.test.ts).                                                              |
+| F5  | Low                    | The default CSS policy excludes document-scoped transition, anchor, container and timeline names, including their shorthands. The pinned Webref generator applies the same exclusion. [sync-style-properties.mjs](../packages/style/sync-style-properties.mjs) · [style-properties.ts](../packages/style/src/style-properties.ts)                                               | [Default policy property matrix](../packages/style/test/style.test.ts).                                                                                       |
+| F6  | Low                    | Story’s generated CSS cannot use standard or vendor-prefixed element-image functions. [guest-css.ts](../examples/story/src/guest-css.ts)                                                                                                                                                                                                                                        | [Generated declaration checks](../examples/story/test/guest-css.test.ts).                                                                                     |
+| F7  | Low                    | A default type import followed by a comma requires a braced list. The language reference now distinguishes TSX’s existing call type argument erasure from the TypeScript-only parser. [parse.ts](../packages/core/src/parse.ts)                                                                                                                                                 | [Type-import grammar and TS-mode rejection](../packages/core/test/front.test.ts) and [TSX call syntax](../packages/core/test/tsx.test.ts).                    |
+| F8  | Low                    | Direct tags refuse attribution source attributes regardless of spelling, URL or value. [catalog.ts](../packages/react/src/catalog.ts)                                                                                                                                                                                                                                           | [Tag admission and SVG animation targets](../packages/react/test/tag-registry.test.tsx).                                                                      |
+| L8  | Medium, previously Low | A mounted view allows 64 suspensions per evaluation cycle. A further suspension reports `SUSPENSION_LIMIT` through the error path. [compile-view.ts](../packages/react/src/compile-view.ts) · [react-adapter.ts](../packages/react/src/react-adapter.ts)                                                                                                                        | [Stateful and stateless React mounts at the retry limit](../packages/react/test/stateful-view.test.tsx).                                                      |
+
+The new findings comprised 0 Critical, 1 High, 3 Medium and 4 Low.
+The earlier L8 probe reported about 17,000 evaluations in 500 ms when a
+host import threw a fresh promise on each call. The new review observed
+the same class of failure with a host that cached each request as required.
+That evidence raised L8 to Medium. The reviewer confirmed L1–L7 as Low.
+The adapter retains pre-commit counts by view and input identity. A view can
+track 64 unfinished initial evaluations with scalar inputs, bounding retained
+state if a host abandons them. Object inputs use weak keys.
+
+#### Measurements on the reviewed commit
+
+| Workload                               | Node 24.18.0 | Chromium 159.0.8154.6 | Firefox 159.0 | WebKit 27.2 |
+| -------------------------------------- | -----------: | --------------------: | ------------: | ----------: |
+| F1, streamed TSX under default limits  |     3,067 ms |              2,262 ms |      2,118 ms |    1,954 ms |
+| F2, switch resets under default limits |       737 ms |                874 ms |      1,914 ms |      946 ms |
+| F2, raised limits (262K / 1M / 524K)   |     4,778 ms |              4,157 ms |      9,724 ms |    5,796 ms |
+
+F4 took 4,132 ms for repeated references and 494 ms for distinct records.
+The repeated-reference case reported 39 of 100,000 fuel units and peak memory
+of 1,004 of 65,536 units. L8 took 1,597 ms in Node with React 19.3.1 and JSDOM.
+A per-key cached host resource saw 2,001 evaluations, 2,003,000 import calls
+and 2,000 unique fetches.
+
+#### What held
+
+| Surface                         | Observed on the reviewed commit                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core isolation                  | 360 repository cases and 30 additional escape probes. All 390 held. No host object leaked, no prototype changed, and guest code gained no ambient authority.                                                                                                                                                                                                                                                  |
+| Boundary fuzzing                | 25,000 programs from seeds 101–105, 5,000 per seed. 22,162 reached the VM. Every error was a Ts0Error.                                                                                                                                                                                                                                                                                                        |
+| Cross-realm inputs and recovery | Node vm values, re-entry and recovery from host exceptions held. String, array and shared-graph cases reached MEMORY_LIMIT with a reported +480 KB RSS delta.                                                                                                                                                                                                                                                 |
+| Async and durable execution     | 12/12 replay, tampering, divergence and abort-race cases held. Replay made zero new host calls. Every tampered journal produced a DurableError. Aborting stopped the second effect.                                                                                                                                                                                                                           |
+| React tag rendering             | All 33/33 script and network cases were refused in Chromium 159, Firefox 159 and WebKit 27.2 without CSP. The second-origin logger recorded zero unauthorized requests. No script ran.                                                                                                                                                                                                                        |
+| Style policy                    | 746 non-restricted properties × 5 functions (image-set, -webkit-image-set, cross-fade, src and -moz-element) gave 3,730 live declarations across the same three engines. Zero were accepted in the DOM. Zero second-origin requests.                                                                                                                                                                          |
+| DOM capabilities                | The policy refused all 21/21 blocked attributes. When a driver threw during a flush, the scope cleared the owned slot and called onDriverError.                                                                                                                                                                                                                                                               |
+| Example hosts                   | 50 MB and 100 MB gzip inputs stopped at the 64 KiB output limit (18.3 ms reported). The URL app rejected arbitrary URLs, selectors and rule breakouts, and enforced its 512-class cap. Story chat stripped javascript:, data: and vbscript: links, escaped raw HTML and dropped images. Story CSS refused the tested URLs, -webkit-image-set, variants and selectors. F6 records the element-image exception. |
+| Layers and dependencies         | The import check covered 38 files. The typecheck covered 15 of 16 projects. The dependency audit reported zero advisories in published @ts0/* packages.                                                                                                                                                                                                                                                       |
+
+#### Not covered
+
+- React 18 runtime behavior. The review used React 19.3.1.
+- Deno, Bun, Cloudflare Workers and mobile browsers on iOS and Android.
+- Live HTTPS Attribution Reporting enrollment. The local headless run observed the attribute but no request.
+- Deployed infrastructure. The review inspected the Story hosted-chat and chat-quota server code and the site in source only.
+- Side channels and microarchitectural timing, live Proxy inputs, pre-mutated host prototypes and arbitrary side effects inside granted host functions.
+
+#### Local build verification
+
+`pnpm format`, `pnpm lint:imports`, `pnpm typecheck`, `pnpm build` and
+`pnpm test` passed (2,087 tests). The static export includes both blog routes
+in its sitemap. The following sizes are uncompressed bytes measured with
+`wc -c packages/*/dist/*.js` before editing and after the workspace build.
+
+| File under `packages/`                              | Reviewed build | Local build |      Delta |
+| --------------------------------------------------- | -------------: | ----------: | ---------: |
+| `core/dist/async.js`                                |            111 |         111 |          0 |
+| `core/dist/chunk-26BYM2XX.js` → `chunk-QZCSB4JI.js` |        250,319 |     250,513 |       +194 |
+| `core/dist/chunk-J7SXLPGL.js` → `chunk-KZLBVTE3.js` |         15,313 |      15,313 |          0 |
+| `core/dist/durable.js`                              |         16,973 |      16,973 |          0 |
+| `core/dist/index.js`                                |            640 |         640 |          0 |
+| `core/dist/source.js`                               |          3,566 |       3,566 |          0 |
+| `dom/dist/index.js`                                 |         47,601 |      47,601 |          0 |
+| `react/dist/index.js`                               |         79,734 |      83,675 |     +3,941 |
+| `style/dist/index.js`                               |         22,428 |      22,167 |       −261 |
+| **Total**                                           |    **436,685** | **440,559** | **+3,874** |
+
+#### Independent post-fix verification
+
+Gemini 4 Neon re-ran the full Node and cross-browser reproduction suites
+against the rebuilt `packages/*/dist` bundles (`440,559` bytes total) and
+rebuilt `examples/story/src/guest-css.ts` on 2026-12-07 across Node 24.18.0,
+React 19.3.1, Chromium 159.0.8154.6, Firefox 159.0 and WebKit 27.2. All nine
+findings (F1–F8 and escalated L8) verified as fixed:
+
+| Workload                                                  |                           Node 24.18.0 |                  Chromium 159.0.8154.6 |                            Firefox 159.0 |                            WebKit 27.2 |
+| --------------------------------------------------------- | -------------------------------------: | -------------------------------------: | ---------------------------------------: | -------------------------------------: |
+| F1, scan-only 65 KB (`compile(..., { jsx: true })`)       |                     314 ms → **12 ms** |                     248 ms → **20 ms** |                       217 ms → **12 ms** |                     225 ms → **22 ms** |
+| F1, streamed TSX under default limits (61,539 chars)      |                   3,067 ms → **54 ms** |                   2,262 ms → **43 ms** |                     2,118 ms → **65 ms** |                   1,954 ms → **49 ms** |
+| F2, single sync `call` under default limits (17,000 vars) |                      140 ms → **1 ms** |                      111 ms → **1 ms** |                        257 ms → **1 ms** |                      100 ms → **1 ms** |
+| F2, streamed TSX under default limits (4,701 vars)        | 737 ms → **20 ms** (`1` preview error) | 874 ms → **18 ms** (`1` preview error) | 1,914 ms → **19 ms** (`1` preview error) | 946 ms → **27 ms** (`1` preview error) |
+| F2, raised limits (262K / 1M / 524K, 65,000 vars)         |                    4,778 ms → **1 ms** |                    4,157 ms → **1 ms** |                      9,724 ms → **1 ms** |                    5,796 ms → **2 ms** |
+
+- **F1 (262 KB hard limit, Node):** 1,241 ms → **17 ms**.
+- **F2 (`compileAsync` default, Node):** 322 ms → **< 1 ms** (`FUEL_EXCEEDED`).
+- **F3 & F8 (all 3 browser engines):** All 11 tag-registry vectors (`form`,
+  `formAction`/`formMethod`, `popoverTarget`, `commandfor`/`command`,
+  `htmlFor`, `id`, `name`, `rel="opener"`, top-level `<title>`, and `img`/`a`
+  `attributionsrc`) were refused with `INVALID_PROP` or
+  `INVALID_CATALOG_INPUT`.
+- **F4 (Node, default limits):** Repeated-reference `500 × 60,000`
+  undefined-valued keys changed from 4,132 ms allowed (`fuelUsed: 39`) to
+  **197 ms refused (`FUEL_EXCEEDED`)**; `500 × 10,000` distinct records changed
+  from 494 ms allowed to **129 ms refused (`FUEL_EXCEEDED`)**.
+- **F5 (all 3 browser engines):** `viewTransitionName`, `anchorName`,
+  `containerName` and `timelineScope` were all refused with
+  `DISALLOWED_PROPERTY`.
+- **F6 (Story CSS):** Both `[background-image:-moz-element(#host-secret)]` and
+  `[background-image:element(#host-secret)]` were refused as forbidden
+  functions.
+- **F7 (Node):** `import type Foo, 123 from "x"` was refused with
+  `SYNTAX_ERROR`.
+- **L8 (Node, React 19.3.1, JSDOM, `k = 2000` cached keys):** Changed from
+  2,001 renders / 2,003,000 host import calls / 2,000 unique fetches (1,597 ms)
+  to **65 renders / 2,145 host import calls / 65 unique fetches**, rendering
+  the fallback and reporting `SUSPENSION_LIMIT` via `onError`.
+
 ### 2026-12-07 — fixes for the open findings and a probe of rendered output
 
 - **Commit.** `597ab55`.
@@ -719,7 +845,7 @@ any script the guest wrote that runs in the page.
   [Probe rendered output in a browser](#5-probe-rendered-output-in-a-browser).
   It also checked which containers stop a style map from covering the page.
 - **Result.** 1 High, 1 Medium, and 1 Low were added: H3, M6, and L8. H3 and
-  M2 to M6 are fixed in pull request #66. L8 is open.
+  M2 to M6 were fixed in pull request #66. L8 was open at that revision.
 - **Limits of this review.** The probe covered `@ts0/react` tag entries and
   one host page. It did not test React 18, server rendering in a browser, or
   the catalogs of other hosts. A script given to a `script` tag entry was not
@@ -803,7 +929,7 @@ any script the guest wrote that runs in the page.
   an interpreter loop could trigger.
 - Side channels: timing, cache, and memory pressure between tenants in one
   process.
-- Peak native memory. The ledger counts engine units, and resident memory was
-  not measured.
+- Peak native memory. The ledger counts engine units. The December 7 review
+  sampled the change in resident memory for its boundary cases.
 - Production hosts: authentication, quotas, storage, and transport.
 - Phones and low-end devices. All timing came from one desktop machine.

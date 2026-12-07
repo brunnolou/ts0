@@ -800,6 +800,139 @@ describe("Ts0View actions", () => {
   })
 })
 
+describe("Ts0View evaluation with Suspense", () => {
+  it.each([
+    ["stateless", 64],
+    ["stateless", 65],
+    ["stateful", 64],
+    ["stateful", 65],
+  ] as const)("handles %s mount with %i suspensions", async (kind, count) => {
+    const compiled = compileTsxView(
+      kind === "stateful"
+        ? `export const initialState = () => ({})
+           export const reducer = state => state
+           export const View = () => <Text/>`
+        : "export const View = () => <Text/>",
+      { catalog }
+    )
+    const stages = Array.from({ length: count }, deferred)
+    let ready = 0
+    const render = vi.fn((data: unknown) => {
+      if (data === "loading" && ready < stages.length) {
+        throw stages[ready]!.promise
+      }
+      return String(data)
+    })
+    const view = { ...compiled, render }
+    const onError = vi.fn()
+    function Parent({ data }: { data: string }) {
+      return drawView(view, { data, fallback: "failed", onError })
+    }
+    const draw = (data: string) => (
+      <Suspense fallback="waiting">
+        <Parent data={data} />
+      </Suspense>
+    )
+
+    await show(draw("loading"))
+    for (let i = 0; i < 64; i++) {
+      expect(container.textContent).toBe("waiting")
+      expect(onError).not.toHaveBeenCalled()
+      await act(() => stages[ready++]!.resolve())
+    }
+
+    if (count === 65) {
+      expect(container.textContent).toBe("failed")
+      expect(onError).toHaveBeenCalledExactlyOnceWith({
+        code: "SUSPENSION_LIMIT",
+        category: "limit",
+        message:
+          "The view suspended more than 64 times. Load the data before rendering or batch the keys.",
+      })
+    } else {
+      expect(container.textContent).toBe("loading")
+      expect(onError).not.toHaveBeenCalled()
+    }
+    await show(draw("ready"))
+    expect(container.textContent).toBe("ready")
+    if (count === 65) {
+      render.mockClear()
+      await act(() => stages[ready++]!.resolve())
+      expect(render).not.toHaveBeenCalled()
+      expect(onError).toHaveBeenCalledOnce()
+    }
+  })
+
+  it("bounds unfinished scalar mounts and releases capacity when one completes", async () => {
+    const resource = gate()
+    const blocked = gate()
+    const view = {
+      ...compileTsxView("export const View = () => <Text/>", { catalog }),
+      render(data?: Data) {
+        if (data === 0) {
+          resource.read()
+        } else {
+          blocked.read()
+        }
+        return "ready"
+      },
+    }
+    const error = vi.fn()
+    const draw = (extra: number) => (
+      <>
+        {[...Array.from({ length: 64 }, (_, i) => i), extra].map((data) => (
+          <Suspense key={data} fallback={<i>waiting</i>}>
+            {drawView(view, { data, fallback: "failed", onError: error })}
+          </Suspense>
+        ))}
+      </>
+    )
+    await show(draw(64))
+    expect(container.querySelectorAll("i")).toHaveLength(64)
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "SUSPENSION_LIMIT" })
+    )
+    await act(async () => resource.reveal())
+    await show(draw(65))
+    expect(container.querySelectorAll("i")).toHaveLength(64)
+    expect(container.textContent).toContain("ready")
+    expect(container.textContent).not.toContain("failed")
+  })
+
+  it("renders a new state before an abandoned evaluation settles", async () => {
+    const compiled = counter()
+    if (compiled.initialState === undefined) {
+      expect.unreachable("Expected a stateful view")
+    }
+    const pending = gate()
+    const render = vi.fn<StatefulTsxView<typeof config>["render"]>(
+      (data, state) => {
+        if (state === 1) {
+          pending.read()
+        }
+        return compiled.render(data, state)
+      }
+    )
+    const onError = vi.fn()
+    await show(
+      <Suspense fallback="waiting">
+        {drawView({ ...compiled, render }, { onError })}
+      </Suspense>
+    )
+    expect(container.textContent).toBe("A:0")
+    const next = control()
+    await act(() => next("next"))
+    expect(container.textContent).toContain("waiting")
+    await act(() => next("next"))
+    expect(container.textContent).toBe("A:2")
+
+    render.mockClear()
+    await act(() => pending.reveal())
+    expect(render).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+})
+
 describe("stateful views with Suspense", () => {
   it("uses the latest committed observers for a saved control", async () => {
     const view = compileTsxView(

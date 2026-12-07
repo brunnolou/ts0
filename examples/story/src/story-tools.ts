@@ -3,7 +3,7 @@ import { listComponents } from "./catalog"
 import { describeDataset, listDatasets } from "./datasets"
 import { classRules } from "./guest-class-rules"
 import { storyFailure } from "./story"
-import type { Story } from "./story"
+import type { Story, StoryChange, StoryResult } from "./story"
 import {
   guestComponentGuidance,
   guestStateGuidance,
@@ -11,8 +11,7 @@ import {
   toolDefinitions,
 } from "./tool-definitions"
 
-async function reportEdit(result: ReturnType<Story["write"]>) {
-  const outcome = await result
+function reportEdit(outcome: StoryResult) {
   if (!outcome.ok) {
     return outcome
   }
@@ -22,6 +21,32 @@ async function reportEdit(result: ReturnType<Story["write"]>) {
       ? "Accepted. Interaction state keys that kept their type kept their values."
       : "Accepted. Interaction state was reset.",
   }
+}
+
+type WriteTool = "edit_story" | "write_story"
+
+function isWriteTool(name: string): name is WriteTool {
+  return name === "edit_story" || name === "write_story"
+}
+
+function runWrite<T>(
+  name: WriteTool,
+  input: unknown,
+  apply: (data: StoryChange) => T
+) {
+  const parsed = toolDefinitions[name].inputSchema.safeParse(input)
+  return parsed.success
+    ? apply(parsed.data)
+    : storyFailure("INVALID_TOOL_INPUT", parsed.error.message)
+}
+
+async function proposeToolWrite(
+  story: Story,
+  name: WriteTool,
+  input: unknown,
+  message: string
+) {
+  return runWrite(name, input, (data) => story.propose(data, message))
 }
 
 // `message` identifies the assistant message that produces a revision.
@@ -45,12 +70,13 @@ function executeTool(
         return { source, budget: metrics }
       })
     case "write_story":
-      return run(toolDefinitions[name].inputSchema, ({ source }) =>
-        reportEdit(story.writeFromAssistant(source, message))
-      )
     case "edit_story":
-      return run(toolDefinitions[name].inputSchema, ({ find, replace }) =>
-        reportEdit(story.edit(find, replace, message))
+      return runWrite(name, input, async (data) =>
+        reportEdit(
+          await ("source" in data
+            ? story.writeFromAssistant(data.source, message)
+            : story.edit(data.find, data.replace, message))
+        )
       )
     case "list_datasets":
       return run(toolDefinitions[name].inputSchema, listDatasets)
@@ -78,4 +104,5 @@ function executeTool(
   }
 }
 
-export { executeTool }
+export { executeTool, isWriteTool, proposeToolWrite, reportEdit }
+export type { WriteTool }

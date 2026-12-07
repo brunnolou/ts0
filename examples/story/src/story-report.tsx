@@ -15,6 +15,7 @@ import type { TextEdit } from "./text-edit"
 
 type Inspector = {
   onEdit: (edit: TextEdit) => void
+  onEditingChange: (editing: boolean) => void
   onHover: (line: number | undefined) => void
   onPick: (line: number) => void
 }
@@ -169,17 +170,24 @@ function useStoryReport(
     }
   }, [inspecting])
   const editing = useRef<ReturnType<typeof startTextEdit> | null>(null)
+  const onEditingChange = inspector?.onEditingChange
   useLayoutEffect(
     () => () => {
-      editing.current?.restore()
-      editing.current = null
+      if (editing.current) {
+        editing.current.restore()
+        editing.current = null
+        onEditingChange?.(false)
+      }
     },
-    [inspecting, revision, drafting]
+    [inspecting, revision, drafting, onEditingChange]
   )
   function finishEdit(action: "commit" | "restore") {
     const edit = editing.current
-    editing.current = null
-    edit?.[action]()
+    if (edit) {
+      editing.current = null
+      edit[action]()
+      onEditingChange?.(false)
+    }
   }
   const inspection = inspecting && {
     "data-inspecting": "",
@@ -196,6 +204,7 @@ function useStoryReport(
       ) {
         event.preventDefault()
         editing.current = startTextEdit(element, revision, inspector.onEdit)
+        inspector.onEditingChange(true)
       }
     },
     onBlurCapture: (event: FocusEvent) => {

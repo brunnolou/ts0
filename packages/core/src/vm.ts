@@ -644,6 +644,7 @@ function switchStart(
   const disc = evalExpr(ctx, stmt.disc, frame)
   const declared = stmt.declaredSlots
   if (declared !== undefined) {
+    ctx.budget.chargeFuel(declared.length, ctx.source, stmt.offset)
     for (let i = 0; i < declared.length; i++) {
       frame.slots[declared[i]!] = undefined
     }

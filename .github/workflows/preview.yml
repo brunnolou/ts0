@@ -1,5 +1,5 @@
-name: VPS preview
-run-name: VPS preview for CI ${{ github.event.workflow_run.id }}
+name: Cloudflare Pages preview
+run-name: Cloudflare Pages preview for CI ${{ github.event.workflow_run.id }}
 
 on:
   workflow_run:
@@ -12,38 +12,109 @@ permissions:
 jobs:
   build:
     if: >-
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.event == 'pull_request' ||
-       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm build && pnpm build:site
-      - name: Package both projects
-        id: package
-        env:
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          staging=$(mktemp -d)
-          mv site/dist "$staging/site"
-          mv examples/url-app/dist "$staging/url-app"
-          jq -n --arg branch "$BRANCH" --arg sha "$HEAD_SHA" '{branch: $branch, sha: $sha}' > "$staging/manifest.json"
-          tar --format=ustar -cf "$RUNNER_TEMP/preview.tar" -C "$staging" manifest.json site url-app
-          branch_hash=$(printf '%s' "$BRANCH" | sha256sum | cut -d ' ' -f 1)
-          printf 'name=ts0-preview-%s-%s\n' "$HEAD_SHA" "$branch_hash" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - run: node scripts/prepare-preview.mjs
+      - uses: actions/upload-artifact@v6
         with:
-          name: ${{ steps.package.outputs.name }}
-          path: ${{ runner.temp }}/preview.tar
+          name: site
+          path: site/dist
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: url-app
+          path: examples/url-app/dist
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: site
+            context: preview/ts0.dev
+            project: ${{ vars.CLOUDFLARE_SITE_PREVIEW_PROJECT || 'ts0-dev-preview' }}
+          - artifact: url-app
+            context: preview/ts0.app
+            project: ${{ vars.CLOUDFLARE_APP_PREVIEW_PROJECT || 'ts0-app-preview' }}
+    steps:
+      - name: Check Cloudflare configuration and prepare branch name
+        id: config
+        env:
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Actions secrets."
+            exit 1
+          fi
+          slug=$(printf '%s' "$HEAD_BRANCH" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
+          hash=$(printf '%s' "$HEAD_BRANCH" | sha256sum | cut -c1-12)
+          echo "branch=pr-${slug:0:40}-$hash" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: preview
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Deploy static preview
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ matrix.project }}
+          BRANCH: ${{ steps.config.outputs.branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.jsonl
+        run: |
+          if [[ -e preview/_worker.js ]]; then
+            echo "::error::Preview artifacts must contain static files only."
+            exit 1
+          fi
+          pnpm dlx wrangler@4.168.0 pages deploy preview --project-name="$PROJECT" --branch="$BRANCH" --commit-hash="$HEAD_SHA"
+          url=$(jq -er 'select(.type == "pages-deploy-detailed" and .environment == "preview") | .url' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Publish commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONTEXT: ${{ matrix.context }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          if [[ ! "$PREVIEW_URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev/?$ ]]; then
+            echo "::error::Wrangler did not return a Cloudflare Pages preview URL."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f state=success -f context="$CONTEXT" -f target_url="$PREVIEW_URL"

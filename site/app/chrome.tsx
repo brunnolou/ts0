@@ -34,6 +34,9 @@ function Header() {
         <a className="hover:text-accent" href="/compare/">
           Compare
         </a>
+        <a className="hover:text-accent" href="/blog/">
+          Blog
+        </a>
         <a
           className="inline-flex items-center gap-1.5 hover:text-accent"
           href="/docs/"

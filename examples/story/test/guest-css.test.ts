@@ -27,6 +27,8 @@ describe("guest utilities", () => {
     ["bg-[linear-gradient(red,blue)]", "Forbidden function"],
     ["bg-[url(x)]", "Forbidden function"],
     ["bg-[image-set('x'_1x)]", "Forbidden function"],
+    ["[background-image:element(#sample)]", "Forbidden function"],
+    ["[background-image:-moz-element(#sample)]", "Forbidden function"],
     ["bg-[src(x)]", "Forbidden function"],
     ["p-[env(safe-area-inset-top)]", "Forbidden function"],
     ["text-[attr(data-x)]", "Forbidden function"],

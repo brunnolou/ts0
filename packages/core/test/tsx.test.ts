@@ -151,6 +151,19 @@ describe("bounded assertion lookahead", () => {
         .map((token) => token.comparison ?? false)
     ).toEqual(comparisons)
   })
+
+  it("recognizes quoted literal types and leaves backticks to expression scanning", () => {
+    const { tokens } = scan(
+      'x as Box<"note">; x as Text < `note ${label}` > 0',
+      resolveLimits(),
+      true
+    )
+    expect(
+      tokens
+        .filter((token) => token.kind === "<")
+        .map((token) => token.comparison ?? false)
+    ).toEqual([false, true])
+  })
 })
 
 describe("native TSX", () => {

@@ -108,6 +108,10 @@ const unsafeTargets = [
   "HREF",
   "xlink:href",
   "onclick",
+  "form",
+  "id",
+  "rel",
+  "attributionSrc",
   "style",
   " href",
   "a b",
@@ -138,12 +142,49 @@ const loadingTags = [
   "use",
   "video",
   "object",
+  "label",
+  "input",
   "table",
   "form",
   "button",
   "a",
   "area",
 ] as const
+const documentProps = {
+  button: [
+    "form",
+    "formAction",
+    "FORMMETHOD",
+    "formEncType",
+    "formTarget",
+    "formNoValidate",
+    "popoverTarget",
+    "popoverTargetAction",
+    "commandFor",
+    "command",
+    "is",
+  ],
+  label: ["htmlFor", "for"],
+  input: ["list", "name"],
+  div: [
+    "id",
+    "slot",
+    "itemRef",
+    "aria-actions",
+    "aria-activedescendant",
+    "aria-controls",
+    "aria-describedby",
+    "aria-details",
+    "aria-errormessage",
+    "aria-flowto",
+    "aria-labelledby",
+    "aria-owns",
+  ],
+  table: ["headers"],
+  form: ["target"],
+  a: ["attributionSrc", "target"],
+  img: ["attributionSrc", "useMap"],
+}
 const loadingProps = Object.fromEntries(
   [
     "fill",
@@ -160,7 +201,8 @@ const loadingProps = Object.fromEntries(
     "value",
     "aria-label",
     "data-x",
-    "id",
+    ...Object.values(documentProps).flat(),
+    "rel",
     "pattern",
     "download",
     "attributeName",
@@ -173,7 +215,6 @@ const loadingProps = Object.fromEntries(
     "data",
     "background",
     "action",
-    "formAction",
     "ping",
   ].map((name) => [name, text])
 )
@@ -268,7 +309,6 @@ const inertFunctions: [string, Record<string, string>][] = [
   ["path", { filter: "drop-shadow(0 0 2px rgb(0 0 0))" }],
   ["div", { className: "grid-cols-[repeat(3,minmax(0,1fr))]" }],
   ["div", { className: "[&:nth-child(3)]:underline" }],
-  ["div", { id: "a (b)" }],
   ["div", { pattern: "\\d{3}" }],
   ["a", { download: "report(1).pdf" }],
   ...["title", "alt", "value", "aria-label", "data-x"].flatMap(
@@ -288,7 +328,6 @@ const loadingUrls: [string, string][] = [
   ["object", "data"],
   ["table", "background"],
   ["form", "action"],
-  ["button", "formAction"],
   ["a", "ping"],
   ["area", "ping"],
 ]
@@ -688,8 +727,30 @@ describe("animation targets", () => {
   )
 })
 
+describe("document-scoped tag props", () => {
+  it.each(
+    Object.entries(documentProps).flatMap(([tag, names]) =>
+      names.map((name) => [tag, name] as const)
+    )
+  )("rejects <%s> %s on both intrinsic and mapped tags", (tag, name) => {
+    const props = { [name]: "sample" }
+    for (const admit of [validateTag, renderTag]) {
+      expect(refusal(() => admit(tag, props)).code).toBe("INVALID_PROP")
+    }
+  })
+
+  it.each(["a", "area"])("rejects the opener relationship on %s", (tag) => {
+    for (const admit of [validateTag, renderTag]) {
+      expect(refusal(() => admit(tag, { rel: "help\tOpEnEr" })).code).toBe(
+        "INVALID_PROP"
+      )
+      expect(() => admit(tag, { rel: "noopener noreferrer" })).not.toThrow()
+    }
+  })
+})
+
 describe("document tags", () => {
-  it.each(["style", "script", "STYLE", "base", "link", "meta"])(
+  it.each(["style", "script", "STYLE", "base", "link", "meta", "title"])(
     "refuses the registry entry %j during render",
     (tag) => {
       const error = refusal(() =>
@@ -697,7 +758,7 @@ describe("document tags", () => {
       )
       expect(error.code).toBe("INVALID_CATALOG_INPUT")
       expect(error.message).toBe(
-        `<Raw>: the tag "${tag}" cannot be a registry entry: script, style, base, link and meta run code or apply to the whole document.`
+        `<Raw>: the tag "${tag}" cannot be a registry entry: this tag can affect the whole document.`
       )
     }
   )

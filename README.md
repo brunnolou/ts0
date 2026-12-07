@@ -1,51 +1,51 @@
-# ts0
+<p>
+  <img src="./assets/logo.svg" alt="ts0" width="40" height="40" />
+</p>
 
-Beta. Until v1 a release can break the previous one, with no migration path.
+# `ts0`: Safe TypeScript runtime for malleable AI apps
 
-**Run AI-generated TypeScript & TSX safely inside your app.**
+Run AI- and user-generated TypeScript and TSX safely inside your app, without `eval`, iframes, or separate VM infrastructure.
 
-**Zero eval. Zero iframes. Zero core runtime dependencies.**
+`@ts0/core` compiles and runs a deterministic subset of TypeScript in-process, whether you're in Node.js, at the edge, or in a browser under a strict CSP. Pair it with `@ts0/react` to validate and stream views using your own React components, `@ts0/dom` for scoped element measurement and focus, or `@ts0/style` for safe inline CSS.
 
-Build dashboards people can reshape, AI-generated React widgets, scoped DOM
-primitives, and user-authored rules. The compiler and runtime
-(`@ts0/core`) run a deterministic subset of TypeScript and TSX in-process in
-browsers under strict CSP, Edge runtimes, SSR, and Node. Add `@ts0/react` to
-validate and stream views into your existing React app, or `@ts0/dom` to grant
-guest code scoped access to layout and focus. Use `@ts0/style` for safe inline
-CSS.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagram-dark.svg" />
+  <img alt="Four stacked layers: Backend for data and services, ts0 on the server for rules and workflows, Frontend that sends code to ts0, and ts0 in the browser for views and interactions." src="./assets/diagram-light.svg" />
+</picture>
 
-## Why ts0?
+**[Read the docs](https://ts0.dev/docs)** · **[Try the examples](https://ts0.dev/#examples)**
 
-- **JSON UI schemas** like `json-render` and A2UI give agents a safe vocabulary
-  for components, actions, and data bindings. A custom filter, metric, or layout
-  rule outside that vocabulary needs a host extension. With ts0, an agent can
-  write the rule in TypeScript or TSX, compile it once, and rerun it on live data.
-  Small views can execute and validate in microseconds. [json-render catalogs](https://json-render.dev/docs/catalog) · [A2UI catalogs](https://a2ui.org/guides/defining-a-catalog/)
-- **iframe and WASM sandboxes** support broader guest runtimes. Frames add a
-  message boundary between the guest and React and require separate SSR
-  integration. WASM engines can ship hundreds of KB in binaries and occupy
-  multiple MB installed, and browser compilation under strict CSP requires
-  `'wasm-unsafe-eval'`. The ts0 core runs in-process, grants
-  explicit capabilities, and preserves `===` identity for unchanged ts0 values
-  passed back into the runtime. [QuickJS package sizes](https://github.com/justjake/quickjs-emscripten#reducing-package-size) · [CSP for WebAssembly](https://w3c.github.io/webappsec-csp/#can-compile-wasm-bytes)
+## Why ts0
 
-## Quick start
+Letting users or models reshape an app after it ships usually forces a tradeoff. JSON UI schemas keep things safe, but as soon as someone needs a custom filter, formula, or layout rule, you have to extend the schema. Iframes and WASM sandboxes can run broader code, at the cost of message boundaries, heavier bundles, separate SSR wiring, and CSP friction.
 
-See the [guest reference](docs/guest-reference.md) for accepted syntax,
-intrinsics, capabilities, and diagnostic repairs. Name guest files
-`name.ts0.ts`, `name.ts0.tsx` for TSX, or `name.ts0.md` for streamed TSX
-sections, so TypeScript tooling keeps working and tools can find the subset.
-Run the [Ops Workbench](examples/workbench/README.md) to see core, React, and
-DOM working together. Coding agents can read the `ts0` skill that ships in
-`@ts0/core`. [Agent skill](packages/core/README.md#agent-skill)
+Models already write good TypeScript and TSX. With `ts0`, you compile that code once and run it right where your app lives, under fuel, memory, and capability limits.
 
-### AI-generated and streaming React UI
+## Install
 
-Let the model write the widget. Your app defines the components and validates
-their props and handlers. Register your own React components or controls from
-`@ui-sdk/react`. A handler such as `onPress` crosses the boundary as plain data.
-React creates the callback on the host side. Stateful guests can pass reducer
-state back to controlled props.
+`ts0` is in beta. Until v1, releases can include breaking changes without a migration path.
+
+Install the core runtime:
+
+```bash
+pnpm add @ts0/core
+```
+
+Add adapters as you need them: `@ts0/react` for React views, `@ts0/dom` for scoped DOM access, or `@ts0/style` for safe inline CSS.
+
+Then give your coding agent the `ts0` skill:
+
+```bash
+npx skills add brunnolou/ts0 --skill ts0
+```
+
+The skill also ships inside `@ts0/core` (`npx skills sync` links it from `node_modules`).
+
+## Examples
+
+### React views
+
+Define a catalog of components and commands your app allows, compile the generated TSX, and render it with `<Ts0View>`. Event handlers cross the boundary as plain data so guest code never receives real callbacks.
 
 <!-- consumer: root-react.tsx -->
 
@@ -103,21 +103,11 @@ function Approval({
 export { Approval }
 ```
 
-Here `prop.command(["approve"])` routes the catalog's `approve` command to
-`onCommand` so the app can approve the request. For local interactions, a
-slider with `onChange: prop.action(prop.number())` can bind
-`onChange={{ type: "setCoverage" }}`. When the slider calls `onChange(12)`,
-`onAction` receives `{ type: "setCoverage", value: 12 }` for the
-`useReducer` dispatch.
+Pass updated `data` to `<Ts0View>` to reuse the compiled view without recompiling. If a model is still streaming its response, feed chunks into `SectionStream` or `streamTsxSections` to render sections as they arrive. See the [React guide](packages/react/README.md).
 
-Pass new data to `Ts0View` to reuse the compiled widget. To display widgets as
-the model finishes writing them, feed its chunks to `SectionStream` or consume
-`streamTsxSections` directly. [React package guide](packages/react/README.md)
+### TypeScript logic
 
-### User- or AI-authored TypeScript logic
-
-Host an editable scoring rule. Compile it once, inspect the capabilities it
-references, then run it whenever the input changes.
+Compile a scoring rule, filter, or workflow once, check which host functions it calls via `program.imports`, and run it whenever inputs change.
 
 <!-- consumer: root-core.ts -->
 
@@ -152,15 +142,11 @@ console.log(priority) // 100
 export { priority }
 ```
 
-[Core package guide](packages/core/README.md)
+See the [core guide](packages/core/README.md) for async host calls, durable runs, and metrics.
 
-### Scoped DOM primitives
+### Scoped DOM access
 
-The host attaches elements to `SlotRef` leases with explicit grants. Guests can
-`measure` an allowed slot and queue `focus`. The browser driver uses
-`ResizeObserver` to report size changes, while the headless driver supplies
-repeatable measurements for SSR and replay. Each turn validates every slot
-patch before any writes are applied. [DOM package guide](packages/dom/README.md)
+Give guest code permission to measure or focus specific elements without exposing `document`. It uses `ResizeObserver` in the browser and includes a headless driver for SSR and tests.
 
 <!-- consumer: guest/dom.ts -->
 
@@ -174,113 +160,49 @@ export const reveal = (slot: string) => {
 }
 ```
 
+See the [DOM guide](packages/dom/README.md).
+
+To see everything working together, try [ts0.app](https://ts0.app/), [Story Studio](examples/story/README.md), or the [Ops Workbench](examples/workbench/README.md), or read the [guest language reference](docs/guest-reference.md).
+
 ## Packages and bundle size
 
-Measured by `pnpm size` using minified browser ESM targeting ES2022. Incremental
-sizes exclude dependencies. Assembled sizes include dependencies, including
-React for `@ts0/react`. The async rows compare a call-only consumer with one
-that imports both async and durable. Regenerate the table with `pnpm size:docs`.
+Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; assembled sizes include them (including React for `@ts0/react`).
 
 <!-- size-table:start -->
 
 | Package                                                       | Incremental gzip-9 | Assembled gzip-9 |
 | ------------------------------------------------------------- | -----------------: | ---------------: |
-| [`@ts0/core`](packages/core/README.md)                        |           37,544 B |         37,544 B |
-| [`@ts0/core/async (call)`](packages/core/README.md)           |           38,705 B |         38,786 B |
-| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,172 B |         41,891 B |
-| [`@ts0/react`](packages/react/README.md)                      |           14,319 B |         54,682 B |
+| [`@ts0/core`](packages/core/README.md)                        |           37,946 B |         37,946 B |
+| [`@ts0/core/async (call)`](packages/core/README.md)           |           39,054 B |         39,128 B |
+| [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,284 B |         42,248 B |
+| [`@ts0/react`](packages/react/README.md)                      |           15,080 B |         55,846 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
-| [`@ts0/style`](packages/style/README.md)                      |            5,504 B |          5,504 B |
+| [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |
 
 <!-- size-table:end -->
 
-## Security model
+## Security
 
-- **Explicit capabilities.** Guest code has no access to `eval`, `Function`,
-  ambient globals, or prototypes. The host grants synchronous functions through
-  `imports`. Inspect statically referenced capabilities in `program.imports`.
-- **Source-only execution.** `compile()` erases TypeScript annotations during
-  parsing and builds a private AST. The VM keeps records, arrays, and closures
-  separate. The boundary blocks `__proto__`, accessors, Promises, and non-finite
-  numbers. Pass plain decoded data and keep host Proxies outside the boundary.
-- **Bounded work.** Set `maxSourceLength`, `maxFuel`, and `maxMemory`. The
-  compiler and VM enforce depth limits for the AST, values, and call stack.
-  Bound untrusted arguments and import replies at the transport or decoder
-  before creating JavaScript objects. Native key enumeration consumes host
-  memory before engine limits can reject oversized records.
-- **Fail-closed UI.** The React catalog validates the component tree, props,
-  and declarative actions. The DOM scope validates effect batches and
-  schema-allowlisted slot patches before committing a turn.
+Guest code has no access to `eval`, `Function`, ambient globals, or prototypes. It can only call the host functions and render the components you explicitly provide, and every run is bounded by source size, fuel, memory, and stack limits.
 
-## Security testing
+`ts0` has gone through automated security reviews and fuzzing, but has not had an external audit yet. See the [security review](docs/security-review.md) for current findings and test coverage, and [limitations](docs/limitations.md) for what `ts0` does not cover.
 
-ts0 has had two agent-run security reviews and no external audit. The
-[security review](docs/security-review.md) records every finding with a
-reproduction, what held, and how to repeat the tests.
-[Limitations](docs/limitations.md#security-posture) lists what ts0 does not
-protect against.
-
-The latest review, on 2026-12-06, found 0 Critical, 2 High, 5 Medium, and 7
-Low findings. Both High findings and one Medium are fixed. Four Medium
-findings are open in the React, DOM, and style packages. Core has no open High
-or Medium finding.
-
-| Test                                                       | Size                                 | When it runs                                            |
-| ---------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| Attack corpus: guest escape attempts and hostile host data | 360 cases                            | Every `pnpm test`, and in Chromium, Firefox, and WebKit |
-| Generated guest programs from fixed seeds                  | 2,800 per run, 161,000 in the review | The same. `TS0_SECURITY_FUZZ_RUNS` sets the size        |
-| Generated sources for the compiler                         | 18.3 million                         | Once, during the review                                 |
-
-Each guest attempt and generated program must end in a `Ts0Error` or return
-frozen plain data, and must leave the host prototypes unchanged.
-
-Common failures checked:
-
-- **Prototype pollution.** Held. `__proto__` and `constructor` paths through
-  keys, spread, and parsed JSON left the host prototypes unchanged.
-- **Reference leaks.** Held. Results and import arguments are frozen copies.
-  No function, symbol, or host object came back.
-- **Ambient authority.** Held. `eval`, `Function`, `globalThis`, `process`,
-  `require`, and `import()` are rejected.
-- **Capability misuse.** Held. An import cannot be stored, renamed, or passed
-  as a callback, and an ungranted name fails to compile.
-- **Host data that runs code.** Held. Getters, thenables, and class instances
-  are rejected, and no getter ran.
-- **Data changed after validation.** Held. A value is copied as it crosses, so
-  a later host change does not reach the guest's copy.
-- **Re-entry.** Held. A host import cannot call back into the guest.
-- **Resource exhaustion.** The memory, stack, and source limits held. Three
-  CPU cases were found and fixed: string search, a stream header pattern, and
-  TSX lookahead. One is open in React suspension retries.
-- **Injection through rendered output.** The React catalog and the DOM policy
-  rejected unknown components, unknown props, and script and navigation sinks.
-  Three findings on style and attribute handling are open.
+Please do not open public issues for security vulnerabilities. Follow [SECURITY.md](SECURITY.md) to report them privately.
 
 ## Development
 
-`pnpm lint:imports` checks all four packages using the TypeScript AST. Core
-separates the compiler front end, VM, and host boundary. DOM has no external
-runtime imports. The React package uses core and React at runtime. The Style
-package has no runtime imports outside its own source.
-
-```sh
+```bash
 pnpm install
 pnpm format
 pnpm lint:imports
 pnpm typecheck
 pnpm build
 pnpm test
-pnpm size
 ```
 
-After building, run the core suite and strict CSP checks in Chromium, Firefox,
-and WebKit.
+To run the browser and strict CSP suite across Chromium, Firefox, and WebKit:
 
-```sh
+```bash
 pnpm exec playwright install chromium firefox webkit
 pnpm test:browser
 ```
-
-`pnpm bench:browser` builds core and React and writes engine and React
-rendering measurements to `browser/dist/benchmark.json`. See the
-[React benchmark scenarios](browser/README.md).

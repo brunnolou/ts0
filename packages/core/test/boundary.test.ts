@@ -136,6 +136,28 @@ describe("call metrics and host spans", () => {
     expect(metrics(cached)).toBe(baseline)
   })
 
+  it("charges fuel for skipped own keys without admitting their values", () => {
+    const source = "export const read = (input) => Object.keys(input)"
+    const program = compile(source)
+    const baseline = program.callWithMetrics("read", [{}])
+    const input = Object.defineProperties(
+      {},
+      {
+        unset: { value: undefined, enumerable: true },
+        hidden: { value: 1 },
+      }
+    )
+
+    expect(program.callWithMetrics("read", [input])).toMatchObject({
+      value: [],
+      metrics: { fuelUsed: baseline.metrics.fuelUsed + 1 },
+    })
+    const tight = compile(source, {
+      limits: { maxFuel: baseline.metrics.fuelUsed },
+    })
+    expectTs0Error(() => tight.call("read", [input]), "FUEL_EXCEEDED")
+  })
+
   it("precharges fresh arrays before inspecting entries and meters host replies at the call site", () => {
     const input = compile(
       "export function read(value) { return value.length }",
