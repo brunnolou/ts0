@@ -305,6 +305,8 @@ try {
   await verifyBrandFont(page)
   const index = page.getByRole("navigation", { name: "Example index" })
   const visit = (id) => index.locator(`a[href="#${id}"]`).click()
+  const timings = (id) =>
+    page.locator(`#${id} dl[aria-label="Operation timings"]`)
   const restart = (id) =>
     page
       .locator(`#${id}`)
@@ -525,7 +527,18 @@ try {
   await view.getByText("Report complete").waitFor()
   await restock.waitFor()
   assert.equal(await pending.count(), 0)
-  assert.match(await view.locator("dl").innerText(), /\b(\d+) \/ \1\b/)
+  const streamProgress = view.locator('dl[aria-label="Stream progress"]')
+  assert.match(await streamProgress.innerText(), /\b(\d+) \/ \1\b/)
+  assert.match(await streamProgress.innerText(), /\b6 \+ final\b/)
+  assert.deepEqual(await timings("view").locator("dt").allTextContents(), [
+    "Frame 1",
+    "Frame 2",
+    "Frame 3",
+    "Frame 4",
+    "Frame 5",
+    "Frame 6",
+    "Final view",
+  ])
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await visit("picker")
@@ -570,15 +583,28 @@ try {
   await restart("dom")
   await results.locator("[aria-current]").waitFor({ state: "detached" })
   assert.equal(await offset(), 0)
+  assert.equal(await timings("dom").getByText("Last guest call").count(), 0)
   await nextFailure.click()
   await results
     .locator('[aria-current="true"]')
     .getByText("Apply store credit")
     .waitFor()
-  // Every example has run in ts0 and reports the time it spent there.
-  const times = await page.locator("[data-ts0-time]").allInnerTexts()
-  assert.equal(times.length, 7)
-  for (const time of times) {
+  for (const [id, labels] of [
+    ["sort", ["Compile", "Call"]],
+    ["await", ["Compile", "Call"]],
+    ["durable", ["Compile", "Create run", "First activation", "Resume"]],
+    [
+      "react",
+      ["Orders today", "Order volume", "Capacity used", "Serving region"],
+    ],
+    ["picker", ["Compile"]],
+    ["dom", ["Compile", "Last guest call"]],
+  ]) {
+    assert.deepEqual(await timings(id).locator("dt").allTextContents(), labels)
+  }
+  for (const time of await page
+    .locator('dl[aria-label="Operation timings"] dd')
+    .allInnerTexts()) {
     assert.match(time, /^(< 0\.1|\d+(\.\d)?) ms$/)
   }
   await page.getByRole("button", { name: "Copy pnpm add @ts0/core" }).click()

@@ -34,42 +34,68 @@ function tokenize(source: string): string[] {
   return source.match(/\s+|[A-Za-z_$][\w$]*|\d+|[^\s\w]/g) ?? []
 }
 
-// ts0 time is the time spent inside ts0() and outside host(). The work may
-// return a promise, so a guest awaiting a host effect stops the clock.
-function stopwatch(publish: (ms: number) => void) {
-  let spent = 0
-  let since = 0
-  const depth = { ts0: 0, host: 0 }
-  function step(kind: keyof typeof depth, by: 1 | -1) {
-    const before = depth.ts0 > 0 && depth.host === 0
-    depth[kind] += by
-    const after = depth.ts0 > 0 && depth.host === 0
-    if (after && !before) {
-      since = performance.now()
-    } else if (before && !after) {
-      spent += performance.now() - since
-      publish(spent)
-    }
+function withCompletion<T>(work: () => T, finish: () => void): T {
+  let result: T
+  try {
+    result = work()
+  } catch (error) {
+    finish()
+    throw error
   }
-  function within<T>(kind: keyof typeof depth, work: () => T): T {
-    step(kind, 1)
-    let result: T
+  if (result instanceof Promise) {
+    return result.finally(finish) as T
+  }
+  finish()
+  return result
+}
+
+// Measure each operation against a clock that pauses during host work.
+function stopwatch(publish: (label: string, ms: number) => void) {
+  let paused = 0
+  let pauseStarted = 0
+  let hostDepth = 0
+  function now() {
+    return (hostDepth > 0 ? pauseStarted : performance.now()) - paused
+  }
+  function host<T>(work: () => T): T {
+    hostDepth++
+    if (hostDepth === 1) {
+      pauseStarted = performance.now()
+    }
+    return withCompletion(work, () => {
+      hostDepth--
+      if (hostDepth === 0) {
+        paused += performance.now() - pauseStarted
+      }
+    })
+  }
+  function ts0<T>(label: string, work: () => T): T {
+    const started = now()
+    return withCompletion(work, () => publish(label, now() - started))
+  }
+  async function* timedEvents<T>(
+    events: AsyncGenerator<T>,
+    label: (event: T) => string | undefined
+  ): AsyncGenerator<T> {
     try {
-      result = work()
-    } catch (error) {
-      step(kind, -1)
-      throw error
+      for (;;) {
+        const started = now()
+        const next = await events.next()
+        const ms = now() - started
+        if (next.done) {
+          return
+        }
+        const name = label(next.value)
+        if (name !== undefined) {
+          publish(name, ms)
+        }
+        yield next.value
+      }
+    } finally {
+      await events.return(undefined)
     }
-    if (result instanceof Promise) {
-      return result.finally(() => step(kind, -1)) as T
-    }
-    step(kind, -1)
-    return result
   }
-  return {
-    ts0: <T,>(work: () => T) => within("ts0", work),
-    host: <T,>(work: () => T) => within("host", work),
-  }
+  return { ts0, host, timedEvents }
 }
 
 const duration = (ms: number) =>
@@ -81,11 +107,7 @@ type Run = {
   // With a rate in tokens per second, the source arrives token by token.
   // Waiting for a chunk is host time.
   chunks: (rate?: () => number) => AsyncGenerator<string>
-  // Counts the work as ts0 time, except any host() work inside it.
-  ts0: <T>(work: () => T) => T
-  // Leaves the work out of the ts0 time: a host effect, a mock delay.
-  host: <T>(work: () => T) => T
-}
+} & ReturnType<typeof stopwatch>
 const panel = "w-full min-w-0 border border-ink/60 bg-paper text-ink"
 const panelHeading =
   "border-b border-rule px-4 py-3 text-sm font-semibold tracking-tight"
@@ -118,7 +140,7 @@ function Stage({
   const [text, setText] = useState<string | null>(null)
   const [current, line] = useState(0)
   const [issue, setIssue] = useState("")
-  const [spent, setSpent] = useState<number | null>(null)
+  const [timings, setTimings] = useState<Record<string, number>>({})
   const durable = example.id === "durable"
   const play = useEffectEvent(async (signal: AbortSignal) => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -128,17 +150,17 @@ function Stage({
     setText(durable || reduced ? example.source : "")
     line(0)
     setIssue("")
-    setSpent(null)
-    const { ts0, host } = stopwatch((ms) => {
+    setTimings({})
+    const timing = stopwatch((label, ms) => {
       if (!signal.aborted) {
-        setSpent(ms)
+        setTimings((prior) => ({ ...prior, [label]: ms }))
       }
     })
     async function* chunks(rate?: () => number) {
       const source = model(rate)
       try {
         for (;;) {
-          const next = await host(() => source.next())
+          const next = await timing.host(() => source.next())
           if (next.done) {
             return
           }
@@ -200,7 +222,7 @@ function Stage({
         }
       }
       signal.throwIfAborted()
-      await run({ signal, line, chunks, ts0, host })
+      await run({ signal, line, chunks, ...timing })
       signal.throwIfAborted()
       line(0)
     } catch (error) {
@@ -256,6 +278,7 @@ function Stage({
     return settled !== undefined && lineEnd <= settled
   })
   const settledCount = settledLines.lastIndexOf(true) + 1
+  const measurements = Object.entries(timings)
   const hideDuringTyping =
     "[@media(scripting:enabled)_and_(prefers-reduced-motion:no-preference)]:invisible"
   return (
@@ -357,18 +380,31 @@ function Stage({
         {footer ? (
           <div className="min-w-0 flex-1 basis-72">{footer}</div>
         ) : null}
-        <p
-          className="ml-auto text-xs text-muted"
-          title="Compiling and running this example in this tab. Host effects and model chunk delays are left out."
+        <div
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted"
+          title="Browser time per operation. The clock pauses during mock model and host work."
         >
-          <BrandText>ts0 time</BrandText>{" "}
-          <span
-            data-ts0-time
-            className="font-mono text-sm font-medium tabular-nums text-ink"
-          >
-            {spent === null ? "–" : duration(spent)}
+          <span className="font-medium text-ink">
+            <BrandText>ts0 timings</BrandText>
           </span>
-        </p>
+          {measurements.length ? (
+            <dl
+              aria-label="Operation timings"
+              className="flex flex-wrap gap-x-4 gap-y-1"
+            >
+              {measurements.map(([label, ms]) => (
+                <div key={label} className="flex items-baseline gap-1.5">
+                  <dt>{label}</dt>
+                  <dd className="font-mono tabular-nums text-ink">
+                    {duration(ms)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <span>–</span>
+          )}
+        </div>
       </div>
       {durable || example.id === "await" ? (
         <p className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6">
@@ -399,5 +435,5 @@ function Stage({
     </div>
   )
 }
-export { Stage, delay, tokenize, panel, panelHeading, control }
+export { Stage, delay, duration, tokenize, panel, panelHeading, control }
 export type { Run }
