@@ -1,9 +1,12 @@
 import { createGenerator, escapeSelector } from "@unocss/core"
 import type { Rule, StringifiedUtil } from "@unocss/core"
-import presetMini from "@unocss/preset-mini"
+import presetMini, { parseColor } from "@unocss/preset-mini"
+import type { Theme } from "@unocss/preset-mini"
+import { colorToString } from "@unocss/preset-mini/utils"
 import type { ValidatedTreeNode } from "@ts0/react"
 import {
   classPolicy,
+  hostThemeTokens,
   maxElementTokens,
   maxStoryTokens,
   maxTokenLength,
@@ -20,49 +23,209 @@ import type { GuestFontId } from "./guest-fonts"
 const prefix = "guest:"
 const scope = ".story-preview"
 const options = { scope, minify: true, preflights: false }
-const prefixMeta = { prefix }
 const maxCachedTokens = 3 * maxStoryTokens
-const extraRules: Rule[] = [
-  ...guestFontIds.map<Rule>((id) => [
+const guestVariablePrefix = "--guest-var-"
+const hostVariables = new Set(hostThemeTokens.values())
+const themeColors = Object.fromEntries(
+  Array.from(hostThemeTokens, ([token, name]) => [
+    token,
+    `var(${guestVariablePrefix}${name.slice(2)}, var(${name}))`,
+  ])
+)
+const themeColorValues = new Set(Object.values(themeColors))
+const opacitySyntax = /^(?:\d+(?:\.\d*)?|\.\d+)%?$/
+const gradientDirections = {
+  t: "to top",
+  tr: "to top right",
+  r: "to right",
+  br: "to bottom right",
+  b: "to bottom",
+  bl: "to bottom left",
+  l: "to left",
+  tl: "to top left",
+} as const
+
+type GradientDirection = keyof typeof gradientDirections
+
+const blurSizes = {
+  sm: "4px",
+  "": "8px",
+  md: "12px",
+  lg: "16px",
+  xl: "24px",
+  "2xl": "40px",
+  "3xl": "64px",
+} as const
+
+type BlurSize = keyof typeof blurSizes
+
+function withColorOpacity(color: string, opacity: string | undefined) {
+  if (!opacity || !opacitySyntax.test(opacity)) {
+    return color
+  }
+  const percent = Math.min(100, Number(opacity.replace(/%$/, "")))
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`
+}
+
+function gradientColor(raw: string, theme: Theme) {
+  const data = parseColor(raw, theme)
+  if (!data) {
+    return undefined
+  }
+  if (data.cssColor) {
+    return {
+      color: colorToString(data.cssColor, data.alpha ?? undefined),
+      transparent: colorToString(data.cssColor, 0),
+    }
+  }
+  if (data.color && /^var\(/i.test(data.color)) {
+    return {
+      color: withColorOpacity(data.color, data.opacity),
+      transparent: "transparent",
+    }
+  }
+  if (data.color === "transparent" || data.color === "currentColor") {
+    return { color: data.color, transparent: "transparent" }
+  }
+  return undefined
+}
+
+const extraRules: readonly (readonly [Rule<Theme>[0], Rule<Theme>[1]])[] = [
+  ...guestFontIds.map<readonly [Rule<Theme>[0], Rule<Theme>[1]]>((id) => [
     "font-" + id,
     { "font-family": guestFonts[id].family },
-    prefixMeta,
   ]),
-  ["uppercase", { "text-transform": "uppercase" }, prefixMeta],
-  ["lowercase", { "text-transform": "lowercase" }, prefixMeta],
-  ["capitalize", { "text-transform": "capitalize" }, prefixMeta],
-  ["normal-case", { "text-transform": "none" }, prefixMeta],
-  ["tabular-nums", { "font-variant-numeric": "tabular-nums" }, prefixMeta],
-  ["lining-nums", { "font-variant-numeric": "lining-nums" }, prefixMeta],
-  ["oldstyle-nums", { "font-variant-numeric": "oldstyle-nums" }, prefixMeta],
+  ["uppercase", { "text-transform": "uppercase" }],
+  ["lowercase", { "text-transform": "lowercase" }],
+  ["capitalize", { "text-transform": "capitalize" }],
+  ["normal-case", { "text-transform": "none" }],
+  ["tabular-nums", { "font-variant-numeric": "tabular-nums" }],
+  ["lining-nums", { "font-variant-numeric": "lining-nums" }],
+  ["oldstyle-nums", { "font-variant-numeric": "oldstyle-nums" }],
+  ["proportional-nums", { "font-variant-numeric": "proportional-nums" }],
+  ["normal-nums", { "font-variant-numeric": "normal" }],
+  ["list-disc", { "list-style-type": "disc" }],
+  ["list-decimal", { "list-style-type": "decimal" }],
+  ["list-none", { "list-style-type": "none" }],
+  ["list-inside", { "list-style-position": "inside" }],
+  ["list-outside", { "list-style-position": "outside" }],
+  [/^line-clamp-([1-6])$/, ([, lines]) => ({ "line-clamp": lines })],
+  [/^columns-([1-3])$/, ([, columns]) => ({ columns })],
+  ["break-inside-avoid", { "break-inside": "avoid" }],
+  ["bg-clip-border", { "background-clip": "border-box" }],
+  ["bg-clip-padding", { "background-clip": "padding-box" }],
+  ["bg-clip-content", { "background-clip": "content-box" }],
   [
-    "proportional-nums",
-    { "font-variant-numeric": "proportional-nums" },
-    prefixMeta,
+    "bg-clip-text",
+    { "-webkit-background-clip": "text", "background-clip": "text" },
   ],
-  ["normal-nums", { "font-variant-numeric": "normal" }, prefixMeta],
-  ["list-disc", { "list-style-type": "disc" }, prefixMeta],
-  ["list-decimal", { "list-style-type": "decimal" }, prefixMeta],
-  ["list-none", { "list-style-type": "none" }, prefixMeta],
-  ["list-inside", { "list-style-position": "inside" }, prefixMeta],
-  ["list-outside", { "list-style-position": "outside" }, prefixMeta],
   [
-    /^line-clamp-([1-6])$/,
-    ([, lines]) => ({ "line-clamp": lines }),
-    prefixMeta,
+    "sr-only",
+    {
+      position: "absolute",
+      width: "1px",
+      height: "1px",
+      padding: "0",
+      margin: "-1px",
+      overflow: "hidden",
+      clip: "rect(0, 0, 0, 0)",
+      "white-space": "nowrap",
+      "border-width": "0",
+    },
   ],
-  [/^columns-([1-3])$/, ([, columns]) => ({ columns }), prefixMeta],
-  ["break-inside-avoid", { "break-inside": "avoid" }, prefixMeta],
+  [
+    "not-sr-only",
+    {
+      position: "static",
+      width: "auto",
+      height: "auto",
+      padding: "0",
+      margin: "0",
+      overflow: "visible",
+      clip: "auto",
+      "white-space": "normal",
+    },
+  ],
+  ["blur-none", { filter: "none" }],
+  [
+    /^blur(?:-(sm|md|lg|xl|2xl|3xl))?$/,
+    ([, size = ""]) => ({ filter: `blur(${blurSizes[size as BlurSize]})` }),
+  ],
+  [
+    "backdrop-blur-none",
+    { "-webkit-backdrop-filter": "none", "backdrop-filter": "none" },
+  ],
+  [
+    /^backdrop-blur(?:-(sm|md|lg|xl|2xl|3xl))?$/,
+    ([, size = ""]) => {
+      const value = `blur(${blurSizes[size as BlurSize]})`
+      return { "-webkit-backdrop-filter": value, "backdrop-filter": value }
+    },
+  ],
+  [
+    /^mix-blend-(normal|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|hue|saturation|color|luminosity|plus-darker|plus-lighter)$/,
+    ([, mode]) => ({ "mix-blend-mode": mode }),
+  ],
+  [
+    /^bg-gradient-to-(t|tr|r|br|b|bl|l|tl)$/,
+    ([, direction]) => ({
+      "background-image": `linear-gradient(${gradientDirections[direction as GradientDirection]}, var(--guest-gradient-stops, transparent, var(--guest-gradient-to, transparent)))`,
+    }),
+  ],
+  [
+    /^from-(.+)$/,
+    ([, raw], { theme }) => {
+      const stop = gradientColor(raw, theme)
+      if (!stop) {
+        return undefined
+      }
+      return {
+        "--guest-gradient-from": stop.color,
+        "--guest-gradient-to": stop.transparent,
+        "--guest-gradient-stops":
+          "var(--guest-gradient-from), var(--guest-gradient-to)",
+      }
+    },
+  ],
+  [
+    /^via-(.+)$/,
+    ([, raw], { theme }) => {
+      const stop = gradientColor(raw, theme)
+      if (!stop) {
+        return undefined
+      }
+      return {
+        "--guest-gradient-to": stop.transparent,
+        "--guest-gradient-stops": `var(--guest-gradient-from, transparent), ${stop.color}, var(--guest-gradient-to)`,
+      }
+    },
+  ],
+  [
+    /^to-(.+)$/,
+    ([, raw], { theme }) => {
+      const stop = gradientColor(raw, theme)
+      if (!stop) {
+        return undefined
+      }
+      return {
+        "--guest-gradient-to": stop.color,
+      }
+    },
+  ],
 ]
 
 const variants =
-  /^(?:sm|md|lg|xl|2xl|@sm|@md|@lg|@xl|dark|hover|focus|focus-visible|focus-within|active|disabled|first|last|first-of-type|last-of-type|odd|even)$/
+  /^(?:(?:max-)?(?:sm|md|lg|xl|2xl)|@sm|@md|@lg|@xl|dark|print|hover|focus|focus-visible|focus-within|active|disabled|open|first|last|first-of-type|last-of-type|odd|even|selection|first-letter|first-line|marker)$/
 const utilitySyntax =
   /^(?:@container|[a-z0-9][a-z0-9./%-]*|(?:[a-z0-9][a-z0-9-]*-)?\[[a-z0-9%#.,/_:+*'"()&=-]+\](?:\/[0-9]+)?)$/i
 const forbiddenFunction =
-  /\b(?:url|(?:-webkit-)?image-set|src|env|attr|image|cross-fade|element|paint|(?:linear|radial|conic)-gradient)\s*\(/i
+  /\b(?:url|(?:-webkit-)?image-set|src|env|attr|image|cross-fade|element|paint)\s*\(/i
 const forbiddenOutput =
-  /@(?:import|font-face|keyframes|property|layer)\b|(?:^|;)\s*(?:animation(?:-[\w-]+)?|(?:scroll-|view-)?timeline(?:-[\w-]+)?|view-transition-name|anchor-name|container-name)\s*:/i
+  /@(?:import|font-face|keyframes|property|layer)\b|(?:^|;)\s*(?!--)(?:-(?:webkit|moz|ms|o)-)?(?:animation(?:-[\w-]+)?|[\w-]*timeline[\w-]*|view-transition-name|anchor-name|container-name)\s*:/i
+const customPropertyName = /^--[\w-]+$/
+const guestVariableName = /^--guest-(?!var-$)[\w-]+$/
+const arbitraryValueParts =
+  /"[^"]*"|'[^']*'|(?<![a-z0-9-])var\((?:_*(--[\w-]+)(?=[,)])|)|--|[()]/gi
 
 type Issue = { reason: string; hint: string }
 
@@ -73,6 +236,10 @@ const unknown: Issue = {
 const resources: Issue = {
   reason: "Forbidden function",
   hint: classPolicy.functions,
+}
+const invalidCustomProperty: Issue = {
+  reason: "Invalid custom property",
+  hint: classPolicy.customProperty,
 }
 const unsafeOutput: Issue = {
   reason: "Forbidden CSS output",
@@ -132,6 +299,61 @@ function balancedValue(value: string) {
   return quote === "" && depth === 0
 }
 
+function namespaceArbitraryValue(value: string, declaration: boolean) {
+  let property = ""
+  if (declaration && value.startsWith("--")) {
+    const separator = value.indexOf(":")
+    const name = value.slice(0, separator)
+    if (separator < 0 || !customPropertyName.test(name)) {
+      return undefined
+    }
+    property = guestVariablePrefix + name.slice(2) + ":"
+    value = value.slice(separator + 1)
+  }
+
+  const hostFallbacks: boolean[] = []
+  let invalid = false
+  const rewritten = value.replace(
+    arbitraryValueParts,
+    (part, name?: string) => {
+      if (name !== undefined) {
+        // UnoCSS decodes unescaped underscores in bracket values as spaces.
+        const guestName =
+          guestVariablePrefix + name.slice(2).replaceAll("_", "\\_")
+        const hostFallback = hostVariables.has(name)
+        hostFallbacks.push(hostFallback)
+        return hostFallback
+          ? `var(${guestName},_var(${name}`
+          : `var(${guestName}`
+      }
+      if (part === "--" || part.toLowerCase() === "var(") {
+        invalid = true
+      } else if (part === "(") {
+        hostFallbacks.push(false)
+      } else if (part === ")" && hostFallbacks.pop()) {
+        return "))"
+      }
+      return part
+    }
+  )
+  return invalid ? undefined : property + rewritten
+}
+
+function namespaceArbitraryToken(token: string) {
+  const open = token.indexOf("[")
+  if (open < 0) {
+    return token
+  }
+  const close = token.lastIndexOf("]")
+  const value = namespaceArbitraryValue(
+    token.slice(open + 1, close),
+    splitToken(token).utility.startsWith("[")
+  )
+  return value === undefined
+    ? undefined
+    : token.slice(0, open + 1) + value + token.slice(close)
+}
+
 function syntaxIssue(token: string): Issue | undefined {
   if (token.length > maxTokenLength) {
     return {
@@ -145,24 +367,18 @@ function syntaxIssue(token: string): Issue | undefined {
   if (/\[[^\]]*\]:/.test(token)) {
     return { reason: "Arbitrary variant", hint: classPolicy.variant }
   }
-  if (token.includes("[--")) {
-    return {
-      reason: "Arbitrary custom property",
-      hint: classPolicy.customProperty,
-    }
-  }
   const { start, signEnd, utility } = splitToken(token)
-  const value = utility.slice(
-    utility.indexOf("[") + 1,
-    utility.lastIndexOf("]")
-  )
-  if ((!utility.includes("[") && /[()]/.test(utility)) || /:\(/.test(token)) {
+  const bracket = utility.indexOf("[")
+  const value = utility.slice(bracket + 1, utility.lastIndexOf("]"))
+  if (
+    (bracket < 0 && /[()]/.test(utility)) ||
+    /:\(/.test(token.slice(0, start))
+  ) {
     return { reason: "Variant group", hint: classPolicy.syntax }
   }
   if (
     !utilitySyntax.test(token.slice(signEnd)) ||
-    (utility.includes("[") &&
-      (!balancedValue(value) || /\/\*|\*\//.test(value)))
+    (bracket >= 0 && (!balancedValue(value) || /\/\*|\*\//.test(value)))
   ) {
     return { reason: "Invalid class syntax", hint: classPolicy.syntax }
   }
@@ -175,8 +391,13 @@ function syntaxIssue(token: string): Issue | undefined {
   ) {
     return { reason: "Unsupported variant", hint: classPolicy.variant }
   }
-  if (utility.includes("[") && /--|\bvar\s*\(/i.test(value)) {
-    return resources
+  if (bracket >= 0) {
+    if (forbiddenFunction.test(value)) {
+      return resources
+    }
+    if (namespaceArbitraryToken(token) === undefined) {
+      return invalidCustomProperty
+    }
   }
   if (utility.startsWith("font-[")) {
     return unsafeOutput
@@ -188,6 +409,9 @@ function outputIssue(
   rules: readonly StringifiedUtil[]
 ): Issue | undefined {
   const selectorClass = "." + escapeSelector(prefixedToken(token))
+  const arbitrary = token.includes("[")
+  const arbitraryDeclaration =
+    arbitrary && splitToken(token).utility.startsWith("[")
   for (const [, selector, body, parent, meta] of rules) {
     if (forbiddenFunction.test(body)) {
       return resources
@@ -197,12 +421,35 @@ function outputIssue(
       meta?.noScope ||
       (meta?.layer && meta.layer !== "default") ||
       (parent && !/^@(?:media|container|supports)\b/.test(parent)) ||
-      forbiddenOutput.test(body)
+      forbiddenOutput.test(body) ||
+      (arbitrary && /(?:^|;)\s*font(?:-family)?\s*:/i.test(body))
     ) {
       return unsafeOutput
     }
-    if (token.includes("[") && /(?:^|;)font(?:-family)?:/i.test(body)) {
-      return unsafeOutput
+    // Preset utilities may compose their own variables (opacity, shadows, stops).
+    // A guest-authored declaration may only write to its own namespace.
+    for (const [, name] of body.matchAll(/(?:^|;)\s*(--[^:;\s]*)\s*:/g)) {
+      if (
+        !guestVariableName.test(name) ||
+        (arbitraryDeclaration && !name.startsWith(guestVariablePrefix))
+      ) {
+        return unsafeOutput
+      }
+    }
+    for (const [, argument] of body.matchAll(
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w-])var\s*\(([^,)]*)/gi
+    )) {
+      if (argument === undefined) {
+        continue
+      }
+      const name = argument.trim()
+      if (
+        !hostVariables.has(name) &&
+        (!guestVariableName.test(name) ||
+          (arbitraryDeclaration && !name.startsWith(guestVariablePrefix)))
+      ) {
+        return unsafeOutput
+      }
     }
   }
 }
@@ -233,6 +480,26 @@ function collectTokens(tree: ValidatedTreeNode) {
 
 function makeGenerator() {
   return createGenerator({
+    theme: { colors: themeColors },
+    // Preprocessing changes the matched utility and retains the original selector.
+    preprocess: (token) => namespaceArbitraryToken(token) ?? "",
+    variants: [
+      (matcher) => {
+        const opacity = matcher.slice(matcher.lastIndexOf("/") + 1)
+        if (!matcher.includes("/") || !opacitySyntax.test(opacity)) {
+          return undefined
+        }
+        return {
+          body: (entries) =>
+            entries.map(([name, value]) => [
+              name,
+              typeof value === "string" && themeColorValues.has(value)
+                ? withColorOpacity(value, opacity)
+                : value,
+            ]),
+        }
+      },
+    ],
     presets: [
       presetMini({
         prefix,
@@ -241,7 +508,10 @@ function makeGenerator() {
         dark: "media",
       }),
     ],
-    rules: extraRules,
+    // Fresh meta per rule: UnoCSS writes each rule's sort index onto meta.
+    rules: extraRules.map(
+      ([matcher, body]) => [matcher, body, { prefix }] as Rule<Theme>
+    ),
   })
 }
 

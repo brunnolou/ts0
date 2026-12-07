@@ -22,10 +22,16 @@ describe("guest utilities", () => {
     ["studio-header", "Unknown utility"],
     ["space-y-4", "Unknown utility"],
     ["divide-y", "Unknown utility"],
-    ["sr-only", "Unknown utility"],
     ["animate-spin", "Unknown utility"],
-    ["bg-gradient-to-r", "Unknown utility"],
-    ["bg-[linear-gradient(red,blue)]", "Forbidden function"],
+    ["blur-4xl", "Unknown utility"],
+    ["backdrop-blur-4xl", "Unknown utility"],
+    ["mix-blend-invalid", "Unknown utility"],
+    ["bg-gradient-to-x", "Unknown utility"],
+    ["from-unknown", "Unknown utility"],
+    ["from-[foobar]", "Unknown utility"],
+    ["from-[url(x)]", "Forbidden function"],
+    ["bg-[linear-gradient(red,url(x))]", "Forbidden function"],
+    ["bg-[linear-gradient(red,element(#sample))]", "Forbidden function"],
     ["bg-[url(x)]", "Forbidden function"],
     ["bg-[image-set('x'_1x)]", "Forbidden function"],
     ["[background-image:element(#sample)]", "Forbidden function"],
@@ -33,9 +39,21 @@ describe("guest utilities", () => {
     ["bg-[src(x)]", "Forbidden function"],
     ["p-[env(safe-area-inset-top)]", "Forbidden function"],
     ["text-[attr(data-x)]", "Forbidden function"],
-    ["bg-[var(--host)]", "Forbidden function"],
+    ["[--x:url(x)]", "Forbidden function"],
+    ["[--x:element(#host)]", "Forbidden function"],
+    ["[--x:var(--y,_paint(x))]", "Forbidden function"],
+    ["bg-[var(--x,url(x))]", "Forbidden function"],
+    [
+      "bg-[var(--accent,var(--x,env(safe-area-inset-top)))]",
+      "Forbidden function",
+    ],
     ["[&_*]:hidden", "Arbitrary variant"],
-    ["hover:[--accent:red]", "Arbitrary custom property"],
+    ["[--:red]", "Invalid custom property"],
+    ["[--bad.name:red]", "Invalid custom property"],
+    ["bg-[var(--)]", "Invalid custom property"],
+    ["bg-[var(--bad.name)]", "Invalid custom property"],
+    ["bg-[--guest-shadow]", "Invalid custom property"],
+    ["[color:--guest-shadow]", "Invalid custom property"],
     ["hover:(p-4)", "Variant group"],
     ["!p-4", "Important modifier"],
     ["p-4!", "Important modifier"],
@@ -45,6 +63,7 @@ describe("guest utilities", () => {
     ["font-[Inter]", "Forbidden CSS output"],
     ["font-[Newsreader]", "Forbidden CSS output"],
     ["font-['Inter']", "Forbidden CSS output"],
+    ["font-[var(--x)]", "Forbidden CSS output"],
     ["font-[...]", "Forbidden CSS output"],
     ["font-[650]", "Forbidden CSS output"],
     ["[font-family:Newsreader]", "Forbidden CSS output"],
@@ -52,6 +71,12 @@ describe("guest utilities", () => {
     ["@import", "Invalid class syntax"],
     ["@font-face", "Invalid class syntax"],
     ["[animation:spin]", "Forbidden CSS output"],
+    ["[animation:var(--x)]", "Forbidden CSS output"],
+    ["[-webkit-animation:var(--x)]", "Forbidden CSS output"],
+    ["[timeline-scope:var(--x)]", "Forbidden CSS output"],
+    ["[view-transition-name:var(--x)]", "Forbidden CSS output"],
+    ["[anchor-name:var(--x)]", "Forbidden CSS output"],
+    ["[container-name:var(--x)]", "Forbidden CSS output"],
     ["[contain:paint;@import]", "Invalid class syntax"],
     ["[color:red;@font-face]", "Invalid class syntax"],
     ["[color:red;@keyframes]", "Invalid class syntax"],
@@ -78,31 +103,207 @@ describe("guest utilities", () => {
     )
   })
 
+  it("supports arbitrary CSS gradients and bg-gradient-to-* utilities with scoped stops", async () => {
+    const validate = await createGuestCss()
+    const arbitrary = await validate(
+      node(
+        "bg-[linear-gradient(to_right,#f59e0b,#ef4444)] md:bg-[radial-gradient(circle,#fff,#000)] dark:bg-[conic-gradient(#f59e0b,#ef4444)]"
+      )
+    )
+    expect(arbitrary).toContain(
+      "background-image:linear-gradient(to right,#f59e0b,#ef4444);"
+    )
+    expect(arbitrary).toContain(
+      "background-image:radial-gradient(circle,#fff,#000);"
+    )
+    expect(arbitrary).toContain(
+      "background-image:conic-gradient(#f59e0b,#ef4444);"
+    )
+
+    const directions = {
+      t: "to top",
+      tr: "to top right",
+      r: "to right",
+      br: "to bottom right",
+      b: "to bottom",
+      bl: "to bottom left",
+      l: "to left",
+      tl: "to top left",
+    }
+    for (const [key, side] of Object.entries(directions)) {
+      const css = await validate(node(`bg-gradient-to-${key}`))
+      expect(css).toBe(
+        `.story-preview .guest\\:bg-gradient-to-${key}{background-image:linear-gradient(${side}, var(--guest-gradient-stops, transparent, var(--guest-gradient-to, transparent)));}`
+      )
+    }
+
+    const composed = await validate(
+      node(
+        "to-rose-500/80 via-[#f97316] from-amber-500 bg-gradient-to-r dark:from-transparent dark:to-current"
+      )
+    )
+    expect(composed).toContain(
+      "--guest-gradient-from:rgb(245 158 11);--guest-gradient-to:rgb(245 158 11 / 0);--guest-gradient-stops:var(--guest-gradient-from), var(--guest-gradient-to);"
+    )
+    expect(composed).toContain(
+      "--guest-gradient-to:rgb(249 115 22 / 0);--guest-gradient-stops:var(--guest-gradient-from, transparent), rgb(249 115 22), var(--guest-gradient-to);"
+    )
+    expect(composed).toContain("--guest-gradient-to:rgb(244 63 94 / 0.8);")
+    expect(composed).toContain("--guest-gradient-from:transparent;")
+    expect(composed).toContain("--guest-gradient-to:currentColor;")
+    expect(composed.indexOf("from-amber-500")).toBeLessThan(
+      composed.indexOf("via-\\[\\#f97316\\]")
+    )
+    expect(composed.indexOf("via-\\[\\#f97316\\]")).toBeLessThan(
+      composed.indexOf("to-rose-500")
+    )
+  })
+
+  it("uses the preview palette for theme utilities, gradient stops and opacity", async () => {
+    const validate = await createGuestCss()
+    const utilities = {
+      "bg-paper": "background-color:var(--guest-var-paper, var(--paper));",
+      "bg-desk": "background-color:var(--guest-var-desk, var(--desk));",
+      "text-ink": "color:var(--guest-var-ink, var(--ink));",
+      "text-muted": "color:var(--guest-var-muted, var(--muted));",
+      "border-rule": "border-color:var(--guest-var-rule, var(--rule));",
+      "text-accent": "color:var(--guest-var-accent, var(--accent));",
+      "bg-accent-wash":
+        "background-color:var(--guest-var-accent-wash, var(--accent-wash));",
+      "fill-accent": "fill:var(--guest-var-accent, var(--accent));",
+      "stroke-rule": "stroke:var(--guest-var-rule, var(--rule));",
+      "from-accent":
+        "--guest-gradient-from:var(--guest-var-accent, var(--accent));",
+      "via-accent-wash": ", var(--guest-var-accent-wash, var(--accent-wash)), ",
+      "to-paper": "--guest-gradient-to:var(--guest-var-paper, var(--paper));",
+      "hover:bg-accent/15":
+        "background-color:color-mix(in srgb, var(--guest-var-accent, var(--accent)) 15%, transparent);",
+      "from-accent/50":
+        "--guest-gradient-from:color-mix(in srgb, var(--guest-var-accent, var(--accent)) 50%, transparent);",
+    }
+    for (const [token, declaration] of Object.entries(utilities)) {
+      expect(await validate(node(token))).toContain(declaration)
+    }
+  })
+
+  it("namespaces guest writes and resolves nested variable reads without changing selectors", async () => {
+    const validate = await createGuestCss()
+    const css = await validate(
+      node(
+        "[--brand:#0f766e] dark:[--brand:#5eead4] [--b:var(--a)] [--Brand_2:red] text-[var(--Brand_2)] text-[var(--brand)] bg-[linear-gradient(to_right,var(--brand),var(--accent))] from-[var(--brand)] text-[var(--a,var(--b,#000))]"
+      )
+    )
+    expect(css).toContain(
+      ".story-preview .guest\\:\\[--brand\\:\\#0f766e\\]{--guest-var-brand:#0f766e;}"
+    )
+    expect(css).toContain("@media (prefers-color-scheme: dark)")
+    expect(css).toContain("--guest-var-brand:#5eead4;")
+    expect(css).toContain("--guest-var-b:var(--guest-var-a);")
+    expect(css).toContain("--guest-var-Brand_2:red;")
+    expect(css).toContain("color:var(--guest-var-Brand_2);")
+    expect(css).toContain("color:var(--guest-var-brand);")
+    expect(css).toContain(
+      "background-image:linear-gradient(to right,var(--guest-var-brand),var(--guest-var-accent, var(--accent)));"
+    )
+    expect(css).toContain("--guest-gradient-from:var(--guest-var-brand);")
+    expect(css).toContain("color:var(--guest-var-a,var(--guest-var-b,#000));")
+  })
+
+  it("allows local palette overrides while keeping host and preset variables isolated", async () => {
+    const story = await createStory(`
+      export const View = () => (
+        <div className="[--paper:red] [--ui-background:red] [--guest-shadow:none] hover:[--accent:red]">
+          <div className="text-accent bg-[var(--host)] bg-[var(--ui-background)] bg-[var(--guest-shadow)] bg-[var(--shell-brand)] bg-[var(--accent)] text-[var(--accent,_#000)] [color:var(--paper,var(--ink,#fff))]" />
+        </div>
+      )
+    `)
+    const { css } = story.read()
+    for (const name of ["paper", "ui-background", "guest-shadow", "accent"]) {
+      expect(css).toContain("{--guest-var-" + name + ":")
+      expect(css).not.toContain("{--" + name + ":")
+    }
+    for (const name of [
+      "host",
+      "ui-background",
+      "guest-shadow",
+      "shell-brand",
+    ]) {
+      expect(css).toContain("background-color:var(--guest-var-" + name + ");")
+      expect(css).not.toContain("var(--" + name + ")")
+    }
+    expect(css).toContain(
+      "background-color:var(--guest-var-accent, var(--accent));"
+    )
+    expect(css).toContain("color:var(--guest-var-accent, var(--accent));")
+    expect(css).toContain("color:var(--guest-var-accent, var(--accent, #000));")
+    expect(css).toContain(
+      "color:var(--guest-var-paper, var(--paper,var(--guest-var-ink, var(--ink,#fff))));"
+    )
+  })
+
+  it("supports editorial variants and added visual and accessibility utilities", async () => {
+    const validate = await createGuestCss()
+    const css = await validate(
+      node(
+        "bg-clip-text sr-only not-sr-only blur-none blur blur-md backdrop-blur-none backdrop-blur backdrop-blur-lg mix-blend-multiply open:bg-stone-100 print:hidden max-md:hidden selection:bg-amber-200 first-letter:text-5xl first-line:font-semibold marker:text-amber-700"
+      )
+    )
+    expect(css).toContain("-webkit-background-clip:text;background-clip:text;")
+    expect(css).toContain(
+      ".story-preview .guest\\:sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0;}"
+    )
+    expect(css).toContain(
+      ".story-preview .guest\\:not-sr-only{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:normal;}"
+    )
+    expect(css).toContain(".story-preview .guest\\:blur-none{filter:none;}")
+    expect(css).toContain(".story-preview .guest\\:blur{filter:blur(8px);}")
+    expect(css).toContain(".story-preview .guest\\:blur-md{filter:blur(12px);}")
+    expect(css).toContain(
+      ".story-preview .guest\\:backdrop-blur-none{-webkit-backdrop-filter:none;backdrop-filter:none;}"
+    )
+    expect(css).toContain(
+      ".story-preview .guest\\:backdrop-blur{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}"
+    )
+    expect(css).toContain(
+      ".story-preview .guest\\:backdrop-blur-lg{-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);}"
+    )
+    expect(css).toContain(
+      ".story-preview .guest\\:mix-blend-multiply{mix-blend-mode:multiply;}"
+    )
+    expect(css).toContain(":is([open],:popover-open,:open)")
+    expect(css).toContain("@media print{")
+    expect(css).toContain("@media (max-width: 767.9px){")
+    expect(css).toContain("::selection")
+    expect(css).toContain("::first-letter")
+    expect(css).toContain("::first-line")
+    expect(css).toContain("::marker")
+  })
+
   it("limits class text, classes on one element, and distinct classes across the story", async () => {
     const validate = await createGuestCss()
-    await expect(validate(node("x".repeat(65)))).rejects.toThrow(
-      "64 characters"
+    await expect(validate(node("x".repeat(129)))).rejects.toThrow(
+      "128 characters"
     )
-    await expect(validate(node("block ".repeat(24)))).resolves.toContain(
+    await expect(validate(node("block ".repeat(48)))).resolves.toContain(
       "display:block"
     )
-    await expect(validate(node("block ".repeat(25)))).rejects.toThrow(
-      "24 tokens"
+    await expect(validate(node("block ".repeat(49)))).rejects.toThrow(
+      "48 tokens"
     )
     await expect(validate(node("block ".repeat(10_000)))).rejects.toThrow(
-      "24 tokens"
+      "48 tokens"
     )
-    const distinct = Array.from({ length: 20 }, (_, outer) =>
+    const distinct = Array.from({ length: 16 }, (_, outer) =>
       node(
         Array.from(
-          { length: 20 },
-          (_, inner) => `w-[${outer * 20 + inner}px]`
+          { length: 32 },
+          (_, inner) => `w-[${outer * 32 + inner}px]`
         ).join(" ")
       )
     )
-    await expect(validate(node("", distinct))).resolves.toContain("width:399px")
+    await expect(validate(node("", distinct))).resolves.toContain("width:511px")
     await expect(validate(node("block", distinct))).rejects.toThrow(
-      "400 distinct tokens"
+      "512 distinct tokens"
     )
   })
 
@@ -227,7 +428,7 @@ describe("guest utilities", () => {
     const result = await executeTool(story, "edit_story", {
       find: 'className="p-4"',
       replace:
-        'className="studio-header bg-[var(--host)] [&_*]:hidden studio-header fake-one fake-two fake-three fake-four"',
+        'className="studio-header p-[env(safe-area-inset-top)] [&_*]:hidden studio-header fake-one fake-two fake-three fake-four"',
     })
     expect(result).toMatchObject({
       ok: false,
@@ -239,7 +440,7 @@ describe("guest utilities", () => {
           '  "fake-one": use a supported utility',
           '  "fake-two": use a supported utility',
           "Forbidden function:",
-          '  "bg-[var(--host)]": resource and environment functions are not allowed',
+          '  "p-[env(safe-area-inset-top)]": resource and environment functions are not allowed',
           "Arbitrary variant:",
           '  "[&_*]:hidden": use named responsive or state variants only',
           "… and 2 more rejected.",

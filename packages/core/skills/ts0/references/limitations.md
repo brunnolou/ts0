@@ -174,6 +174,10 @@ for supported syntax and limits.
 
 ## Story Studio example host
 
+**Design.** Story CSS writes custom properties into a guest namespace. Guest
+utilities can fall back to the preview's public palette tokens. Other host
+custom properties are outside the utility contract.
+
 **Design.** Story CSS utilities cannot use `element()` or `-moz-element()` to
 draw from another element in the document.
 
