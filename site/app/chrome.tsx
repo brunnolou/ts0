@@ -14,7 +14,7 @@ function Header() {
         className="inline-flex items-center gap-3.5"
       >
         <Logo className={logoClass} />
-        <span className="hidden text-[15px] font-medium tracking-tight sm:inline">
+        <span className="hidden text-[15px] font-medium tracking-tight lg:inline">
           TypeScript runtime
         </span>
       </a>
