@@ -554,7 +554,7 @@ button.message-version {
   min-width: 0;
 }
 
-.workspace-canvas :is(.preview-panel, .source-panel)[data-slot="tabs-panel"] {
+.workspace-canvas .source-panel[data-slot="tabs-panel"] {
   width: min(72rem, calc(100% - 2 * var(--frame-gap)));
   margin: var(--frame-gap) auto;
   padding: 0;
@@ -562,7 +562,11 @@ button.message-version {
 }
 
 .workspace-canvas .preview-panel[data-slot="tabs-panel"] {
+  width: min(58.125rem, calc(100% - 2 * var(--frame-gap)));
+  margin: var(--frame-gap) auto;
+  padding: 0;
   border: 1px solid var(--rule);
+  background: var(--paper);
 }
 
 .story-preview {
@@ -1216,6 +1220,12 @@ button.message-version {
   [data-story-hovered]:not([data-story-inspected]):not([data-story-instance]) {
   outline: 1.5px solid color-mix(in oklab, var(--shell-accent) 55%, transparent);
   outline-offset: 2px;
+}
+
+.workspace-canvas .story-preview > [data-story-inspected],
+.workspace-canvas .story-preview > [data-story-instance],
+.workspace-canvas .story-preview > [data-story-hovered] {
+  outline-offset: -2px;
 }
 
 .workspace-actions .inspect-button[aria-pressed="true"] {
