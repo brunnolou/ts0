@@ -529,12 +529,14 @@ try {
   assert.equal(await pending.count(), 0)
   const streamProgress = view.locator('dl[aria-label="Stream progress"]')
   assert.match(await streamProgress.innerText(), /\b(\d+) \/ \1\b/)
-  const frameCount = Number(
-    (await streamProgress.innerText()).match(/(\d+) \+ final/)?.[1]
-  )
-  assert(frameCount > 1)
+  assert.match(await streamProgress.innerText(), /\b6 \+ final\b/)
   assert.deepEqual(await timings("view").locator("dt").allTextContents(), [
-    ...Array.from({ length: frameCount }, (_, index) => `Frame ${index + 1}`),
+    "Frame 1",
+    "Frame 2",
+    "Frame 3",
+    "Frame 4",
+    "Frame 5",
+    "Frame 6",
     "Final view",
   ])
 

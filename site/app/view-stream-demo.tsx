@@ -231,17 +231,17 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
         signal,
       })
       for await (const event of timedEvents(events, (event) => {
-        if (event.type === "frame") {
-          return `Frame ${counts.frames + 1}`
+        if (event.type === "frame" || event.type === "frame-error") {
+          counts.frames++
+          return `Frame ${counts.frames}${event.type === "frame-error" ? " (failed)" : ""}`
         }
-        return event.type === "view" ? "Final view" : undefined
+        return event.type === "view" ? "Final view" : "Stream failed"
       })) {
         signal.throwIfAborted()
         if (event.type === "error") {
           throw new Error(event.error.message)
         }
         if (event.type === "frame" || event.type === "view") {
-          counts.frames += event.type === "frame" ? 1 : 0
           const offset =
             event.type === "view"
               ? example.source.length

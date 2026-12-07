@@ -87,11 +87,15 @@ function DashboardDemo({ example }: { example: LabExample }) {
         data,
         signal,
       })
-      for await (const event of timedEvents(sections, (event) =>
-        event.type === "section"
-          ? widgetLabels[event.id as keyof typeof widgetLabels]
-          : undefined
-      )) {
+      for await (const event of timedEvents(sections, (event) => {
+        if (event.type === "layout") {
+          return undefined
+        }
+        const label = widgetLabels[event.id as keyof typeof widgetLabels]
+        return event.type === "section-error"
+          ? `${label ?? "Stream"} (failed)`
+          : label
+      })) {
         signal.throwIfAborted()
         if (event.type === "section-error") {
           throw new Error(event.error.message)
@@ -223,7 +227,7 @@ function DomDemo({ example }: { example: LabExample }) {
   const [jump, setJump] = useState<(() => void) | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
-  async function run({ signal, ts0 }: Run) {
+  async function run({ signal, ts0, host }: Run) {
     const [{ compile }, { createBrowserDriver, createDomScope }] =
       await Promise.all([import("@ts0/core"), import("@ts0/dom")])
     signal.throwIfAborted()
@@ -254,7 +258,12 @@ function DomDemo({ example }: { example: LabExample }) {
     }
     const rule = ts0("Compile", () =>
       compile(example.source, {
-        imports: { "@ts0/dom/guest": scope.imports },
+        imports: {
+          "@ts0/dom/guest": {
+            scrollIntoView: (...args) =>
+              host(() => scope.imports.scrollIntoView(...args)),
+          },
+        },
       })
     )
     function nextFailure() {
