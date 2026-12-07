@@ -54,7 +54,7 @@ function SourceView({ source, changed, active, follow }: SourceViewProps) {
   return (
     <section className="source-view" aria-label="Story source">
       <div className="editor-header">
-        <span>View.tsx</span>
+        <code>View.ts0.tsx</code>
         <span>{lineCount} lines · read only</span>
       </div>
       <pre ref={body} className="source-body" tabIndex={0}>
