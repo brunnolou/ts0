@@ -6,7 +6,7 @@ Compile raw TSX with ts0, validate its output against a catalog, and render
 it with React 18 or later. The same compiler runs in browsers, Edge runtimes,
 SSR, and Node. React and `@ts0/core` are the only runtime imports.
 
-Install with `pnpm add @ts0/react@0.3.0-beta.0 react react-dom`. In a TypeScript React app
+Install with `pnpm add @ts0/react react react-dom`. In a TypeScript React app
 with JSX compilation, also install matching `@types/react` and
 `@types/react-dom`.
 

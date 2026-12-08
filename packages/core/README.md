@@ -13,7 +13,7 @@ Zero-dependency, deterministic, fuel- and memory-metered ts0 (TypeScript-subset)
 
 ## Usage
 
-Install with `pnpm add @ts0/core@0.3.0-beta.0`.
+Install with `pnpm add @ts0/core`.
 
 <!-- consumer: core.ts -->
 

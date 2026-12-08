@@ -250,6 +250,8 @@ Please do not open public issues for security vulnerabilities. Follow [SECURITY.
 
 ## Development
 
+See [Releasing](docs/releasing.md) for package changesets and npm releases.
+
 ```bash
 pnpm install
 pnpm format
