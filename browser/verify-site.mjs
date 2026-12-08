@@ -140,6 +140,15 @@ async function verifyHybridEdit(page) {
   assert.equal(await activeLines.count(), 5)
   assert.equal(await status.innerText(), "0 LLM calls")
 
+  await first.click({ position: { x: 4, y: 4 } })
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.equal(await instances.count(), 0)
+  await first.click({ position: { x: 4, y: 4 } })
+  assert.equal(await shared("SectionBox").getAttribute("aria-pressed"), "true")
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  assert.equal(await instances.count(), 1)
+  await usage.click()
+
   const originalPage = await readSource()
   await moduleFile.click()
   const originalModule = await readSource()
@@ -213,10 +222,13 @@ async function verifyHybridEdit(page) {
   assert.match(await usage.innerText(), /article\.ts0\.tsx:10/)
   assert.equal(await pageFile.getAttribute("aria-selected"), "true")
   assert.equal(await second.getAttribute("data-edit-inspected"), "")
-  await shared("Heading").click()
+  await secondHeading.click()
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
   assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
   assert.equal(await primary.innerText(), "Edit literals directly")
   assert.equal(await instances.innerText(), "Stream each declaration")
+  await secondHeading.click()
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
   assert.match(
     await inspector.innerText(),
     /Copy comes from title on <Section>/
@@ -225,6 +237,9 @@ async function verifyHybridEdit(page) {
   assert.equal(await guest.locator('h6[data-size="lg"]').count(), 2)
 
   const badge = first.getByText("Pinned", { exact: true })
+  await badge.click()
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.equal(await pageFile.getAttribute("aria-selected"), "true")
   await badge.click()
   assert.equal(await shared("Badge").getAttribute("aria-pressed"), "true")
   assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
@@ -239,10 +254,14 @@ async function verifyHybridEdit(page) {
 
   await secondHeading.press("Enter")
   assert.equal(await second.getAttribute("data-edit-inspected"), "")
+  await secondHeading.press("Enter")
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
+  await usage.click()
   assert.equal(await pinned.getAttribute("aria-pressed"), "false")
   await pinned.click()
   assert.match(await readSource(), /pinned=\{true\}/)
   await second.getByText("Featured", { exact: true }).waitFor()
+  await first.getByText("Featured", { exact: true }).click()
   await first.getByText("Featured", { exact: true }).click()
   assert.equal(await primary.innerText(), "Featured")
   assert.equal(await instances.innerText(), "Featured")

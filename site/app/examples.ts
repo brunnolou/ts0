@@ -201,7 +201,7 @@ const exampleData = [
     side: "Frontend",
     file: "article.ts0.tsx",
     prompt:
-      "Select a guest element, then pick a call-stack level to edit one usage or all instances of a shared definition.",
+      "Select a guest element to edit its page usage. Select it again to go deeper in the call stack and edit its shared definition.",
     source: hybridEditSource,
   },
   {

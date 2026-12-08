@@ -31,6 +31,7 @@ import { Input } from "@ui-sdk/react/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
+import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
 import { HighlightLine } from "./highlight"
 import { control, duration, panel } from "./lab-stage"
@@ -259,18 +260,13 @@ function inspectSite(revision: Revision, id: string, preferred?: SourceSpan) {
     }
     targets.push({ position, element, file })
   }
-  const definition = targets.at(-1)!
   const preferredIndex = preferred
     ? targets.findIndex(({ position }) => sameSpan(position, preferred))
     : -1
-  const defaultIndex =
-    targets.length > 1 && !literalText(definition.element)
-      ? targets.length - 2
-      : targets.length - 1
   return {
     id,
     targets,
-    layer: preferredIndex < 0 ? defaultIndex : preferredIndex,
+    layer: Math.max(0, preferredIndex),
   }
 }
 
@@ -527,6 +523,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
   const [issue, setIssue] = useState("")
   const preview = useRef<HTMLDivElement>(null)
   const hovered = useRef<HTMLElement | null>(null)
+  const lastActivatedSite = useRef<string | null>(null)
   const active = inspection.targets[inspection.layer]!
   const sourceHighlight = inspect ? active : change
   const fileName = (file: File) => (file === "page" ? example.file : file)
@@ -590,18 +587,28 @@ function HybridEditDemo({ example }: { example: LabExample }) {
   }
 
   function select(selection: Inspection) {
+    lastActivatedSite.current = null
     setInspection(selection)
     setFile(selection.targets[selection.layer]!.file)
   }
 
   function selectElement(target: EventTarget | null) {
-    const selection = inspectSite(
-      revision,
-      markedElement(target)?.dataset.editSite ?? ""
-    )
-    if (selection) {
-      select(selection)
+    const id = markedElement(target)?.dataset.editSite
+    if (id === undefined) {
+      return
     }
+    const selection = inspectSite(revision, id)
+    if (!selection) {
+      return
+    }
+    if (lastActivatedSite.current === id) {
+      selection.layer = Math.min(
+        inspection.layer + 1,
+        selection.targets.length - 1
+      )
+    }
+    select(selection)
+    lastActivatedSite.current = id
   }
 
   function edit(update: () => JsxEdit) {
@@ -709,7 +716,9 @@ function HybridEditDemo({ example }: { example: LabExample }) {
               ? (event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault()
-                    selectElement(event.target)
+                    if (!event.repeat) {
+                      selectElement(event.target)
+                    }
                   }
                 }
               : undefined
@@ -728,13 +737,14 @@ function HybridEditDemo({ example }: { example: LabExample }) {
               <Toggle
                 className={toggleControl}
                 pressed={inspect}
-                onPressedChange={setInspect}
+                onPressedChange={(pressed) => {
+                  lastActivatedSite.current = null
+                  setInspect(pressed)
+                }}
               >
                 Inspect
               </Toggle>
-              <Button className={control} onClick={reset}>
-                Reset
-              </Button>
+              <RestartButton label="Reset" onClick={reset} />
             </div>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted">
