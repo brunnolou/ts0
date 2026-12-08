@@ -29,8 +29,7 @@ all jobs for that same commit to regenerate its tested tarballs.
    it to `main`.
 2. Publish new package names from `main` using an npm account with publishing
    access. Use the tarballs from the successful CI run and check that each
-   exact workspace dependency is available on npm before publishing it. For
-   `ts0`, publish the matching `@ts0/core` version first.
+   exact workspace dependency is available on npm before publishing it.
 3. Prepare the version PR for the packages that need a release.
 4. When that PR is ready to merge, configure an npm Trusted Publisher for each
    package. Use repository `brunnolou/ts0`, calling workflow `ci.yml`, and
@@ -39,3 +38,11 @@ all jobs for that same commit to regenerate its tested tarballs.
    [two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry).
 5. Set the GitHub Actions repository variable `NPM_PUBLISH` to `true`, merge the
    version PR, and confirm the new versions are on npm.
+
+## Unscoped runtime entry
+
+The registry rejected the first publication of `ts0` because its name is too
+similar to existing packages. CI still builds and verifies the tarball against
+the matching `@ts0/core` version. If npm approves the name, publish the matching
+`@ts0/core` version first, publish the tested `ts0` tarball, configure its Trusted
+Publisher, and add `ts0` to `packageDirectories` in `scripts/npm-release.mjs`.

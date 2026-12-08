@@ -3,15 +3,7 @@ import { accessSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 const registry = "https://registry.npmjs.org"
-const packageDirectories = [
-  "core",
-  "ts0",
-  "react",
-  "dom",
-  "style",
-  "ai",
-  "ui-sdk",
-]
+const packageDirectories = ["core", "react", "dom", "style", "ai", "ui-sdk"]
 
 async function readRegistry(name) {
   const response = await fetch(`${registry}/${encodeURIComponent(name)}`, {
