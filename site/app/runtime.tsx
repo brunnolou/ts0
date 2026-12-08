@@ -111,9 +111,9 @@ function Runtime() {
           </h2>
           <p className="mt-4 max-w-[48ch] text-base leading-relaxed text-muted">
             <BrandText /> is a pure-JavaScript TypeScript interpreter you embed
-            directly in your app. No WebAssembly, no V8 hooks, and no iframe
-            bridge — it runs identically in browsers, Node.js, and Edge runtimes
-            while keeping strict control over what guest code can touch.
+            directly in your app. It runs identically in browsers, Node.js, and
+            Edge runtimes while keeping strict control over what guest code can
+            touch.
           </p>
           <p className="mt-4 max-w-[48ch] text-sm leading-relaxed text-muted">
             Curious what’s allowed in the TypeScript subset?{" "}

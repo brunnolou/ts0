@@ -1,4 +1,8 @@
 type BundleSize = { name: string; gzBytes: number }
+
+function formatBundleSize(bytes: number) {
+  return `${(bytes / 1_000).toFixed(1)} kB`
+}
 type Tile = BundleSize & {
   x: number
   y: number
@@ -70,5 +74,5 @@ function packageTreemap(packages: readonly BundleSize[]) {
   return { width, depth, tiles }
 }
 
-export { packageTreemap }
+export { formatBundleSize, packageTreemap }
 export type { BundleSize }

@@ -28,12 +28,14 @@ import {
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
 import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
 import { HighlightLine } from "./highlight"
+import { Link } from "pixelarticons/react/Link.js"
 import { control, duration, panel } from "./lab-stage"
 import { syntaxLines } from "./syntax"
 
@@ -401,7 +403,14 @@ function EditControls({
         const options = enumProps[`${element.name}.${attr.key}`]
         return options ? (
           <fieldset key={attr.key} className="min-w-0">
-            <legend className="mb-1 text-xs font-medium">{label}</legend>
+            <legend className="mb-1 text-xs font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                {label}
+                {attr.key === "tone" && (
+                  <Link aria-hidden="true" className="size-3.5 text-muted" />
+                )}
+              </span>
+            </legend>
             <div className="flex flex-wrap gap-1">
               {options.map((option) => (
                 <Toggle
@@ -431,17 +440,20 @@ function EditControls({
         )
       })}
       {element.name === "Section" && (
-        <Toggle
-          className={`w-fit ${toggleControl}`}
-          pressed={pinned}
-          onPressedChange={(pressed) =>
-            edit(() =>
-              setLiteralProp(element, "pinned", pressed ? true : undefined)
-            )
-          }
-        >
+        <label className="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 text-xs font-medium">
           Pinned
-        </Toggle>
+          <Switch
+            checked={pinned}
+            onCheckedChange={(checked) =>
+              edit(() =>
+                setLiteralProp(element, "pinned", checked ? true : undefined)
+              )
+            }
+            className="h-5 w-9 rounded-full border-ink/60 bg-paper data-checked:border-accent data-checked:bg-brand"
+          >
+            <SwitchThumb className="size-3.5 rounded-full bg-muted data-checked:bg-brand-ink" />
+          </Switch>
+        </label>
       )}
       {text && (
         <TextEdit

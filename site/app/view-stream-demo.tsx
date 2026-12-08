@@ -7,6 +7,7 @@ import { duration, panel, Stage, tokenize, type Run } from "./lab-stage"
 
 const speeds = [30, 60, 200] as const
 const data = {
+  title: "Weekly store report",
   week: "Dec 1 – 7",
   revenue: 48210,
   lastRevenue: 42900,
@@ -38,12 +39,14 @@ const registry = {
     period: string
     children?: ReactNode
   }) => (
-    <section className={panel}>
+    <section className={`${panel} @container/report`}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-rule px-4 py-3">
         <h5 className="text-sm font-semibold tracking-tight">{title}</h5>
         <span className="text-xs text-muted">{period}</span>
       </header>
-      <div className="grid gap-5 p-4">{children}</div>
+      <div className="grid grid-rows-[minmax(var(--highlights),auto)_repeat(2,minmax(10.5rem,auto))_minmax(var(--notes),auto)] gap-5 p-4 [--highlights:8rem] [--notes:10rem] @min-[24rem]/report:[--highlights:6.5rem] @min-[30rem]/report:[--notes:6.25rem]">
+        {children}
+      </div>
     </section>
   ),
   Row: ({ children }: { children?: ReactNode }) => (
@@ -58,9 +61,11 @@ const registry = {
     value: string
     change: string
   }) => (
-    <div className="min-w-0 border border-rule p-2 sm:p-2.5">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 font-mono text-base font-medium sm:text-lg">{value}</p>
+    <div className="min-w-0 border border-rule p-1.5 @min-[24rem]/report:p-2.5">
+      <p className="text-xs wrap-anywhere text-muted">{label}</p>
+      <p className="mt-1 font-mono text-xs font-medium whitespace-nowrap @min-[24rem]/report:text-lg">
+        {value}
+      </p>
       <p
         className={`text-xs ${change.startsWith("-") ? "text-muted" : "text-accent"}`}
       >
@@ -123,7 +128,7 @@ const registry = {
     <div
       aria-hidden="true"
       data-pending
-      className="h-14 w-full bg-rule motion-safe:animate-pulse"
+      className="bg-rule motion-safe:animate-pulse"
     />
   ),
 }
@@ -144,7 +149,7 @@ const idle: Stats = {
 }
 function ViewStreamDemo({ example }: { example: LabExample }) {
   const total = tokenize(example.source + "\n").length
-  const [speed, setSpeed] = useState<number>(60)
+  const [speed, setSpeed] = useState<number>(200)
   const rate = useRef(speed)
   const [preview, setPreview] = useState<ReactNode>(null)
   const [settled, setSettled] = useState(example.source.length)
@@ -303,23 +308,34 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
             </div>
             <dl
               aria-label="Stream progress"
-              className="flex flex-wrap gap-x-5 gap-y-1 text-xs"
+              className="flex flex-wrap gap-x-5 gap-y-1 text-xs whitespace-nowrap"
             >
               {[
-                ["Rate", stats.done ? "Done" : `${stats.rate} tok/s`],
-                ["Tokens", `${stats.tokens} / ${total}`],
+                ["Rate", stats.done ? "Done" : `${stats.rate} tok/s`, 9],
+                [
+                  "Tokens",
+                  `${stats.tokens} / ${total}`,
+                  String(total).length * 2 + 3,
+                ],
                 [
                   "Frames",
                   stats.done ? `${stats.frames} + final` : stats.frames,
+                  9,
                 ],
                 [
                   "Last React update",
                   stats.reactMs === null ? "–" : duration(stats.reactMs),
+                  8,
                 ],
-              ].map(([term, detail]) => (
-                <div key={String(term)} className="flex gap-1.5">
+              ].map(([term, detail, width]) => (
+                <div key={term} className="flex gap-1.5">
                   <dt className="text-muted">{term}</dt>
-                  <dd className="font-mono tabular-nums">{detail}</dd>
+                  <dd
+                    className="font-mono tabular-nums"
+                    style={{ minWidth: `${width}ch` }}
+                  >
+                    {detail}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -342,8 +358,16 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
         className="w-full"
       >
         {preview ?? (
-          <div className="grid min-h-40 place-items-center border border-dashed border-rule bg-paper px-4 text-center text-sm text-muted">
-            The first frame appears when the view is written.
+          <div className="grid">
+            <div
+              className="invisible col-start-1 row-start-1"
+              aria-hidden="true"
+            >
+              <registry.Report title={data.title} period={data.week} />
+            </div>
+            <p className="col-start-1 row-start-1 border border-dashed border-rule bg-paper px-4 py-8 text-center text-sm text-muted">
+              The first frame appears when the view is written.
+            </p>
           </div>
         )}
       </div>

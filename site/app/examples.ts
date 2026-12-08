@@ -35,7 +35,7 @@ const streamSource = widgets
   .join("\n")
 
 const viewSource = `export const View = (d) => (
-  <Report title="Weekly store report" period={d.week}>
+  <Report title={d.title} period={d.week}>
     <Highlights d={d} />
     <TopProducts items={d.products} />
     <Channels items={d.channels} />

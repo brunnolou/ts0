@@ -10,6 +10,7 @@ import { exampleData } from "./examples"
 import { syntaxLines } from "./syntax"
 import { Lab } from "./lab"
 import { packageData } from "./packages"
+import { formatBundleSize } from "./package-treemap"
 import { PackageHighlights } from "./package-highlights"
 
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
@@ -49,7 +50,7 @@ const features = [
   {
     title: "Fast & lightweight",
     description:
-      "Pure-JS AST interpreter with zero core dependencies. Compile once and run in-process in sub-millisecond calls — no WASM download or startup tax.",
+      "Pure-JS AST interpreter with zero core dependencies. Compile once and run in-process in sub-millisecond calls without downloading or initializing WASM.",
     href: "/compare/quickjs/",
   },
   {
@@ -127,8 +128,8 @@ export default function Home() {
               </h1>
               <p className="mt-5 max-w-[46ch] text-lg font-medium tracking-tight text-ink sm:text-xl">
                 <BrandText /> is an embeddable TypeScript runtime for malleable
-                UI and user-defined logic — not for building your app, but for
-                letting users and in-app AI extend it after you ship.
+                UI and user-defined logic. Users and in-app AI can extend your
+                app after you ship.
               </p>
               <div className="mt-7 flex">
                 <Install />
@@ -147,8 +148,8 @@ export default function Home() {
             <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:border-t-0 lg:border-l">
               <ExplodedDiagram />
               <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs text-muted">
-                Pure JavaScript interpreter — zero WASM, zero <code>eval</code>,
-                identical in Chrome, Safari, Firefox, Node, and Edge.
+                The pure JavaScript interpreter runs identically in Chrome,
+                Safari, Firefox, Node, and Edge.
               </figcaption>
             </figure>
           </div>
@@ -162,8 +163,11 @@ export default function Home() {
                 <>
                   Zero <code>eval</code>.
                 </>,
-                "Zero iframes or WASM.",
+                "Zero iframes.",
                 "Zero core dependencies.",
+                "Zero ambient authority.",
+                "Zero WASM.",
+                "Zero VM infrastructure.",
                 <>
                   Works under strict CSP (<code>script-src 'self'</code>).
                 </>,
@@ -191,7 +195,7 @@ export default function Home() {
               Why <BrandText />?
             </h2>
             <h3 className="mt-3 text-[clamp(1.65rem,2.85vw,3.2rem)] leading-[1.08] font-medium tracking-[-.035em] text-balance">
-              Let users reshape your app without shipping a sandbox cluster — or
+              Let users reshape your app without shipping a sandbox cluster or
               locking them into JSON.
             </h3>
             <div className="mt-5 max-w-[49ch] space-y-4 text-base leading-relaxed sm:text-lg">
@@ -204,9 +208,11 @@ export default function Home() {
               <p>
                 Custom AI languages force you to prompt-engineer or fine-tune
                 for today’s model and give up its design intuition.{" "}
-                <BrandText /> runs a deterministic subset of TypeScript and TSX
-                — code every frontier model already writes well. Every new model
-                release improves your app automatically.
+                <BrandText />{" "}
+                <strong className="font-semibold text-accent">
+                  runs a deterministic subset of TypeScript and TSX
+                </strong>
+                . Frontier models already write TypeScript and TSX well.
               </p>
             </div>
           </div>
@@ -239,8 +245,8 @@ export default function Home() {
                 in place, or point the AI at that exact element. Through{" "}
                 <code>@ts0/ai</code>, the model uses the same surgical
                 primitives (<code>edit_element</code>, ranged{" "}
-                <code>read_view</code>, <code>edit_view</code>) — skipping
-                full-file reads and rewrites on focused changes.
+                <code>read_view</code>, <code>edit_view</code>) to make focused
+                changes without reading and rewriting the whole file.
               </p>
               <a
                 href="#hybrid-edit"
@@ -313,9 +319,9 @@ export default function Home() {
             <h2 className={sectionTitle}>Run the examples</h2>
             <p className="max-w-[42ch] self-end text-[15px] leading-relaxed text-muted md:justify-self-end">
               This page is the host. Frontend examples compile and render live
-              TSX against React components below — including streaming and
-              direct editing. Backend examples run the same interpreter with
-              local mock services.{" "}
+              TSX against React components below, including streaming and direct
+              editing. Backend examples run the same interpreter with local mock
+              services.{" "}
               <a
                 href="#example-apps"
                 className="text-accent underline underline-offset-2"
@@ -375,7 +381,7 @@ export default function Home() {
                     </span>
                   </div>
                   <span className="font-mono text-xs">
-                    {p.gzBytes.toLocaleString("en-US")} B
+                    {formatBundleSize(p.gzBytes)}
                   </span>
                   <p className="col-span-2 text-[13px] leading-snug text-muted">
                     <BrandText>{p.description}</BrandText>

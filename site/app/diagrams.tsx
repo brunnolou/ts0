@@ -1,5 +1,9 @@
 import { BrandSvgText, BrandText, Logo } from "./brand"
-import { packageTreemap, type BundleSize } from "./package-treemap"
+import {
+  formatBundleSize,
+  packageTreemap,
+  type BundleSize,
+} from "./package-treemap"
 import type { ReactNode } from "react"
 
 type PlateProps = {
@@ -264,8 +268,8 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
     >
       <title id="package-plan-title">ts0 package bundle sizes</title>
       <desc id="package-plan-desc">
-        Each block shows its package name and incremental gzip-9 size in bytes.
-        Its volume is proportional to that size.
+        Each block shows its package name and incremental gzip-9 size in kB. Its
+        volume is proportional to that size.
       </desc>
       <Plate
         x={0}
@@ -276,7 +280,7 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
       />
       {tiles.map(({ name, gzBytes, x, y, width, depth, height }) => {
         const inset = Math.min(3, width / 10, depth / 10)
-        const size = `${gzBytes.toLocaleString("en-US")} B`
+        const size = formatBundleSize(gzBytes)
         const nameFontSize = Math.min(
           20,
           width / (name.length * 0.7 + 0.6),

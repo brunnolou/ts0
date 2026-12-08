@@ -100,7 +100,7 @@ async function verifyHybridEdit(page) {
     name: "Inspect",
     exact: true,
   })
-  const pinned = inspector.getByRole("button", { name: "Pinned", exact: true })
+  const pinned = inspector.getByRole("switch", { name: "Pinned", exact: true })
   const stack = inspector.getByRole("navigation", { name: "Call stack" })
   const usage = stack.getByRole("button", { name: /Page usage <Section>/ })
   const shared = (tag) =>
@@ -267,8 +267,9 @@ async function verifyHybridEdit(page) {
   await secondHeading.press("Enter")
   assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
   await usage.click()
-  assert.equal(await pinned.getAttribute("aria-pressed"), "false")
-  await pinned.click()
+  assert.equal(await pinned.getAttribute("aria-checked"), "false")
+  await pinned.press("Space")
+  assert.equal(await pinned.getAttribute("aria-checked"), "true")
   assert.match(await readSource(), /pinned=\{true\}/)
   await second.getByText("Featured", { exact: true }).waitFor()
   await first.getByText("Featured", { exact: true }).click()
@@ -907,6 +908,8 @@ try {
 
   await visit("sort")
   await accountRows.first().filter({ hasText: "Orbit Studio" }).waitFor()
+  const sortCode = page.locator('#sort [aria-label="Guest source"] code')
+  const sortSource = await sortCode.allTextContents()
   await restart("sort")
   await accountRows.first().filter({ hasText: "Relay Systems" }).waitFor()
   const original = await accountRows.allTextContents()
@@ -923,6 +926,7 @@ try {
     },
     await typingPrompt.elementHandle()
   )
+  assert.deepEqual(await sortCode.allTextContents(), sortSource)
   await accountRows.first().filter({ hasText: "Orbit Studio" }).waitFor()
   const sorted = await accountRows.allTextContents()
   assert.match(sorted[0], /Orbit Studio/)
@@ -1039,16 +1043,27 @@ try {
   const preview = view.getByRole("group", { name: "Live preview" })
   const pending = preview.locator("[data-pending]")
   const restock = preview.getByText("Restock Insulated bottle: 9 left")
+  assert.equal(
+    await view
+      .getByRole("button", { name: "200 tokens per second" })
+      .getAttribute("aria-pressed"),
+    "true"
+  )
   await restart("view")
   await pending.first().waitFor()
   // Restarting mid-stream aborts the old stream and clears the preview.
   await restart("view")
   await preview.getByText("The first frame appears").waitFor()
+  const previewHeight = (await preview.boundingBox()).height
+  const exampleHeight = (await view.boundingBox()).height
   await pending.first().waitFor()
+  assert.equal((await preview.boundingBox()).height, previewHeight)
+  assert.equal((await view.boundingBox()).height, exampleHeight)
   assert.equal(await restock.count(), 0)
-  await view.getByRole("button", { name: "200 tokens per second" }).click()
   await view.getByText("Report complete").waitFor()
   await restock.waitFor()
+  assert.equal((await preview.boundingBox()).height, previewHeight)
+  assert.equal((await view.boundingBox()).height, exampleHeight)
   assert.equal(await pending.count(), 0)
   const streamProgress = view.locator('dl[aria-label="Stream progress"]')
   assert.match(await streamProgress.innerText(), /\b(\d+) \/ \1\b/)
@@ -1061,6 +1076,18 @@ try {
     "Frame 5",
     "Final view",
   ])
+
+  const desktopViewport = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: desktopViewport.height })
+  const mobileHeight = (await view.boundingBox()).height
+  await restart("view")
+  await preview.getByText("The first frame appears").waitFor()
+  assert.equal((await view.boundingBox()).height, mobileHeight)
+  await pending.first().waitFor()
+  assert.equal((await view.boundingBox()).height, mobileHeight)
+  await restock.waitFor()
+  assert.equal((await view.boundingBox()).height, mobileHeight)
+  await page.setViewportSize(desktopViewport)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await visit("picker")
