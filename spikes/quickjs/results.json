@@ -1,6 +1,6 @@
 {
   "slug": "quickjs",
-  "measuredAt": "2026-12-07",
+  "measuredAt": "2026-12-08",
   "environment": {
     "os": "macOS 27.2.1",
     "cpu": "Apple M4 Pro",
@@ -10,7 +10,7 @@
   },
   "versions": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@ts0/core": "0.3.0-beta.0",
+    "@ts0/core": "0.3.0-beta.1",
     "quickjs-emscripten": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
     "sucrase": "3.35.1",
@@ -29,7 +29,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 36090
+          "value": 37879
         },
         {
           "subject": "alternative",
@@ -53,7 +53,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 36090
+          "value": 37879
         },
         {
           "subject": "alternative",
@@ -77,7 +77,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 124436
+          "value": 129832
         },
         {
           "subject": "alternative",
@@ -111,7 +111,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 451181
+          "value": 492986
         },
         {
           "subject": "alternative",
@@ -173,22 +173,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 4.925,
-          "p95": 5.46,
+          "value": 4.93,
+          "p95": 6.15,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (minimal)",
-          "value": 13.21,
-          "p95": 17.175,
+          "value": 12.845,
+          "p95": 14.365,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (default)",
-          "value": 13.22,
-          "p95": 16.035,
+          "value": 12.64,
+          "p95": 14.155,
           "samples": 35
         }
       ]
@@ -203,22 +203,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 4.925,
-          "p95": 5.46,
+          "value": 4.93,
+          "p95": 6.15,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (minimal)",
-          "value": 17.19,
-          "p95": 19.9,
+          "value": 16.865,
+          "p95": 19.3,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (default)",
-          "value": 17.27,
-          "p95": 22.08,
+          "value": 16.77,
+          "p95": 18.575,
           "samples": 35
         }
       ]
@@ -233,22 +233,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 5.759,
-          "p95": 6.538,
+          "value": 5.832,
+          "p95": 6.554,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (minimal)",
-          "value": 11.436,
-          "p95": 12.628,
+          "value": 11.128,
+          "p95": 13.532,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (default)",
-          "value": 12.306,
-          "p95": 15.267,
+          "value": 11.902,
+          "p95": 14.847,
           "samples": 35
         }
       ]
@@ -263,22 +263,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 5.759,
-          "p95": 6.538,
+          "value": 5.832,
+          "p95": 6.554,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (minimal)",
-          "value": 28.852,
-          "p95": 31.809,
+          "value": 27.58,
+          "p95": 32.755,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS (default)",
-          "value": 29.809,
-          "p95": 34.636,
+          "value": 28.724,
+          "p95": 35.49,
           "samples": 35
         }
       ]
@@ -293,15 +293,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.028,
-          "p95": 0.045,
+          "value": 0.026,
+          "p95": 0.037,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "QuickJS",
-          "value": 0.033,
-          "p95": 0.04,
+          "value": 0.032,
+          "p95": 0.037,
           "samples": 100
         }
       ]
@@ -316,22 +316,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.028,
-          "p95": 0.045,
+          "value": 0.026,
+          "p95": 0.037,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "QuickJS",
-          "value": 0.072,
-          "p95": 0.094,
+          "value": 0.068,
+          "p95": 0.08,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "Sucrase",
-          "value": 0.031,
-          "p95": 0.044,
+          "value": 0.03,
+          "p95": 0.041,
           "samples": 100
         }
       ]
@@ -346,22 +346,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.925,
-          "p95": 1.18,
+          "value": 0.885,
+          "p95": 1.02,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "QuickJS (JSON)",
-          "value": 0.68,
-          "p95": 0.75,
+          "value": 0.655,
+          "p95": 0.685,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "QuickJS (value handles)",
-          "value": 0.745,
-          "p95": 0.875,
+          "value": 0.73,
+          "p95": 0.81,
           "samples": 100
         }
       ]
@@ -376,15 +376,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 6631302.632,
-          "p95": 6770480.713,
+          "value": 6800408.846,
+          "p95": 6872852.256,
           "samples": 100
         },
         {
           "subject": "alternative",
           "label": "QuickJS",
-          "value": 26954177.62,
-          "p95": 27932960.559,
+          "value": 28409091.063,
+          "p95": 28985506.846,
           "samples": 100
         }
       ]
@@ -399,15 +399,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1.05,
-          "p95": 1.22,
+          "value": 1,
+          "p95": 1.11,
           "samples": 35
         },
         {
           "subject": "alternative",
           "label": "QuickJS",
-          "value": 10.11,
-          "p95": 10.13,
+          "value": 10.035,
+          "p95": 10.085,
           "samples": 35
         }
       ]
