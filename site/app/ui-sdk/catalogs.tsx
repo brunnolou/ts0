@@ -60,8 +60,7 @@ function ActionButton({
   )
 }
 
-const priorities = prop.enum(["urgent", "tests", "docs"])
-const order = prop.array(priorities)
+const order = prop.array(text)
 const priorityData = {
   labels: {
     urgent: "Restore checkout webhook",
@@ -84,7 +83,7 @@ const priorityCatalog = defineCatalog({
     ReorderItem: {
       ...children,
       within: ["Reorder"],
-      props: { value: priorities },
+      props: { value: text },
     },
     UndoButton: button,
     span: children,
@@ -114,9 +113,7 @@ const priorityComponents = {
 } satisfies CatalogRegistry<typeof priorityCatalog>
 
 const releaseData = { environments: ["staging", "production"] } as const
-const tab = prop.nullable(prop.enum(["configure", "review"]))
-const environment = prop.enum(releaseData.environments)
-const optionalEnvironment = prop.nullable(environment)
+const selection = prop.nullable(text)
 const tabsPart = { ...children, within: ["Tabs"] } as const
 const selectPart = { ...children, within: ["Select"] } as const
 const releaseCatalog = defineCatalog({
@@ -124,7 +121,7 @@ const releaseCatalog = defineCatalog({
     Configurator: children,
     Tabs: {
       ...children,
-      props: { value: tab, onValueChange: prop.action(tab) },
+      props: { value: selection, onValueChange: prop.action(selection) },
     },
     TabsList: { ...tabsPart, props: label },
     TabsTab: { ...tabsPart, props: { value: text } },
@@ -132,10 +129,10 @@ const releaseCatalog = defineCatalog({
     Select: {
       ...children,
       props: {
-        items: prop.array(environment),
-        value: optionalEnvironment,
+        items: prop.array(text),
+        value: selection,
         open: bool,
-        onValueChange: prop.action(optionalEnvironment),
+        onValueChange: prop.action(selection),
         onOpenChange: prop.action(bool),
       },
     },
@@ -143,7 +140,7 @@ const releaseCatalog = defineCatalog({
     SelectTrigger: selectPart,
     SelectValue: selectPart,
     SelectContent: selectPart,
-    SelectItem: { ...selectPart, props: { value: environment } },
+    SelectItem: { ...selectPart, props: { value: text } },
     Canary: { props: { value: number, onValueChange: prop.action(number) } },
     Approval: { props: { checked: bool, onCheckedChange: prop.action(bool) } },
     Risk: {

@@ -196,26 +196,26 @@ const releaseHost = `import { defineCatalog, prop } from "@ts0/react"
 import { Select } from "@ui-sdk/react/select"
 import { Tabs } from "@ui-sdk/react/tabs"
 
-const label = prop.string()
-const tab = prop.nullable(prop.enum(["configure", "review"]))
-const environment = prop.nullable(prop.enum(["staging", "production"]))
+const text = prop.string()
+const selection = prop.nullable(text)
 const checked = prop.boolean()
 const value = prop.number()
 
-// The full catalog also scopes each Select and Tabs part with within.
+// Reusable controls accept prop.string(); reserve prop.enum() for closed UI
+// variants or dedicated domain components.
 const catalog = defineCatalog({
   components: {
     Tabs: { children: true, props: {
-      value: tab, onValueChange: prop.action(tab),
+      value: selection, onValueChange: prop.action(selection),
     } },
     Select: { children: true, props: {
-      items: prop.array(prop.enum(["staging", "production"])),
-      value: environment, onValueChange: prop.action(environment),
+      items: prop.array(text),
+      value: selection, onValueChange: prop.action(selection),
       open: checked, onOpenChange: prop.action(checked),
     } },
     Canary: { props: { value, onValueChange: prop.action(value) } },
     Approval: { props: { checked, onCheckedChange: prop.action(checked) } },
-    TabsList: { children: true, within: ["Tabs"], props: { "aria-label": label } },
+    TabsList: { children: true, within: ["Tabs"], props: { "aria-label": text } },
   },
 })
 
