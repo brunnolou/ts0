@@ -309,6 +309,9 @@ async function exercise(page) {
   }
   assert.equal(await heading.getAttribute("contenteditable"), null)
   assert.ok((await savedSource(page)).includes(title))
+  await heading.dblclick()
+  assert.equal(await heading.getAttribute("contenteditable"), "plaintext-only")
+  await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByRole("heading", { name: original, exact: true }).waitFor()
   await heading.click()

@@ -67,7 +67,7 @@ function Studio({
     position: JsxElementSpan
     revision: number
     layer: number
-    site?: string
+    site: string
     selectionDismissed?: boolean
   }>()
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -232,25 +232,18 @@ function Studio({
       ? {
           selected: selectedHighlight,
           onHover: (position) => setHovered(position && { position, revision }),
-          onPick: (position, site) => {
+          onPick: (position, site, sameSite) => {
             setHovered(undefined)
             const lastLayer = position.callSites?.length ?? 0
             setPicked((current) => {
-              if (
-                current?.position === position &&
-                current.revision === revision &&
-                current.site === site
-              ) {
-                if (current.layer === lastLayer) {
-                  return current
-                }
-                return {
-                  ...current,
-                  layer: current.layer + 1,
-                  selectionDismissed: false,
-                }
+              const layer =
+                sameSite && current?.revision === revision
+                  ? current.layer + 1
+                  : 0
+              if (layer > lastLayer) {
+                return current
               }
-              return { position, revision, site, layer: 0 }
+              return { position, revision, site, layer }
             })
           },
           onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),

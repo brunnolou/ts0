@@ -34,7 +34,7 @@ type Inspector = {
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
   onHover: (position: JsxElementSpan | undefined) => void
-  onPick: (position: JsxElementSpan, site?: string) => void
+  onPick: (position: JsxElementSpan, site: string, sameSite: boolean) => void
 }
 
 function sameSpan(a: SourceSpan, b: SourceSpan) {
@@ -392,14 +392,15 @@ function useStoryReport(
       }
       const target = markedElement(event)
       const position = hoverElement(target)
-      if (!position) {
+      const site = target?.dataset.storySite
+      if (!position || site === undefined) {
         return
       }
-      const site = target?.dataset.storySite
+      const sameSite = selectedSite === sites.get(site)
       // The second click can edit text once the definition is already selected.
       if (
         event.detail === 2 &&
-        selectedSite === sites.get(site ?? "") &&
+        sameSite &&
         selected?.active &&
         sameSpan(selected.active, position) &&
         target instanceof HTMLElement &&
@@ -417,7 +418,7 @@ function useStoryReport(
         inspector.onEditingChange(true)
         return
       }
-      inspector.onPick(position, site)
+      inspector.onPick(position, site, sameSite)
     },
   }
 
