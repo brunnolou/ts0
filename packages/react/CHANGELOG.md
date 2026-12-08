@@ -1,0 +1,9 @@
+# @ts0/react
+
+## 0.3.0-beta.1
+
+### Patch Changes
+
+- Release the current ts0 beta, including guest modules and JSX editing, the AI SDK adapter, and the UI SDK component catalog and guest behaviors.
+- Updated dependencies
+  - @ts0/core@0.3.0-beta.1

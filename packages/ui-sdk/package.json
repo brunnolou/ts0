@@ -1,6 +1,6 @@
 {
   "name": "@ts0/ui-sdk",
-  "version": "0.3.0-beta.0",
+  "version": "0.3.0-beta.1",
   "license": "Apache-2.0",
   "description": "Catalog-backed UI SDK components and behaviors for ts0 React views.",
   "repository": {

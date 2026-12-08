@@ -1,6 +1,6 @@
 {
   "name": "@ts0/core",
-  "version": "0.3.0-beta.0",
+  "version": "0.3.0-beta.1",
   "license": "Apache-2.0",
   "description": "Zero-dependency, deterministic, fuel- and memory-metered ts0 (TypeScript-subset) engine.",
   "homepage": "https://github.com/brunnolou/ts0#readme",
