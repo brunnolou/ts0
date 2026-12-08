@@ -1,0 +1,44 @@
+{
+  "name": "ts0",
+  "version": "0.3.0-beta.1",
+  "license": "Apache-2.0",
+  "description": "The official entry point for the ts0 TypeScript runtime.",
+  "homepage": "https://ts0.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunnolou/ts0.git",
+    "directory": "packages/ts0"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "node scripts/check-version.mjs && pnpm build"
+  },
+  "dependencies": {
+    "@ts0/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

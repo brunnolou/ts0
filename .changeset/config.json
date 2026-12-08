@@ -2,6 +2,8 @@
   "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
   "baseBranch": "main",
   "access": "public",
-  "fixed": [["@ts0/core", "@ts0/react", "@ts0/dom", "@ts0/ai", "@ts0/ui-sdk"]],
+  "fixed": [
+    ["ts0", "@ts0/core", "@ts0/react", "@ts0/dom", "@ts0/ai", "@ts0/ui-sdk"]
+  ],
   "privatePackages": { "version": false, "tag": false }
 }

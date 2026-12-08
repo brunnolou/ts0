@@ -1,9 +1,11 @@
 # Releasing ts0
 
 Run `pnpm changeset` in PRs that change what an npm package ships. Select the
-affected packages, bump type, and changelog entry. Changesets versions `core`,
-`react`, `dom`, and `ai` together because their workspace references resolve to
-exact versions. `style` has its own version.
+affected packages, bump type, and changelog entry. Changesets versions `ts0`,
+`@ts0/core`, `@ts0/react`, `@ts0/dom`, `@ts0/ai`, and `@ts0/ui-sdk` together
+because their workspace references resolve to exact versions. `@ts0/style`
+has its own version. The packed consumer check verifies that `ts0` installs
+`@ts0/core` at its own version.
 
 After CI passes on `main`, the release workflow opens or updates the
 **chore: version packages (beta)** PR. Review the versions and changelogs, then merge
@@ -25,12 +27,11 @@ all jobs for that same commit to regenerate its tested tarballs.
 1. In GitHub Actions settings, enable **Allow GitHub Actions to create and
    approve pull requests**. Create a GitHub environment named `npm` and restrict
    it to `main`.
-2. Publish the initial `@ts0/ai` beta from `main` using an npm account with
-   publishing access. Install the workspace with `pnpm install --frozen-lockfile`
-   and confirm the exact `core` and `react` peer versions are available on npm.
-   Then run `pnpm --filter @ts0/ai publish --access public --tag latest`.
-3. Prepare the first version PR with new versions for all five `@ts0/*`
-   packages, including the independently versioned `style` package.
+2. Publish new package names from `main` using an npm account with publishing
+   access. Use the tarballs from the successful CI run and check that each
+   exact workspace dependency is available on npm before publishing it. For
+   `ts0`, publish the matching `@ts0/core` version first.
+3. Prepare the version PR for the packages that need a release.
 4. When that PR is ready to merge, configure an npm Trusted Publisher for each
    package. Use repository `brunnolou/ts0`, calling workflow `ci.yml`, and
    environment `npm`. Enable both **Allow npm publish** and **Allow npm dist-tag**.

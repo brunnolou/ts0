@@ -8,7 +8,7 @@ const snapshotFile = resolve(import.meta.dirname, "api-snapshot.json")
 
 function publishedEntries() {
   const entries = {}
-  for (const pkg of ["core", "react", "dom", "style", "ai", "ui-sdk"]) {
+  for (const pkg of ["core", "ts0", "react", "dom", "style", "ai", "ui-sdk"]) {
     const dir = resolve(import.meta.dirname, "../packages", pkg)
     const manifest = JSON.parse(
       readFileSync(resolve(dir, "package.json"), "utf8")
@@ -82,6 +82,22 @@ function extractApi(entries) {
         publicNames.set(target, `${name}.${symbol.name}`)
       }
     }
+  }
+  const runtime = exportsByEntry.get("ts0")
+  const core = exportsByEntry.get("@ts0/core")
+  if (
+    runtime &&
+    (runtime.length !== core?.length ||
+      runtime.some(
+        (symbol, index) =>
+          symbol.name !== core[index].name ||
+          resolveAlias(checker, symbol) !==
+            resolveAlias(checker, core[index]) ||
+          Boolean(checker.getTypeOnlyAliasDeclaration(symbol)) !==
+            Boolean(checker.getTypeOnlyAliasDeclaration(core[index]))
+      ))
+  ) {
+    throw new Error("ts0 must reexport the root API of @ts0/core.")
   }
 
   return Object.fromEntries(
