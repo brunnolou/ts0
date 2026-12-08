@@ -881,12 +881,77 @@ try {
     "pnpm add @ts0/core"
   )
 
+  const packageRows = page.locator("#packages a[data-package-for]")
+  const highlightedTile = page.locator("#packages svg [data-highlighted]")
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    for (const row of await packageRows.all()) {
+      const id = await row.getAttribute("data-package-for")
+      const roof = page.locator(`#${id} > polygon:last-of-type`)
+      const fill = () => roof.evaluate((el) => getComputedStyle(el).fill)
+      const inactive = await fill()
+      await row.hover()
+      assert.equal(await highlightedTile.getAttribute("id"), id)
+      assert.notEqual(
+        await fill(),
+        inactive,
+        `Highlight fill in ${colorScheme}`
+      )
+      await page.locator("#packages h2").hover()
+      assert.equal(await highlightedTile.count(), 0)
+      assert.equal(await fill(), inactive)
+    }
+  }
+  await packageRows.nth(1).focus()
+  await page.keyboard.press("Shift+Tab")
+  assert.equal(
+    await highlightedTile.getAttribute("id"),
+    await packageRows.first().getAttribute("data-package-for")
+  )
+  await page.emulateMedia({ colorScheme: null })
+
   const systemDark = await browser.newPage({
     javaScriptEnabled: false,
     colorScheme: "dark",
   })
   await systemDark.route("https://ts0.test/**", serveAsset)
   await systemDark.goto("https://ts0.test/")
+  const packagePlan = systemDark.getByRole("img", {
+    name: /package bundle sizes/,
+  })
+  for (const row of await systemDark.locator("#packages a").all()) {
+    const name = (await row.locator("code").innerText()).replace("@ts0/", "")
+    const size = await row.locator(":scope > span").innerText()
+    const block = packagePlan.locator(":scope > g").filter({
+      has: systemDark.getByText(name, { exact: true }),
+    })
+    const sizeLabel = block.locator("text").filter({ hasText: size })
+    assert.ok(
+      await sizeLabel.isVisible(),
+      `Missing visible size on the ${name} block`
+    )
+    const fits = await block.evaluate((tile) => {
+      const frame = tile.querySelector("rect")
+      const bounds = frame.getBBox()
+      const toFrame = frame.getCTM().inverse()
+      return [...tile.querySelectorAll("text")].every((label) => {
+        const box = label.getBBox()
+        const matrix = toFrame.multiply(label.getCTM())
+        return [box.x, box.x + box.width].every((x) =>
+          [box.y, box.y + box.height].every((y) => {
+            const point = new DOMPoint(x, y).matrixTransform(matrix)
+            return (
+              point.x > bounds.x &&
+              point.x < bounds.x + bounds.width &&
+              point.y > bounds.y &&
+              point.y < bounds.y + bounds.height
+            )
+          })
+        )
+      })
+    })
+    assert.ok(fits, `Label overflows the ${name} block`)
+  }
   assert.equal(
     await systemDark
       .locator("body")

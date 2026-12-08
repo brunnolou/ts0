@@ -1,4 +1,5 @@
 import { BrandSvgText, BrandText, Logo } from "./brand"
+import { packageTreemap, type BundleSize } from "./package-treemap"
 import type { ReactNode } from "react"
 
 type PlateProps = {
@@ -7,6 +8,7 @@ type PlateProps = {
   width: number
   depth: number
   height: number
+  id?: string
   tone?: "accent" | "runtime"
   children?: ReactNode
 }
@@ -17,6 +19,7 @@ function Plate({
   width: w,
   depth: d,
   height: h,
+  id,
   tone,
   children,
 }: PlateProps) {
@@ -34,9 +37,10 @@ function Plate({
         : ["fill-shade", "fill-edge", "fill-face"]
   return (
     <g
+      id={id}
       strokeLinejoin="round"
       strokeWidth="1.25"
-      className={tone ? "stroke-accent" : "stroke-ink"}
+      className={`${tone ? "stroke-accent" : "stroke-ink"}${id ? " data-highlighted:package-tile-highlight" : ""}`}
     >
       <polygon
         points={[e, c, corner(w, d), corner(0, d)].join(" ")}
@@ -239,91 +243,95 @@ function ExplodedDiagram() {
   )
 }
 
-const buildings = [
-  { name: "core", x: 12, y: 12, w: 104, d: 90, h: 50 },
-  { name: "react", x: 135, y: 12, w: 96, d: 90, h: 32 },
-  { name: "dom", x: 12, y: 121, w: 104, d: 84, h: 26 },
-  { name: "style", x: 135, y: 121, w: 96, d: 84, h: 18 },
-]
-
-function PackagePlan() {
-  const ox = 250,
-    oy = 96
+function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
+  const { width, depth, tiles } = packageTreemap(packages)
+  const rim = 4
+  const slab = 6
+  const padding = 12
+  const top = Math.min(-rim, ...tiles.map((t) => (t.x + t.y) / 2 - t.height))
+  const frame = [
+    -depth - 2 * rim - padding,
+    top - padding,
+    width + depth + 4 * rim + 2 * padding,
+    (width + depth) / 2 + rim + slab - top + 2 * padding,
+  ]
   return (
     <svg
-      viewBox="0 0 540 358"
+      viewBox={frame.join(" ")}
       role="img"
       aria-labelledby="package-plan-title package-plan-desc"
-      className="h-auto w-full"
+      className="block h-auto w-full"
     >
-      <title id="package-plan-title">Five ts0 packages</title>
+      <title id="package-plan-title">ts0 package bundle sizes</title>
       <desc id="package-plan-desc">
-        Core runs guest source, React streams views, DOM scopes patches, and
-        Style validates CSS. AI is an optional adapter for Core and React.
+        Each block shows its package name and incremental gzip-9 size in bytes.
+        Its volume is proportional to that size.
       </desc>
-      <Plate x={ox} y={oy} width={244} depth={218} height={8}>
-        <path
-          d="M0 111h244M125 0v218"
-          className="stroke-muted"
-          fill="none"
-          strokeDasharray="3 3"
-        />
-      </Plate>
-      {buildings.map(({ x, y, w, d, h, name }, i) => (
-        <Plate
-          key={name}
-          x={ox + x - y}
-          y={oy + (x + y) / 2 - 8}
-          width={w}
-          depth={d}
-          height={h}
-          tone={i === 0 ? "accent" : undefined}
-        >
-          <rect x="4" y="4" width={w - 8} height={d - 8} fill="none" />
-          <text
-            x={w / 2}
-            y={d / 2 + 6}
-            textAnchor="middle"
-            stroke="none"
-            fill="currentColor"
-            className="font-mono text-[15px] font-bold"
-          >
-            <BrandSvgText>{name}</BrandSvgText>
-          </text>
-          {Array.from({ length: 6 }, (_, j) => (
-            <path key={j} d={`M${9 + j * 4} ${d - 14}v5`} />
-          ))}
-        </Plate>
-      ))}
-      <path
-        d="M317 85l-46 21m91-20 23 30"
-        fill="none"
-        strokeDasharray="3 3"
-        className="stroke-muted"
+      <Plate
+        x={0}
+        y={slab - rim}
+        width={width + 2 * rim}
+        depth={depth + 2 * rim}
+        height={slab}
       />
-      <Plate x={327} y={31} width={103} depth={67} height={16}>
-        <rect x="4" y="4" width="95" height="59" fill="none" />
-        <text
-          x="51.5"
-          y="29"
-          textAnchor="middle"
-          stroke="none"
-          fill="currentColor"
-          className="font-mono text-[15px] font-bold"
-        >
-          ai
-        </text>
-        <text
-          x="51.5"
-          y="47"
-          textAnchor="middle"
-          stroke="none"
-          fill="currentColor"
-          className="font-mono text-[10px]"
-        >
-          optional
-        </text>
-      </Plate>
+      {tiles.map(({ name, gzBytes, x, y, width, depth, height }) => {
+        const inset = Math.min(3, width / 10, depth / 10)
+        const size = `${gzBytes.toLocaleString("en-US")} B`
+        const nameFontSize = Math.min(
+          20,
+          width / (name.length * 0.7 + 0.6),
+          (depth - 2 * inset) * 0.45
+        )
+        const sizeFontSize = Math.min(
+          nameFontSize * 0.55,
+          (width - 4 * inset) / (size.length * 0.7)
+        )
+        return (
+          <Plate
+            key={name}
+            id={`package-tile-${name}`}
+            x={x - y}
+            y={(x + y) / 2}
+            width={width}
+            depth={depth}
+            height={height}
+            tone={name === "core" ? "accent" : undefined}
+          >
+            <title>{`@ts0/${name} · ${size}`}</title>
+            <rect
+              x={inset}
+              y={inset}
+              width={width - inset * 2}
+              height={depth - inset * 2}
+              fill="none"
+              strokeWidth="0.8"
+            />
+            <g
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="currentColor"
+              stroke="none"
+              className="font-mono"
+            >
+              <text
+                x={width / 2}
+                y={depth / 2 - sizeFontSize * 0.72}
+                fontSize={nameFontSize}
+                className="font-bold"
+              >
+                {name}
+              </text>
+              <text
+                x={width / 2}
+                y={depth / 2 + nameFontSize * 0.62}
+                fontSize={sizeFontSize}
+              >
+                {size}
+              </text>
+            </g>
+          </Plate>
+        )
+      })}
     </svg>
   )
 }
