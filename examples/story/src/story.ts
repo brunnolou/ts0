@@ -1,8 +1,15 @@
 import type { CallMetrics, Data } from "@ts0/core"
-import { compileTsxView, formatRenderError, streamTsxView } from "@ts0/react"
+import { formatRenderError, streamTsxView } from "@ts0/react"
 import type { JsxEdit } from "@ts0/core/source"
-import type { Action, TsxChunkSource, ValidatedTreeNode } from "@ts0/react"
-import { catalog } from "./catalog"
+import type {
+  Action,
+  CompiledTsxView,
+  ReactRegistry,
+  TsxChunkSource,
+  ValidatedTreeNode,
+} from "@ts0/react"
+import { compileUiSdkView } from "@ts0/ui-sdk"
+import { catalog, components, storyComponents, ui } from "./catalog"
 import { datasets } from "./datasets"
 import { createGuestCss, InvalidClass } from "./guest-css"
 import { collectGuestFonts } from "./guest-fonts"
@@ -52,6 +59,7 @@ type StoryChange =
   | { element: ElementEdit; module?: string }
 type StoryFrame = {
   readonly tree: StoryTree
+  readonly components: ReactRegistry
   readonly css: string
   readonly fonts: readonly GuestFontId[]
 }
@@ -170,8 +178,19 @@ function trimHistory(revisions: Revision[], at: number): History {
   return { revisions, at }
 }
 
+const limits = { maxSourceLength: 65_536 }
+
 function compileStory(source: string, modules: StoryModules) {
-  return compileTsxView(source, { catalog, modules, jsxCallSites: true })
+  const compiled = compileUiSdkView(source, {
+    ui,
+    modules,
+    limits,
+    jsxCallSites: true,
+  })
+  return {
+    view: compiled.view,
+    components: storyComponents(compiled.components),
+  }
 }
 
 function sourceAt(
@@ -210,10 +229,7 @@ function hasActions(tree: ValidatedTreeNode): boolean {
   )
 }
 
-function initialize(
-  view: ReturnType<typeof compileStory>,
-  savedState?: unknown
-): StoryState {
+function initialize(view: CompiledTsxView, savedState?: unknown): StoryState {
   if (view.initialState === undefined) {
     return emptyState
   }
@@ -281,11 +297,11 @@ async function createStory(
   modules?: StoryModules
 ) {
   const initialModules = modules ? Object.freeze({ ...modules }) : emptyModules
-  let view = compileStory(source, initialModules)
-  const state = initialize(view, savedState)
+  let compiled = compileStory(source, initialModules)
+  const state = initialize(compiled.view, savedState)
   const validateClasses = await createGuestCss()
   let snapshot = {
-    ...(await evaluate(source, initialModules, state, view, 0)),
+    ...(await evaluate(source, initialModules, state, compiled, 0)),
     history: synced(
       saved ?? {
         revisions: [{ ...revisionSources(source, initialModules), state }],
@@ -322,7 +338,7 @@ async function createStory(
     source: string,
     moduleSources: StoryModules,
     state: StoryState,
-    view: ReturnType<typeof compileStory>,
+    { view, components }: ReturnType<typeof compileStory>,
     revision: number,
     changes?: ReadonlySet<string>
   ) {
@@ -344,11 +360,23 @@ async function createStory(
       modules: Object.keys(moduleSources),
       state,
       tree,
+      components,
       ...(await admitStyles(tree)),
       renderMs,
       metrics,
       revision,
-      sourceOf: view.sourceOf,
+      sourceOf(node: StoryTree) {
+        const origin = view.sourceOf(node)
+        if (
+          origin?.module === undefined ||
+          Object.hasOwn(moduleSources, origin.module)
+        ) {
+          return origin
+        }
+        // Generated part renderers have no editable file in the story.
+        const [usage, ...callSites] = origin.callSites ?? []
+        return usage && { ...usage, callSites }
+      },
       changes,
     }
   }
@@ -381,13 +409,13 @@ async function createStory(
     const base = snapshot
     try {
       const nextView = compileStory(nextSource, moduleSources)
-      const fresh = initialize(nextView)
+      const fresh = initialize(nextView.view)
       const revision = base.revision + 1
       let mergedView: Awaited<ReturnType<typeof evaluate>> | undefined
-      if (edit && nextView.initialState && view.initialState) {
+      if (edit && nextView.view.initialState && compiled.view.initialState) {
         try {
           const merged = admitGuestState(
-            nextView.restoreState(mergeState(base.state, fresh))
+            nextView.view.restoreState(mergeState(base.state, fresh))
           )
           if (JSON.stringify(merged) !== JSON.stringify(fresh)) {
             mergedView = await evaluate(
@@ -412,6 +440,7 @@ async function createStory(
       // Kept state is compared on screen, fresh state against default views.
       let baseline = kept ? base.tree : initialTree
       if (edit && baseline === undefined) {
+        const { view } = compiled
         try {
           // A restored report may have saved filters. Compare the default views.
           baseline =
@@ -429,7 +458,12 @@ async function createStory(
       const current = () => snapshot === base
       return {
         ok: true as const,
-        frame: { tree: next.tree, css: next.css, fonts: next.fonts },
+        frame: {
+          tree: next.tree,
+          components: next.components,
+          css: next.css,
+          fonts: next.fonts,
+        },
         current,
         commit(): StoryResult {
           if (!current()) {
@@ -449,7 +483,7 @@ async function createStory(
             ],
             at + 1
           )
-          view = nextView
+          compiled = nextView
           initialTree = kept ? undefined : next.tree
           if (edit?.assistant) {
             seen = {
@@ -593,7 +627,7 @@ async function createStory(
           const revision = snapshot.revision + 1
           let next: Awaited<ReturnType<typeof evaluate>>
           try {
-            const state = initialize(nextView, revisions[index].state)
+            const state = initialize(nextView.view, revisions[index].state)
             next = await evaluate(
               source,
               moduleSources,
@@ -605,12 +639,12 @@ async function createStory(
             next = await evaluate(
               source,
               moduleSources,
-              initialize(nextView),
+              initialize(nextView.view),
               nextView,
               revision
             )
           }
-          view = nextView
+          compiled = nextView
           initialTree = undefined
           publish({
             ...next,
@@ -696,17 +730,22 @@ async function createStory(
 
   function dispatch(revision: number, action: Action) {
     return enqueue<StoryResult | undefined>(async () => {
-      if (snapshot.revision !== revision || view.reducer === undefined) {
+      if (
+        snapshot.revision !== revision ||
+        compiled.view.reducer === undefined
+      ) {
         return
       }
       try {
-        const nextState = admitGuestState(view.reducer(snapshot.state, action))
+        const nextState = admitGuestState(
+          compiled.view.reducer(snapshot.state, action)
+        )
         publish({
           ...(await evaluate(
             snapshot.source,
             snapshot.moduleSources,
             nextState,
-            view,
+            compiled,
             revision,
             snapshot.changes
           )),
@@ -721,24 +760,60 @@ async function createStory(
 
   // Frames of a source that is still arriving. They never reach the snapshot.
   async function* preview(chunks: TsxChunkSource, signal: AbortSignal) {
-    for await (const event of streamTsxView(chunks, {
+    const modules = snapshot.moduleSources
+    let source = ""
+    async function* capture(activeSignal: AbortSignal) {
+      for await (const chunk of typeof chunks === "function"
+        ? chunks(activeSignal)
+        : chunks) {
+        source += chunk.slice(0, limits.maxSourceLength + 1 - source.length)
+        yield chunk
+      }
+    }
+
+    async function frame(tree: StoryTree, registry: ReactRegistry) {
+      // A frame with a rejected class keeps the accepted CSS and requests no fonts.
+      const styles = await admitStyles(tree).catch(() => ({
+        css: snapshot.css,
+        fonts: [],
+      }))
+      return { tree, components: registry, ...styles }
+    }
+
+    for await (const event of streamTsxView(capture, {
       catalog,
-      modules: snapshot.moduleSources,
+      modules,
+      limits,
       jsxCallSites: true,
       data,
       pending: "Pending",
       signal,
     })) {
+      let next: StoryFrame | undefined
       if (event.type === "frame" || event.type === "view") {
-        // A frame with a rejected class keeps the accepted CSS and requests no fonts.
-        const styles = await admitStyles(event.tree).catch(() => ({
-          css: snapshot.css,
-          fonts: [],
-        }))
-        if (signal.aborted) {
-          return
+        next = await frame(event.tree, components)
+      } else if (
+        event.type === "error" &&
+        event.error.code === "UNKNOWN_IMPORT" &&
+        source.includes("@ts0/ui-sdk/guest")
+      ) {
+        // Guest part registration needs the complete source and its own registry.
+        try {
+          const compiled = compileStory(source, modules)
+          const { view } = compiled
+          const tree = view.initialState
+            ? view.render(data, initialize(view))
+            : view.render(data)
+          next = await frame(tree, compiled.components)
+        } catch {
+          // Keep the last frame. The write reports admission errors.
         }
-        yield { tree: event.tree, ...styles }
+      }
+      if (signal.aborted) {
+        return
+      }
+      if (next) {
+        yield next
       }
     }
   }
@@ -808,7 +883,7 @@ async function createStory(
 
 type Story = Awaited<ReturnType<typeof createStory>>
 type StorySnapshot = ReturnType<Story["read"]>
-type StoryTree = ReturnType<ReturnType<typeof compileStory>["render"]>
+type StoryTree = ReturnType<CompiledTsxView["render"]>
 type StoryDirectResult =
   (Extract<StoryResult, { ok: true }> & { edit: JsxEdit }) | StoryFailure
 

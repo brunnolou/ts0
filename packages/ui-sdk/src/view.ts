@@ -137,11 +137,12 @@ function compileView(
     ui !== undefined &&
     (options.allow !== undefined ||
       options.components !== undefined ||
-      options.behaviors !== undefined)
+      options.behaviors !== undefined ||
+      options.extra !== undefined)
   ) {
     throw new Ts0Error(
       "INVALID_INPUT",
-      "ui cannot be combined with allow, components, or behaviors."
+      "ui cannot be combined with allow, components, behaviors, or extra."
     )
   }
   const builtins =

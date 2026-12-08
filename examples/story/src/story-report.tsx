@@ -15,7 +15,6 @@ import type {
   KeyboardEvent,
   MouseEvent,
 } from "react"
-import { components } from "./components"
 import { loadGuestFonts } from "./guest-fonts"
 import { errorText } from "./story"
 import type { Story, StoryError, StorySnapshot } from "./story"
@@ -140,7 +139,7 @@ function useStoryReport(
   } | null>(null)
   const errorReports = useRef(0)
   const { revision } = snapshot
-  const { tree, changes, sourceOf } = snapshot
+  const { tree, changes, sourceOf, components } = snapshot
   // A streamed frame is shown in place of the report, inert and unmarked.
   const frame = draft?.frame
   const drafting = frame !== undefined
@@ -213,7 +212,7 @@ function useStoryReport(
   const { preview, sites } = useMemo(() => {
     const sites: StorySites = new Map()
     if (frame) {
-      return { preview: renderTree(frame.tree, components), sites }
+      return { preview: renderTree(frame.tree, frame.components), sites }
     }
     const rendered = renderTree(tree, components, {
       onError: ({ code, message, span }) =>
@@ -242,7 +241,7 @@ function useStoryReport(
       preview: markStoryTree(tree, rendered, changes, sourceOf, sites),
       sites,
     }
-  }, [frame, tree, changes, sourceOf, story, revision, report])
+  }, [frame, tree, components, changes, sourceOf, story, revision, report])
 
   function hoverElement(element: HTMLElement | SVGElement | null) {
     if (hovered.current !== element) {

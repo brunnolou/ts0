@@ -1,8 +1,7 @@
 import { renderTree } from "@ts0/react"
-import type { Props } from "../src/catalog"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import { components } from "../src/components"
+import { components } from "../src/catalog"
 import { persist, restore, storageKey } from "../src/storage"
 import { createStory, seedSource } from "../src/story"
 
@@ -34,7 +33,7 @@ describe("guest state admission", () => {
     ],
     [
       "",
-      '<div><Button onPress={{type: "advance"}}>Advance</Button></div>',
+      '<div><Button onClick={{type: "advance"}}>Advance</Button></div>',
       "INVALID_STATE_EXPORTS",
       "Views with action handlers",
     ],
@@ -220,7 +219,11 @@ describe("guest state admission", () => {
     })
     const report = vi.fn()
     let invoke!: (value: string) => void
-    const capture = ({ onValueChange }: Props<"Select">) => {
+    const capture = ({
+      onValueChange,
+    }: {
+      onValueChange: (value: string) => void
+    }) => {
       invoke = onValueChange
       return null
     }

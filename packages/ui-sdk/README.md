@@ -65,6 +65,10 @@ import { Button } from "@/components/ui/button"
 const ui = createUiSdkCatalog({ allow: ["Button"], components: { Button } })
 ```
 
+Use `extra` to add host components or intrinsic tag wrappers by name. Each
+entry supplies a `{ schema, component }` pair. Extra names must be distinct
+from UI SDK parts.
+
 ## Define a guest primitive
 
 `@ts0/ui-sdk/guest` is a virtual module available inside guest source. Use

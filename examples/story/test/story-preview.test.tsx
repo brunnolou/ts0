@@ -3,9 +3,8 @@ import type { UIMessage } from "ai"
 import { isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import { catalog } from "../src/catalog"
+import { catalog, components } from "../src/catalog"
 import { storySelection, userParts } from "../src/chat-selection"
-import { components } from "../src/components"
 import { datasets } from "../src/datasets"
 import { createStory, seedSource } from "../src/story"
 import type { StoryTree } from "../src/story"
@@ -96,6 +95,55 @@ describe("streamed report previews", () => {
     const markup = renderToStaticMarkup(renderTree(tree, components))
     expect(markup).toContain("The hours after sunset")
     expect(markup.match(/class="story-pending"/g)).toHaveLength(pending)
+  })
+
+  it("renders guest-defined parts in completed drafts and carries their registry through review and history", async () => {
+    const story = await createStory("export const View = () => <p>Original</p>")
+    const original = story.read()
+    const preview = createStoryPreview(story)
+    const source = `
+      import { createParts, definePrimitive } from "@ts0/ui-sdk/guest"
+
+      export const status = () => definePrimitive({
+        name: "story-status",
+        state: () => ({}),
+        api: () => ({}),
+        slots: slot => ({ root: slot({ attrs: () => ({ role: "status" }) }) }),
+      })
+
+      export function View() {
+        const Status = createParts(status, { root: "span" })
+        return <p><Status.Root className="font-semibold">Ready</Status.Root></p>
+      }
+    `
+    await stream(preview, source)
+    const draft = preview.read()?.frame
+    expect(draft).toBeDefined()
+    const markup = (frame: NonNullable<typeof draft>) =>
+      renderToStaticMarkup(renderTree(frame.tree, frame.components))
+    expect(markup(draft!)).toMatch(/<span[^>]*role="status"[^>]*>Ready<\/span>/)
+    expect(markup(draft!)).toContain('class="guest:font-semibold"')
+    expect(story.read()).toBe(original)
+    await story.readForModel(true)
+    const proposal = await story.propose({ source }, "Add a status")
+    if (!proposal.ok) {
+      throw new Error(proposal.error.message)
+    }
+    expect(markup(proposal.frame)).toBe(markup(draft!))
+    expect(await proposal.apply()).toMatchObject({ ok: true })
+    const accepted = story.read()
+    expect(accepted.components).toBe(proposal.frame.components)
+    const part = findAll(accepted.tree, "Status$Root")[0]
+    const origin = accepted.sourceOf(part)
+    expect(origin).toBeDefined()
+    expect(inspectElement(accepted, origin!)?.targets.at(-1)).toMatchObject({
+      element: { name: "Status.Root" },
+      text: { value: "Ready" },
+    })
+    expect(await story.undo()).toMatchObject({ ok: true })
+    expect(markup(story.read())).toContain("Original")
+    expect(await story.redo()).toMatchObject({ ok: true })
+    expect(markup(story.read())).toBe(markup(draft!))
   })
 
   it("never persists or dispatches a preview, and admits the final write through the tools", async () => {

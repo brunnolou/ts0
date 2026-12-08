@@ -2,11 +2,10 @@ import { actionFor, renderTree } from "@ts0/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { storyPrompt } from "../server/chat"
-import { catalog, listComponents } from "../src/catalog"
-import { components } from "../src/components"
+import { catalog, components, listComponents } from "../src/catalog"
 import { datasets } from "../src/datasets"
 import { htmlTags, svgTags, voidTags } from "../src/intrinsic-tags"
-import { createStory } from "../src/story"
+import { createStory, seedSource } from "../src/story"
 import type { StoryTree } from "../src/story"
 import { changedLines, markStoryTree } from "../src/story-changes"
 import { executeTool } from "../src/story-tools"
@@ -59,6 +58,7 @@ describe("Story Studio", () => {
     expect(markup).toContain("When the city can’t cool down")
     expect(markup).toContain("Illustrative data")
     expect(markup).toContain("District observations")
+    expect(markup).toContain('<div class="step-stack"><section')
     expect(
       find(tree, "Scrolly")?.children.filter(
         (child) => typeof child !== "string" && child.type === "Step"
@@ -74,6 +74,55 @@ describe("Story Studio", () => {
     expect(
       Math.round((100 * metrics.peakMemory) / metrics.maxMemory)
     ).toBeLessThanOrEqual(63)
+  })
+
+  it("renders additional UI SDK families alongside the seed report", async () => {
+    const source = seedSource.replace(
+      "<Masthead />",
+      `
+      <Masthead />
+      <Tabs defaultValue="overview" className="mb-4">
+        <TabsList aria-label="Report tabs">
+          <TabsTab value="overview">Overview</TabsTab>
+          <TabsTab value="details">Details</TabsTab>
+        </TabsList>
+        <TabsPanel value="overview">
+          <Accordion defaultValue={["methods"]}>
+            <AccordionItem value="methods">
+              <AccordionHeader>
+                <AccordionTrigger>Methods</AccordionTrigger>
+              </AccordionHeader>
+              <AccordionPanel>About the observations</AccordionPanel>
+            </AccordionItem>
+          </Accordion>
+          <Dialog>
+            <DialogTrigger>Read notes</DialogTrigger>
+            <DialogContent><DialogTitle>Notes</DialogTitle></DialogContent>
+          </Dialog>
+        </TabsPanel>
+        <TabsPanel value="details">Details panel</TabsPanel>
+      </Tabs>
+    `
+    )
+    const { tree, components, css } = (await createStory(source)).read()
+    const html = renderToStaticMarkup(renderTree(tree, components))
+    for (const slot of [
+      "tabs-tab",
+      "accordion-trigger",
+      "dialog-trigger",
+      "switch",
+    ]) {
+      expect(html).toContain(`data-slot="${slot}"`)
+    }
+    for (const name of ["BarChart", "DataTable", "Scrolly"]) {
+      expect(find(tree, name)).toBeDefined()
+    }
+    expect(html).toContain("About the observations")
+    expect(html).toContain('class="guest:mb-4"')
+    expect(css).toContain(".story-preview .guest\\:mb-4")
+    expect(Object.keys(catalog.imports)).toHaveLength(
+      listComponents().length + 361
+    )
   })
 
   it("defines the report's components as guest code in streaming order", async () => {
@@ -538,8 +587,17 @@ function CoolingSites({ latest }) {
 
   it("derives the tool and prompt descriptions from the allowed tags", async () => {
     const lines = listComponents()
-    expect(lines.map((line) => /^<(\w+)/.exec(line)?.[1])).toEqual(
-      Object.keys(catalog.imports).filter((name) => name !== "Pending")
+    expect(lines.map((line) => /^<(\w+)/.exec(line)?.[1]).sort()).toEqual(
+      [
+        ...htmlTags,
+        ...svgTags,
+        "BarChart",
+        "LineChart",
+        "ScatterChart",
+        "DataTable",
+        "Scrolly",
+        "Step",
+      ].sort()
     )
     expect(lines.find((line) => line.startsWith("<DataTable "))).toContain(
       "rowKey={field}"
@@ -547,15 +605,6 @@ function CoolingSites({ latest }) {
     expect(lines.find((line) => line.startsWith("<Scrolly "))).toContain(
       "figure and Step"
     )
-    expect(lines.find((line) => line.startsWith("<Slider "))).toContain(
-      "onValueChange={{ type, payload? }}>children</Slider> onValueChange passes the slider's numeric value."
-    )
-    expect(lines).toContain(
-      "<SelectItem value={string}>children</SelectItem> Use inside Select."
-    )
-    expect(
-      lines.find((line) => line.startsWith("<SegmentedControl "))
-    ).toContain("value={string | null}")
     expect(lines.find((line) => line.startsWith("<path "))).toMatch(
       /fill=\{colour\?\}.* d=\{path data such as M0 10 L20 4 Z\}>title and desc<\/path> Use inside svg\.$/
     )
@@ -576,6 +625,9 @@ function CoolingSites({ latest }) {
       "initialState({ datasets }) and reducer(state, action)"
     )
     expect(prompt).toContain("action.value comes from the control")
+    expect(prompt).toContain("54 UI SDK families (360 parts)")
+    expect(prompt).toContain("@ts0/ui-sdk/guest")
+    expect(prompt).toContain("createParts(factory")
     expect(prompt).toContain(
       "Bind Select value, open and query to guest state through onValueChange, onOpenChange and onQueryChange"
     )
@@ -586,6 +638,19 @@ function CoolingSites({ latest }) {
         expect.stringContaining(displayOnly),
         ...svgGuidance,
       ]),
+    })
+    expect(executeTool(story, "list_components", { prefix: "Tabs" })).toEqual({
+      components: {
+        Tabs: catalog.componentOf("Tabs"),
+        TabsIndicator: catalog.componentOf("TabsIndicator"),
+        TabsList: catalog.componentOf("TabsList"),
+        TabsPanel: catalog.componentOf("TabsPanel"),
+        TabsTab: expect.objectContaining({
+          within: ["TabsList"],
+          props: expect.objectContaining({ value: expect.any(Object) }),
+        }),
+        TabsTabIcon: catalog.componentOf("TabsTabIcon"),
+      },
     })
     for (const tag of [...htmlTags, ...svgTags]) {
       expect(prompt).toContain(`<${tag}>`)

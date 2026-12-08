@@ -1,5 +1,5 @@
 import type { z } from "zod"
-import { listComponents } from "./catalog"
+import { describeComponents, listComponents } from "./catalog"
 import { describeDataset, listDatasets } from "./datasets"
 import { classRules } from "./guest-class-rules"
 import { sourceAt, storyFailure, unknownStoryModule } from "./story"
@@ -134,20 +134,24 @@ function executeTool(
         describeDataset(name)
       )
     case "list_components":
-      return run(toolDefinitions[name].inputSchema, () => ({
-        components: listComponents(),
-        notes: [
-          ...guestComponentGuidance,
-          "A ? suffix marks an optional prop. Use JSX key for mapped children.",
-          "Keep existing JSX keys when editing report blocks so the preview can highlight changes.",
-          ...guestStateGuidance,
-          ...classRules,
-          ...svgGuidance,
-          "Charts take flat rows. Set x and y to field names. For multiple series pass y field names in series. highlight compares against String(row[x]).",
-          "Put one figure and Step children inside Scrolly. Set value to the active Step id.",
-          "DataTable expects already sorted rows. Set sort to a field:asc or field:desc string and choose the direction in the reducer.",
-        ],
-      }))
+      return run(toolDefinitions[name].inputSchema, ({ prefix }) =>
+        prefix
+          ? { components: describeComponents(prefix) }
+          : {
+              components: listComponents(),
+              notes: [
+                ...guestComponentGuidance,
+                "A ? suffix marks an optional prop. Use JSX key for mapped children.",
+                "Keep existing JSX keys when editing report blocks so the preview can highlight changes.",
+                ...guestStateGuidance,
+                ...classRules,
+                ...svgGuidance,
+                "Charts take flat rows. Set x and y to field names. For multiple series pass y field names in series. highlight compares against String(row[x]).",
+                "Put one figure and Step children inside Scrolly. Set value to the active Step id.",
+                "DataTable expects already sorted rows. Set sort to a field:asc or field:desc string and choose the direction in the reducer.",
+              ],
+            }
+      )
     default:
       return storyFailure("UNKNOWN_TOOL", "This tool is unavailable.")
   }
