@@ -110,6 +110,19 @@ async function verifyHybridEdit(page) {
   const status = demo.getByRole("status")
 
   await primary.waitFor()
+  const [sourceBox, guestBox, inspectorBox] = await Promise.all([
+    source.boundingBox(),
+    guest.boundingBox(),
+    inspector.boundingBox(),
+  ])
+  assert(
+    sourceBox &&
+      guestBox &&
+      inspectorBox &&
+      sourceBox.x < guestBox.x &&
+      guestBox.x < inspectorBox.x,
+    "Direct editing demo should place source left, guest center, inspector right"
+  )
   assert.equal(
     await guest.getByRole("article", { name: "Field notes" }).count(),
     1
@@ -512,6 +525,42 @@ try {
       .click()
   assert.equal(await page.locator("#backend > article").count(), 3)
   assert.equal(await page.locator("#frontend > article").count(), 5)
+  const [frontendBox, backendBox] = await Promise.all([
+    page.locator("#frontend").boundingBox(),
+    page.locator("#backend").boundingBox(),
+  ])
+  assert(
+    frontendBox &&
+      backendBox &&
+      backendBox.y >= frontendBox.y + frontendBox.height - 1,
+    "Frontend and Backend example sections should stack in one column"
+  )
+  const pageBg = await page
+    .locator("body")
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  for (const id of ["frontend", "backend"]) {
+    const style = await page.locator(`#${id} > h3`).evaluate((el) => {
+      const computed = getComputedStyle(el)
+      return {
+        position: computed.position,
+        top: computed.top,
+        backgroundColor: computed.backgroundColor,
+      }
+    })
+    assert.deepEqual(style, {
+      position: "sticky",
+      top: "0px",
+      backgroundColor: pageBg,
+    })
+  }
+  const [sortCodeBox, sortTableBox] = await Promise.all([
+    page.locator('#sort [aria-label="Guest source"]').boundingBox(),
+    page.getByRole("table", { name: "Account queue" }).boundingBox(),
+  ])
+  assert(
+    sortCodeBox && sortTableBox && sortCodeBox.x < sortTableBox.x,
+    "Stage examples should keep guest source on the left"
+  )
   const accountRows = page
     .getByRole("table", { name: "Account queue" })
     .locator("tbody tr")

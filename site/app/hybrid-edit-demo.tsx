@@ -655,13 +655,50 @@ function HybridEditDemo({ example }: { example: LabExample }) {
 
   return (
     <div>
-      <div className="grid @min-[34rem]/example:grid-cols-[1.15fr_1fr]">
+      <div className="grid items-stretch @min-[46rem]/example:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] @min-[64rem]/example:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+        <Tabs
+          role="region"
+          aria-label="Live TSX source"
+          value={file}
+          onValueChange={setFile}
+          className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4] @min-[46rem]/example:row-span-2 @min-[64rem]/example:row-span-1"
+        >
+          <TabsList
+            aria-label="Guest source"
+            className="flex border-b border-white/15"
+          >
+            {(["page", sectionModule] as const).map((id) => (
+              <TabsTab key={id} value={id} className={sourceTab}>
+                <code>{fileName(id)}</code>
+                <span className="text-[#c2c7d4]">
+                  {id === "page" ? "Page" : "Shared module"}
+                </span>
+              </TabsTab>
+            ))}
+          </TabsList>
+          {(["page", sectionModule] as const).map((id) => (
+            <TabsPanel
+              key={id}
+              value={id}
+              className="min-h-48 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+            >
+              <SourceLines
+                source={revision.sources[id]}
+                active={
+                  sourceHighlight?.file === id
+                    ? sourceHighlight.element
+                    : undefined
+                }
+              />
+            </TabsPanel>
+          ))}
+        </Tabs>
         <div
           ref={preview}
           role="region"
           aria-label="Guest output"
           data-inspecting={inspect ? "" : undefined}
-          className={previewStyle}
+          className={`${previewStyle} border-t border-rule @min-[46rem]/example:border-t-0 @min-[46rem]/example:border-l`}
           onClick={inspect ? (event) => selectElement(event.target) : undefined}
           onPointerMove={
             inspect ? (event) => hover(markedElement(event.target)) : undefined
@@ -683,7 +720,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         </div>
         <aside
           aria-label="Host inspector"
-          className="min-w-0 border-t border-rule bg-face p-4 sm:p-5 @min-[34rem]/example:border-t-0 @min-[34rem]/example:border-l"
+          className="min-w-0 border-t border-rule bg-face p-4 sm:p-5 @min-[46rem]/example:border-l @min-[64rem]/example:border-t-0"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h5 className="text-sm font-semibold">Host inspector</h5>
@@ -743,43 +780,6 @@ function HybridEditDemo({ example }: { example: LabExample }) {
           </div>
         </aside>
       </div>
-      <Tabs
-        role="region"
-        aria-label="Live TSX source"
-        value={file}
-        onValueChange={setFile}
-        className="min-w-0 bg-[#1d2027] text-[#eceef4]"
-      >
-        <TabsList
-          aria-label="Guest source"
-          className="flex border-b border-white/15"
-        >
-          {(["page", sectionModule] as const).map((id) => (
-            <TabsTab key={id} value={id} className={sourceTab}>
-              <code>{fileName(id)}</code>
-              <span className="text-[#c2c7d4]">
-                {id === "page" ? "Page" : "Shared module"}
-              </span>
-            </TabsTab>
-          ))}
-        </TabsList>
-        {(["page", sectionModule] as const).map((id) => (
-          <TabsPanel
-            key={id}
-            value={id}
-            className="min-h-48 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-          >
-            <SourceLines
-              source={revision.sources[id]}
-              active={
-                sourceHighlight?.file === id
-                  ? sourceHighlight.element
-                  : undefined
-              }
-            />
-          </TabsPanel>
-        ))}
-      </Tabs>
       <p
         role="status"
         className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6"
