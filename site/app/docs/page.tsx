@@ -172,8 +172,8 @@ const result = streamText({
   },
   {
     name: "react-controls",
-    title: "Use controlled React components",
-    body: "Register UI SDK components in a React catalog. Declare controlled props such as value and open and pair them with prop.action() callbacks. The guest reducer owns the values and the UI SDK handles keyboard and focus behavior.",
+    title: "Use UI SDK components and custom behaviors",
+    body: "Register `@ui-sdk/react` components directly in a `@ts0/react` catalog, or wrap `@ui-sdk/core` behaviors such as `createGridFocus` and `createReorder` into reusable host primitives. Declare controlled props paired with `prop.action()` callbacks. UI SDK handles focus, keyboard navigation, ARIA, and drag drafts on the host. The guest reducer owns domain values and rules.",
     code: 'import { compileTsxView, defineCatalog, prop, Ts0View } from "@ts0/react"\nimport { Switch } from "@ui-sdk/react/switch"\n\nconst catalog = defineCatalog({\n  components: { Switch: { props: {\n    "aria-label": prop.string(),\n    checked: prop.boolean(),\n    onCheckedChange: prop.action(prop.boolean()),\n  } } }\n})\nconst view = compileTsxView(source, { catalog })\nconst control = <Ts0View view={view} data={data} components={{ Switch }} />',
   },
 ]
@@ -200,10 +200,17 @@ export default function Docs() {
           Examples below use the workspace packages. Async and durable execution
           are previews. Try the{" "}
           <a
-            href="/#picker"
+            href="/#ui-sdk"
             className="text-accent underline underline-offset-2"
           >
-            region picker
+            UI SDK behavior demo
+          </a>
+          {", read the "}
+          <a
+            href="/ui-sdk/"
+            className="text-accent underline underline-offset-2"
+          >
+            UI SDK deep dive
           </a>
           {", "}
           <a
@@ -273,6 +280,20 @@ export default function Docs() {
                         <code key={index}>{part}</code>
                       )
                     )}
+                  {g.name === "react-controls" && (
+                    <>
+                      {" "}
+                      Read the{" "}
+                      <a
+                        href="/ui-sdk/"
+                        className="text-accent underline underline-offset-2"
+                      >
+                        UI SDK deep dive
+                      </a>{" "}
+                      for catalog adapters, custom behaviors, testing, and{" "}
+                      <code>createAgent()</code>.
+                    </>
+                  )}
                 </p>
                 {[
                   ...(g.guest ?? []).map((snippet) => ({

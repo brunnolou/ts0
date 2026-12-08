@@ -1,7 +1,6 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
-import type { CatalogRegistry } from "@ts0/react"
 import { type LabExample, widgets } from "./examples"
 import { control, panel, panelHeading, Stage, type Run } from "./lab-stage"
 
@@ -169,61 +168,50 @@ function DashboardDemo({ example }: { example: LabExample }) {
   )
 }
 
-const regions = ["Americas", "Europe", "Pacific"] as const
-const pickerData = { regions }
+const ready = "Ready · 0 guest calls during focus/drag previews"
 
-function PickerDemo({ example }: { example: LabExample }) {
-  const [picker, setPicker] = useState<ReactNode>(null)
+function PriorityQueueDemo({ example }: { example: LabExample }) {
+  const [queue, setQueue] = useState<ReactNode>(null)
+  const [status, setStatus] = useState(ready)
   async function run({ source, fromEditor, signal, reportIssue, ts0 }: Run) {
-    const [{ compileTsxView, defineCatalog, prop, Ts0View }, sdk] =
-      await Promise.all([import("@ts0/react"), import("@ui-sdk/react/select")])
+    const [
+      { compileTsxView },
+      { priorityCatalog, priorityComponents, priorityData },
+      { GuestView, fieldOf },
+    ] = await Promise.all([
+      import("@ts0/react"),
+      import("./ui-sdk/catalogs"),
+      import("./ui-sdk/guest-view"),
+    ])
     signal.throwIfAborted()
-    const region = prop.nullable(prop.enum(regions))
-    const catalog = defineCatalog({
-      components: {
-        Select: {
-          props: {
-            value: region,
-            open: prop.boolean(),
-            onValueChange: prop.action(region),
-            onOpenChange: prop.action(prop.boolean()),
-          },
-          children: true,
-        },
-        SelectLabel: { children: true },
-        SelectTrigger: { children: true },
-        SelectValue: { props: { placeholder: prop.string() } },
-        SelectContent: {
-          props: { keepMounted: prop.boolean() },
-          children: true,
-        },
-        SelectItem: { props: { value: prop.enum(regions) }, children: true },
-      },
-    })
-    const components = {
-      Select: sdk.Select<(typeof regions)[number]>,
-      SelectLabel: sdk.SelectLabel,
-      SelectTrigger: sdk.SelectTrigger,
-      SelectValue: sdk.SelectValue,
-      SelectContent: sdk.SelectContent,
-      SelectItem: sdk.SelectItem,
-    } satisfies CatalogRegistry<typeof catalog>
-    // Ts0View runs the reducer and render inside React, so only the compile is
-    // timed here.
-    const view = ts0("Compile", () => compileTsxView(source, { catalog }))
-    if (fromEditor) {
-      if (view.initialState) {
-        view.render(pickerData, view.initialState(pickerData))
-      } else {
-        view.render(pickerData)
-      }
+    const view = ts0("Compile", () =>
+      compileTsxView(source, { catalog: priorityCatalog })
+    )
+    if (!view.initialState) {
+      throw new Error("The queue requires a guest reducer.")
     }
-    setPicker(
-      <Ts0View
+    if (fromEditor) {
+      view.render(priorityData, view.initialState(priorityData))
+    }
+    setQueue(
+      <GuestView
         view={view}
-        data={pickerData}
-        components={components}
+        defaultState={view.initialState(priorityData)}
+        data={priorityData}
+        components={priorityComponents}
         onError={reportIssue}
+        onStateChange={(state, action) => {
+          if (action.type === "undo") {
+            setStatus("Restored previous order.")
+          } else if (
+            JSON.stringify(fieldOf(state, "order")) !==
+            JSON.stringify(action.value)
+          ) {
+            setStatus("Guest reducer kept P0 pinned at slot 1.")
+          } else {
+            setStatus("Order updated · Undo available.")
+          }
+        }}
       />
     )
   }
@@ -232,14 +220,20 @@ function PickerDemo({ example }: { example: LabExample }) {
       example={example}
       run={run}
       reset={(fromEditor) => {
-        if (!fromEditor) {
-          setPicker(null)
+        if (fromEditor) {
+          return
         }
+        setQueue(null)
+        setStatus(ready)
       }}
     >
       <div className={panel}>
-        <h5 className={panelHeading}>Region picker</h5>
-        <div className="grid min-h-24 gap-2 p-4 text-sm">{picker}</div>
+        <div className="grid min-h-24 gap-3 p-3 sm:p-4">
+          {queue ?? <h5 className="text-sm font-semibold">Priority queue</h5>}
+          <p role="status" className="text-xs text-accent">
+            {status}
+          </p>
+        </div>
       </div>
     </Stage>
   )
@@ -378,4 +372,4 @@ function DomDemo({ example }: { example: LabExample }) {
   )
 }
 
-export { DashboardDemo, PickerDemo, DomDemo }
+export { DashboardDemo, PriorityQueueDemo, DomDemo }

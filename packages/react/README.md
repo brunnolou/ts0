@@ -495,29 +495,25 @@ export function View(data, state) {
 3. **Give each part its root in `within`.** Admission checks the returned
    tree before React renders the parts.
 
-Use the SDK's public `schemaOf` in a host-side check for missing bindings.
+Keep catalog schemas explicit in host code. Shallow-copy frozen arrays at the
+adapter when an SDK prop expects a mutable array, for example
+`<Select items={[...items]} />`.
 
-```ts
-import { schemaOf } from "@ui-sdk/core/renderer"
-import { popover } from "@ui-sdk/core/popover"
-import { tabs } from "@ui-sdk/core/tabs"
+For controlled changes, dispatch the action and check the committed value from
+`Ts0View.onStateChange`. Call `details.cancel()` if dispatch fails or the
+guest reducer returns a value different from the one requested. This keeps SDK
+state aligned and avoids controlled-state warnings.
 
-function unboundKeys(primitive: Parameters<typeof schemaOf>[0], props: object) {
-  const { options } = schemaOf(primitive)
-  return Object.keys(options).filter((key) => {
-    const suffix = key.charAt(0).toUpperCase() + key.slice(1)
-    const change = `on${suffix}Change`
-    return (
-      Object.hasOwn(options, `default${suffix}`) &&
-      Object.hasOwn(options, change) &&
-      !(Object.hasOwn(props, key) && Object.hasOwn(props, change))
-    )
-  })
-}
+### Custom @ui-sdk/core behaviors
 
-unboundKeys(popover, schemas.Popover.props) // []
-unboundKeys(tabs, schemas.Tabs.props) // []
-```
+Wrap a behavior such as `createGridFocus` or `createReorder` once in a host
+primitive with `definePrimitive()` and expose React parts through
+`createParts()`. Register those parts in the catalog with explicit prop and
+action schemas. The host owns focus and interaction drafts. The guest reducer
+owns committed domain state and its rules.
+
+The [UI SDK integration guide](https://ts0.dev/ui-sdk/) shows live catalog and
+custom behavior examples, tests, and an agent bridge.
 
 ## Suspense
 

@@ -4,6 +4,7 @@ import { BrandText } from "../brand"
 import { Cross, Footer, Header } from "../chrome"
 import { CodeBlock } from "../compare/shared"
 import { UiSdkBoundaryDiagram } from "../diagrams"
+import { LiveAgentRunner, ReleaseConfiguratorDemo, UiSdkPageBridge } from "./demos"
 import { LiveExamples } from "./live-examples"
 import {
   catalogGuest,
@@ -24,6 +25,7 @@ const jumps = [
   ["boundaries", "Boundaries"],
   ["examples", "Live examples"],
   ["agent", "Agent & testing"],
+  ["release", "Release configurator"],
 ]
 
 const sectionShell = "mx-[clamp(1.2rem,4vw,5rem)] border-x border-rule"
@@ -261,6 +263,17 @@ function UiSdkPage() {
         <EntryPoints />
         <Boundaries />
         <LiveExamples />
+        <section id="release" aria-labelledby="release-title" className={sectionShell}>
+          <div className={sectionPadding}>
+            <h2 id="release-title" className={sectionTitle}>Release configurator</h2>
+            <div className="mt-5 grid min-w-0 items-start gap-4 xl:grid-cols-2">
+              <UiSdkPageBridge>
+                <ReleaseConfiguratorDemo />
+                <div id="create-agent" className="min-w-0"><LiveAgentRunner /></div>
+              </UiSdkPageBridge>
+            </div>
+          </div>
+        </section>
       </main>
       <Footer />
     </>

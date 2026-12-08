@@ -1,6 +1,7 @@
 import { BrandText } from "./brand"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { SortDemo, AwaitDemo, DurableDemo } from "./backend-demos"
-import { DashboardDemo, PickerDemo, DomDemo } from "./frontend-demos"
+import { DashboardDemo, PriorityQueueDemo, DomDemo } from "./frontend-demos"
 import { HybridEditDemo } from "./hybrid-edit-demo"
 import { ViewStreamDemo } from "./view-stream-demo"
 import type { LabExample } from "./examples"
@@ -12,7 +13,7 @@ const scenes = {
   react: DashboardDemo,
   view: ViewStreamDemo,
   "hybrid-edit": HybridEditDemo,
-  picker: PickerDemo,
+  "ui-sdk": PriorityQueueDemo,
   dom: DomDemo,
 }
 const hosts = ["Frontend", "Backend"] as const
@@ -86,9 +87,28 @@ function Lab({ examples }: { examples: LabExample[] }) {
                           <BrandText>{example.title}</BrandText>
                         </h4>
                       </div>
-                      <p className="max-w-[65ch] text-[15px] leading-relaxed text-muted">
-                        <BrandText>{example.description}</BrandText>
-                      </p>
+                      <div>
+                        <p className="max-w-[65ch] text-[15px] leading-relaxed text-muted">
+                          {example.description
+                            .split("`")
+                            .map((part, index) =>
+                              index % 2 === 0 ? (
+                                <BrandText key={index}>{part}</BrandText>
+                              ) : (
+                                <code key={index}>{part}</code>
+                              )
+                            )}
+                        </p>
+                        {"link" in example && (
+                          <a
+                            href={example.link.href}
+                            className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-accent underline-offset-4 hover:underline"
+                          >
+                            <BrandText>{example.link.label}</BrandText>
+                            <ArrowRight aria-hidden="true" className="size-3.5" />
+                          </a>
+                        )}
+                      </div>
                     </div>
                     <div className="min-w-0 border border-rule">
                       <Scene example={example} />

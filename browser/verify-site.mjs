@@ -597,6 +597,90 @@ async function verifyUiSdk(page) {
   await verifyBrandFont(page)
 }
 
+async function verifyReleaseConfigurator(page) {
+  const release = page.getByRole("article", { name: /Release configurator/ })
+  const review = release.getByRole("tab", { name: "Review" })
+  const configure = release.getByRole("tab", { name: "Configure" })
+  const approval = release.getByRole("switch", { name: "Approval signed" })
+  const environment = release.getByRole("combobox", {
+    name: "Target environment",
+  })
+  const slider = release.getByRole("slider", { name: "Canary rollout" })
+  const metric = (demo, label) =>
+    demo
+      .locator("dl > div")
+      .filter({
+        has: page.getByText(label, { exact: true }),
+      })
+      .locator("dd")
+
+  await review.click()
+  assert.equal(await configure.getAttribute("aria-selected"), "true")
+  await metric(release, "Refused transitions")
+    .getByText("1", { exact: true })
+    .waitFor()
+  await environment.click()
+  await release.getByRole("option", { name: "staging" }).click()
+  assert.equal(await environment.innerText(), "staging")
+  await release.getByRole("button", { name: "Undo", exact: true }).click()
+  assert.equal(await environment.innerText(), "production")
+  await slider.press("ArrowRight")
+  assert.equal(await slider.inputValue(), "80")
+  await approval.click()
+  await review.click()
+  await release.getByText("Deploy to production at 80% canary.").waitFor()
+  await release.getByRole("button", { name: "Reset to defaults" }).click()
+  assert.equal(await configure.getAttribute("aria-selected"), "true")
+  assert.equal(await slider.inputValue(), "75")
+  assert.equal(await approval.getAttribute("aria-checked"), "false")
+
+  const bridge = page.locator("#create-agent")
+  const mirror = bridge.getByRole("status", { name: "Live release state" })
+  const waitForControl = (label, field, value) =>
+    page.waitForFunction(
+      ({ label, field, value }) =>
+        JSON.parse(
+          document.querySelector('[aria-label="Live agent.snapshot()"] code')
+            .textContent
+        ).some(
+          (control) => control.label === label && control[field] === value
+        ),
+      { label, field, value }
+    )
+  await waitForControl("Approval signed", "checked", false)
+  await approval.click()
+  await mirror.getByText("Approval: on", { exact: true }).waitFor()
+  await waitForControl("Approval signed", "checked", true)
+  await approval.click()
+  await bridge
+    .getByRole("button", { name: "1. Try blocked transition" })
+    .click()
+  await bridge.getByText("Blocked by guest reducer", { exact: true }).waitFor()
+  assert.equal(await configure.getAttribute("aria-selected"), "true")
+  await bridge
+    .getByRole("button", { name: "2. Approve & enter Review" })
+    .click()
+  await bridge.getByText("Accepted by guest reducer", { exact: true }).waitFor()
+  await mirror.getByText("Tab: Review", { exact: true }).waitFor()
+  assert.equal(await review.getAttribute("aria-selected"), "true")
+  await waitForControl("Release configurator", "value", "review")
+  await bridge.getByRole("button", { name: "3. Reset via Undo" }).click()
+  await mirror.getByText("Tab: Configure", { exact: true }).waitFor()
+  assert.equal(await configure.getAttribute("aria-selected"), "true")
+  await waitForControl("Release configurator", "value", "configure")
+
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 })
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      ),
+      `/ui-sdk/ overflows at ${width} px`
+    )
+    await verifyBrandFont(page)
+  }
+}
+
 async function verifyComparisons(page) {
   assert.equal(metricValue(1755.9276, "per-second"), "1,756/s")
   assert.equal(metricValue(0.6025, "ms"), "603 µs")
@@ -922,11 +1006,11 @@ async function verifyGuestEditing(page) {
     .getByText("42", { exact: true })
     .waitFor()
 
-  const picker = page.locator("#picker")
-  await run(picker, (source) =>
-    source.replace("Choose a region", "Pick a region")
+  const queue = page.locator("#ui-sdk")
+  await run(queue, (source) =>
+    source.replace("P0 · pinned", "P0 · first")
   )
-  await picker.getByRole("combobox").getByText("Pick a region").waitFor()
+  await queue.getByRole("option", { name: /P0 · first/ }).waitFor()
 
   const dom = page.locator("#dom")
   const nextFailure = dom.getByRole("button", { name: "Next failure" })
@@ -1479,18 +1563,81 @@ try {
   await page.setViewportSize(desktopViewport)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await visit("picker")
-  const picker = page.getByRole("combobox", { name: "Serving region" })
-  await picker.press("e")
-  await picker.getByText("Europe", { exact: true }).waitFor()
-  assert.equal(await picker.getAttribute("aria-expanded"), "false")
-  await picker.press("Enter")
-  await page.getByRole("option", { name: "Europe", selected: true }).waitFor()
+  await visit("ui-sdk")
+  const queueDemo = page.locator("#ui-sdk")
+  const queue = queueDemo.getByRole("listbox", { name: "Priority queue" })
+  const urgent = queue.getByRole("option", { name: /Restore checkout/ })
+  const tests = queue.getByRole("option", { name: /Stabilize browser/ })
+  const docs = queue.getByRole("option", { name: /Publish release/ })
+  const order = () =>
+    queue
+      .getByRole("option")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-value")))
+  const initialOrder = ["urgent", "tests", "docs"]
+  await urgent.focus()
+  await page.keyboard.press("ArrowDown")
+  assert(await tests.evaluate((element) => element === document.activeElement))
+  await page.keyboard.press("Space")
+  assert.equal(await tests.getAttribute("aria-selected"), "true")
+  await page.keyboard.press("ArrowDown")
+  await queue
+    .getByRole("option")
+    .nth(2)
+    .filter({ hasText: "Stabilize browser" })
+    .waitFor()
   await page.keyboard.press("Escape")
-  await page.getByRole("listbox").waitFor({ state: "hidden" })
-  assert(await picker.evaluate((element) => element === document.activeElement))
-  await restart("picker")
-  await picker.getByText("Choose a region", { exact: true }).waitFor()
+  await queue
+    .getByRole("option")
+    .nth(1)
+    .filter({ hasText: "Stabilize browser" })
+    .waitFor()
+  assert.match(
+    await queueDemo.getByRole("status").last().innerText(),
+    /0 guest calls/
+  )
+  await urgent.press("Space")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Space")
+  await queueDemo
+    .getByText("Guest reducer kept P0 pinned at slot 1.", { exact: true })
+    .waitFor()
+  assert.deepEqual(await order(), initialOrder)
+
+  await tests.press("Space")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Space")
+  await queueDemo
+    .getByText("Order updated · Undo available.", { exact: true })
+    .waitFor()
+  assert.deepEqual(await order(), ["urgent", "docs", "tests"])
+  const undoQueue = queueDemo.getByRole("button", { name: "Undo", exact: true })
+  await undoQueue.click()
+  await queueDemo
+    .getByText("Restored previous order.", { exact: true })
+    .waitFor()
+  assert.deepEqual(await order(), initialOrder)
+
+  await docs.scrollIntoViewIfNeeded()
+  const from = await docs.boundingBox()
+  const to = await tests.boundingBox()
+  assert(from && to)
+  await page.mouse.move(from.x + 12, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 12, to.y + 3, { steps: 8 })
+  await page.mouse.up()
+  await queueDemo
+    .getByText("Order updated · Undo available.", { exact: true })
+    .waitFor()
+  assert.deepEqual(await order(), ["urgent", "docs", "tests"])
+  await restart("ui-sdk")
+  await urgent.waitFor()
+  assert.deepEqual(await order(), initialOrder)
+  assert.equal(
+    await queueDemo
+      .getByRole("link", { name: "Read the UI SDK deep dive" })
+      .getAttribute("href"),
+    "/ui-sdk/"
+  )
 
   await visit("dom")
   const results = page.getByRole("list", { name: "Test results" })
@@ -1535,7 +1682,7 @@ try {
       "react",
       ["Orders today", "Order volume", "Capacity used", "Serving region"],
     ],
-    ["picker", ["Compile"]],
+    ["ui-sdk", ["Compile"]],
     ["dom", ["Compile", "Last guest call"]],
   ]) {
     assert.deepEqual(await timings(id).locator("dt").allTextContents(), labels)
@@ -1744,6 +1891,7 @@ try {
   await verifyBrandFont(page)
   await verifyComparisons(page)
   await verifyUiSdk(page)
+  await verifyReleaseConfigurator(page)
   const editorPage = await browser.newPage({ reducedMotion: "reduce" })
   editorPage.on("pageerror", (error) => errors.push(error.message))
   await editorPage.route("https://ts0.test/**", serveAsset)

@@ -1,3 +1,4 @@
+import { priorityHost, prioritySource } from "./ui-sdk/snippets"
 import type { ColorRange } from "./highlight"
 
 const sortSource = `export function prioritize(accounts) {
@@ -134,39 +135,6 @@ export const View = () => (
   </Article>
 )`
 
-const pickerSource = `export const initialState = () =>
-  ({ region: null, open: false })
-
-export function reducer(state, action) {
-  if (action.type === "select") {
-    return { ...state, region: action.value }
-  }
-  if (action.type === "open") {
-    return { ...state, open: action.value }
-  }
-  return state
-}
-
-export function View(data, state) {
-  return (
-    <Select value={state.region} open={state.open}
-      onValueChange={{ type: "select" }}
-      onOpenChange={{ type: "open" }}>
-      <SelectLabel>Serving region</SelectLabel>
-      <SelectTrigger>
-        <SelectValue placeholder="Choose a region" />
-      </SelectTrigger>
-      <SelectContent keepMounted={true}>
-        {data.regions.map(region =>
-          <SelectItem key={region} value={region}>
-            {region}
-          </SelectItem>
-        )}
-      </SelectContent>
-    </Select>
-  )
-}`
-
 const domSource = `import { scrollIntoView } from "@ts0/dom/guest"
 
 export function nextFailure(checks, previous) {
@@ -205,16 +173,18 @@ const exampleData = [
     source: hybridEditSource,
   },
   {
-    id: "picker",
-    title: "A stateful region picker",
-    api: "Ts0View",
+    id: "ui-sdk",
+    title: "Custom UI SDK behavior",
+    api: "Ts0View · @ui-sdk/core",
     description:
-      "Focus the picker and type a region’s initial. UI SDK handles keyboard matching. The guest reducer owns the selected region and whether the list is open.",
+      "Wrap a `@ui-sdk/core` behavior once on the host so guest TSX can compose custom interactions under its own rules. Press Space to pick up an item and Arrow keys to move it, or drag it. UI SDK owns focus, keyboard drag, and Escape cancellation. The guest reducer keeps P0 pinned at the top and records Undo history.",
     side: "Frontend",
-    file: "picker.ts0.tsx",
-    prompt: "Find the region that starts with the letter I type.",
-    source: pickerSource,
-    host: "const view = compileTsxView(source, { catalog })\nconst components = {\n  Select, SelectLabel, SelectTrigger,\n  SelectValue, SelectContent, SelectItem\n}\nconst picker = (\n  <Ts0View view={view} data={{ regions }}\n    components={components} />\n)",
+    file: "priority-queue.ts0.tsx",
+    prompt:
+      "Let people reorder tasks by keyboard or drag, keep P0 pinned first, and support Undo.",
+    source: prioritySource,
+    host: priorityHost,
+    link: { href: "/ui-sdk/", label: "Read the UI SDK deep dive" },
   },
   {
     id: "react",
