@@ -780,6 +780,12 @@ try {
   })
   await page.clock.install()
   await page.goto("https://ts0.test/")
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Read the docs", exact: true })
+      .count(),
+    0
+  )
   await verifyBrandFont(page)
   const index = page.getByRole("navigation", { name: "Example index" })
   const visit = (id) => index.locator(`a[href="#${id}"]`).click()
@@ -1213,8 +1219,9 @@ try {
     .first()
     .evaluate((el) => getComputedStyle(el).color)
   const brandColor = await systemDark
-    .getByRole("link", { name: "Read the docs", exact: true })
-    .evaluate((el) => getComputedStyle(el).backgroundColor)
+    .getByRole("heading", { level: 1 })
+    .getByText("TypeScript & TSX", { exact: true })
+    .evaluate((el) => getComputedStyle(el).color)
   assert.equal(firstPaintColor, brandColor)
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"

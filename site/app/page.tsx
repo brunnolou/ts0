@@ -130,14 +130,7 @@ export default function Home() {
                 UI and user-defined logic — not for building your app, but for
                 letting users and in-app AI extend it after you ship.
               </p>
-              <div className="mt-7 flex flex-wrap gap-2.5">
-                <a
-                  href="/docs/"
-                  className="inline-flex min-h-11 items-center gap-4 border border-accent bg-brand px-4 text-sm font-medium text-brand-ink hover:brightness-95"
-                >
-                  Read the docs
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </a>
+              <div className="mt-7 flex">
                 <Install />
               </div>
               <a
