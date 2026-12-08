@@ -165,12 +165,9 @@ export default function Home() {
                 </>,
                 "Zero iframes.",
                 "Zero core dependencies.",
-                "Zero ambient authority.",
+                "Zero access to host globals.",
                 "Zero WASM.",
                 "Zero VM infrastructure.",
-                <>
-                  Works under strict CSP (<code>script-src 'self'</code>).
-                </>,
               ].map((item, index) => (
                 <li key={index} className="flex items-center gap-2">
                   <span
