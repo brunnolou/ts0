@@ -5,10 +5,11 @@ import { compileUiSdkView, createUiSdkCatalog } from "@ts0/ui-sdk"
 import type { CompiledUiSdkView } from "@ts0/ui-sdk"
 import { createAgent } from "@ui-sdk/react/agent"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
+import { Code } from "pixelarticons/react/Code.js"
+import { Refresh } from "pixelarticons/react/Refresh.js"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { BrandText } from "../brand"
 import { Highlight, HighlightLine } from "../highlight"
-import { Icon } from "../icons"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
@@ -208,7 +209,7 @@ function ExampleSession({
                   <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
                       <span className="flex items-center gap-2 font-mono text-xs">
-                        <Icon name="code" />
+                        <Code aria-hidden="true" className="size-4" />
                         <code>{example.file}</code>
                       </span>
                       <span className="text-xs text-[#c2c7d4]">Guest code</span>
@@ -317,7 +318,7 @@ function ExampleSession({
                     )}
                   </dl>
                   <button type="button" className={control} onClick={reset}>
-                    <Icon name="restart" className="size-3.5" /> Reset
+                    <Refresh aria-hidden="true" className="size-3.5" /> Reset
                   </button>
                 </div>
               </>
