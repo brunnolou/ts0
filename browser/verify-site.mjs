@@ -896,10 +896,32 @@ try {
     const block = packagePlan.locator(":scope > g").filter({
       has: systemDark.getByText(name, { exact: true }),
     })
+    const sizeLabel = block.locator("text").filter({ hasText: size })
     assert.ok(
-      await block.locator("text").filter({ hasText: size }).isVisible(),
+      await sizeLabel.isVisible(),
       `Missing visible size on the ${name} block`
     )
+    const fits = await block.evaluate((tile) => {
+      const frame = tile.querySelector("rect")
+      const bounds = frame.getBBox()
+      const toFrame = frame.getCTM().inverse()
+      return [...tile.querySelectorAll("text")].every((label) => {
+        const box = label.getBBox()
+        const matrix = toFrame.multiply(label.getCTM())
+        return [box.x, box.x + box.width].every((x) =>
+          [box.y, box.y + box.height].every((y) => {
+            const point = new DOMPoint(x, y).matrixTransform(matrix)
+            return (
+              point.x > bounds.x &&
+              point.x < bounds.x + bounds.width &&
+              point.y > bounds.y &&
+              point.y < bounds.y + bounds.height
+            )
+          })
+        )
+      })
+    })
+    assert.ok(fits, `Label overflows the ${name} block`)
   }
   assert.equal(
     await systemDark

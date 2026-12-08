@@ -274,12 +274,14 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
       {tiles.map(({ name, gzBytes, x, y, width, depth, height }) => {
         const inset = Math.min(3, width / 10, depth / 10)
         const size = `${gzBytes.toLocaleString("en-US")} B`
-        const labelId = `package-plan-label-${name}`
-        const labelScale = Math.min(
-          1,
-          (width - 2 * inset) /
-            (Math.max(22 * name.length, 15 * size.length) * 0.62 + 6),
-          (depth - 2 * inset) / 38
+        const nameFontSize = Math.min(
+          20,
+          width / (name.length * 0.7 + 0.6),
+          (depth - 2 * inset) * 0.45
+        )
+        const sizeFontSize = Math.min(
+          nameFontSize * 0.55,
+          (width - 4 * inset) / (size.length * 0.7)
         )
         return (
           <Plate
@@ -301,31 +303,25 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
               strokeWidth="0.8"
             />
             <g
-              transform={`translate(${width / 2} ${depth / 2}) scale(${labelScale})`}
               textAnchor="middle"
               dominantBaseline="central"
+              fill="currentColor"
               stroke="none"
               className="font-mono"
             >
-              {/* Equal offsets along the two roof axes project straight up. */}
-              <g
-                aria-hidden="true"
-                className={
-                  name === "core"
-                    ? "fill-brand-edge"
-                    : "fill-[color-mix(in_oklab,currentColor_48%,var(--face))]"
-                }
+              <text
+                x={width / 2}
+                y={depth / 2 - sizeFontSize * 0.72}
+                fontSize={nameFontSize}
+                className="font-bold"
               >
-                {[0, 0.75, 1.5].map((rise) => (
-                  <use key={rise} href={`#${labelId}`} x={-rise} y={-rise} />
-                ))}
-              </g>
-              <g transform="translate(-2.25 -2.25)" fill="currentColor">
-                <text id={labelId} y="-6" fontSize="22" fontWeight="700">
-                  {name}
-                </text>
-              </g>
-              <text y="12" fontSize="15" fill="currentColor">
+                {name}
+              </text>
+              <text
+                x={width / 2}
+                y={depth / 2 + nameFontSize * 0.62}
+                fontSize={sizeFontSize}
+              >
                 {size}
               </text>
             </g>
