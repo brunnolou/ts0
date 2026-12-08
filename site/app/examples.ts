@@ -102,30 +102,36 @@ function NextSteps({ items }) {
   )
 }`
 
-const alertModuleSource = `type AlertProps = {
+const sectionModuleSource = `type SectionProps = {
   title: string
-  subtitle: string
-  threshold: number
+  summary: string
   pinned?: boolean
 }
 
-export function AlertCard({ title, subtitle, threshold, pinned }: AlertProps) {
+export function Section({ title, summary, pinned }: SectionProps) {
   return (
-    <Card>
-      <Heading text={title} />
-      <Subtitle text={subtitle} />
-      <ThresholdBadge threshold={threshold} count={18} />
-      <PinTag pinned={pinned === true} />
-    </Card>
+    <SectionBox tone="subtle">
+      {pinned && <Badge tone="accent">Pinned</Badge>}
+      <Heading size="md">{title}</Heading>
+      <Body tone="muted">{summary}</Body>
+    </SectionBox>
   )
 }`
 
-const hybridEditSource = `import { AlertCard } from "lib:alert"
+const hybridEditSource = `import { Section } from "lib:section"
+
 export const View = () => (
-  <AlertCard
-    title="Q4 Pipeline Health"
-    subtitle="Enterprise accounts at risk"
-    threshold={14} />
+  <Article title="Field notes" subtitle="Malleable UI in practice">
+    <Section
+      title="Stream declarations"
+      summary="Render finished views while tokens are still arriving."
+      pinned
+    />
+    <Section
+      title="Edit literals directly"
+      summary="Patch props and copy in place with zero LLM calls."
+    />
+  </Article>
 )`
 
 const pickerSource = `export const initialState = () =>
@@ -189,13 +195,13 @@ const exampleData = [
   {
     id: "hybrid-edit",
     title: "Direct editing without an LLM",
-    api: "modules · view.sourceOf() · jsxElements() · setLiteralProp()",
+    api: "modules · view.sourceOf() · jsxElements() · setLiteralProp() · replaceLiteral()",
     description:
-      "Compose views in three layers with host catalog primitives, a shared guest module (lib:alert), and the local page source. Turn on Inspect to see the component definition and page usage. Edit props directly or toggle Pin to insert and remove the optional pinned prop with zero LLM calls.",
+      "Trace a guest element’s call stack from article.ts0.tsx to lib:section. Patch literal props or text directly with zero LLM calls.",
     side: "Frontend",
-    file: "View.ts0.tsx",
+    file: "article.ts0.tsx",
     prompt:
-      "Edit the title, subtitle, or threshold, or toggle Pin. ts0 rewrites the page’s <AlertCard /> usage with setLiteralProp(), leaving the shared component module untouched.",
+      "Select a guest element, then pick a call-stack level to edit one usage or all instances of a shared definition.",
     source: hybridEditSource,
   },
   {
@@ -289,7 +295,7 @@ type LabExample = (typeof exampleData)[number] & {
   hostLines: ColorRange[][]
 }
 export {
-  alertModuleSource,
+  sectionModuleSource,
   exampleData,
   sortSource,
   awaitSource,
