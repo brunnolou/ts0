@@ -423,24 +423,24 @@ function replaceSourceSpan(
   if (oldString === newString) {
     return diagnostic("EDIT_MATCH", "old_string is identical to new_string.")
   }
-  const index = source.indexOf(oldString)
-  if (index >= 0) {
-    if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
-      return multipleSpanMatches()
-    }
-    return {
-      ok: true,
-      source: replaceAll
-        ? source.split(oldString).join(newString)
-        : source.slice(0, index) +
-          newString +
-          source.slice(index + oldString.length),
-    }
+  if (nonLfLineBreak.test(source)) {
+    return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
   }
-  if (!nonLfLineBreak.test(source)) {
+  const index = source.indexOf(oldString)
+  if (index < 0) {
     return noSpanMatch()
   }
-  return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
+  if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
+    return multipleSpanMatches()
+  }
+  return {
+    ok: true,
+    source: replaceAll
+      ? source.split(oldString).join(newString)
+      : source.slice(0, index) +
+        newString +
+        source.slice(index + oldString.length),
+  }
 }
 
 export {

@@ -647,6 +647,25 @@ describe("edit_story", () => {
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(original.replaceAll("Hello", "Hi"))
   })
+
+  it("enforces uniqueness and replaces both LF and CRLF blocks on mixed line-ending sources", async () => {
+    const lfBlock = "      <p>\n        Hello\n      </p>"
+    const crlfBlock = "      <p>\r\n        Hello\r\n      </p>"
+    const original = `export function View() {\n  return (\n    <article>\n${lfBlock}\n${crlfBlock}\r\n    </article>\n  )\n}`
+    const story = await createStory(original)
+    const edit = {
+      old_string: lfBlock,
+      new_string: "      <p>\n        Hi\n      </p>",
+    }
+    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+      ok: false,
+      error: { code: "EDIT_MATCH", message: /matched multiple times/ },
+    })
+    expect(
+      await executeTool(story, "edit_story", { ...edit, replace_all: true })
+    ).toMatchObject({ ok: true })
+    expect(story.read().source).toBe(original.replaceAll("Hello", "Hi"))
+  })
 })
 
 describe("freshness after targeted context", () => {
