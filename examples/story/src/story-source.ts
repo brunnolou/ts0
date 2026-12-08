@@ -264,12 +264,18 @@ function applyElementEdit(
   if (!element) {
     const point =
       column === undefined ? `line ${line}` : `line ${line}, column ${column}`
-    const enclosing = elements.findLast(
-      (candidate) =>
+    let enclosing: JsxElement | undefined
+    for (let index = elements.length - 1; index >= 0; index--) {
+      const candidate = elements[index]
+      if (
         candidate.name === expected_tag &&
         candidate.line < line &&
         candidate.endLine >= line
-    )
+      ) {
+        enclosing = candidate
+        break
+      }
+    }
     const hint = enclosing
       ? ` Enclosing <${enclosing.name}> starts at line ${enclosing.line}, column ${enclosing.column}.`
       : ""
