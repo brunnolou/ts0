@@ -13,6 +13,7 @@
     "@ts0/core": "workspace:*",
     "@ts0/dom": "workspace:*",
     "@ts0/react": "workspace:*",
+    "pixelarticons": "2.4.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

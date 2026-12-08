@@ -4,7 +4,7 @@ import { Footer, Header } from "../chrome"
 import { Install } from "../controls"
 import { syntaxLines } from "../syntax"
 import { Highlight } from "../highlight"
-import { Icon } from "../icons"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 
 const metadata: Metadata = { title: "API guide" }
 const guides = [
@@ -297,7 +297,7 @@ export default function Docs() {
               href="/#examples"
             >
               Try the examples
-              <Icon name="arrow" />
+              <ArrowRight aria-hidden="true" className="size-4" />
             </a>
           </div>
         </div>

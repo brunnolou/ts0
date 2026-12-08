@@ -4,7 +4,8 @@ import { Safety } from "./safety"
 import { Cross, Footer, Header } from "./chrome"
 import { Install } from "./controls"
 import { ExplodedDiagram, PackagePlan } from "./diagrams"
-import { Icon } from "./icons"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
+import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 import { exampleData } from "./examples"
 import { syntaxLines } from "./syntax"
 import { Lab } from "./lab"
@@ -135,7 +136,7 @@ export default function Home() {
                   className="inline-flex min-h-11 items-center gap-4 border border-accent bg-brand px-4 text-sm font-medium text-brand-ink hover:brightness-95"
                 >
                   Read the docs
-                  <Icon name="arrow" />
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </a>
                 <Install />
               </div>
@@ -143,7 +144,11 @@ export default function Home() {
                 href="/subset/"
                 className="mt-3 self-start text-xs font-medium text-muted underline underline-offset-4 hover:text-accent"
               >
-                See what’s in the TypeScript subset →
+                See what’s in the TypeScript subset{" "}
+                <ArrowRight
+                  aria-hidden="true"
+                  className="inline-block size-3.5 align-text-bottom"
+                />
               </a>
             </div>
             <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:border-t-0 lg:border-l">
@@ -226,7 +231,8 @@ export default function Home() {
                 href="#frontend"
                 className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
               >
-                See frontend examples <Icon name="arrow" className="size-3.5" />
+                See frontend examples{" "}
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </a>
             </div>
             <div className="py-5">
@@ -247,7 +253,8 @@ export default function Home() {
                 href="#hybrid-edit"
                 className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
               >
-                Try direct editing <Icon name="arrow" className="size-3.5" />
+                Try direct editing{" "}
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </a>
             </div>
             <div className="py-5">
@@ -264,7 +271,8 @@ export default function Home() {
                 href="#backend"
                 className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
               >
-                See backend examples <Icon name="arrow" className="size-3.5" />
+                See backend examples{" "}
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </a>
             </div>
           </div>
@@ -288,8 +296,8 @@ export default function Home() {
                 >
                   <h3 className="flex items-center justify-between gap-3 text-xl font-medium tracking-tight group-hover:text-accent">
                     <BrandText>{title}</BrandText>
-                    <Icon
-                      name="arrow"
+                    <ArrowRight
+                      aria-hidden="true"
                       className="size-4 shrink-0 text-muted group-hover:text-accent"
                     />
                   </h3>
@@ -403,36 +411,39 @@ export default function Home() {
               Example apps
             </h2>
             <ul className="mt-7 grid gap-px border border-rule bg-rule md:grid-cols-3">
-              {apps.map(({ title, href, image, description }) => (
-                <li key={href} className="min-w-0 bg-paper">
-                  <a href={href} className="group block h-full hover:bg-face">
-                    <div className="aspect-[16/10] overflow-hidden border-b border-rule bg-face">
-                      <img
-                        alt=""
-                        src={image}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-top transition-transform duration-300 motion-safe:group-hover:scale-[1.025]"
-                      />
-                    </div>
-                    <div className="p-5 sm:p-6">
-                      <h3 className="flex items-start justify-between gap-3 text-xl font-medium tracking-tight group-hover:text-accent">
-                        <span>
-                          <BrandText>{title}</BrandText>
-                        </span>
-                        <Icon
-                          name={
-                            href.startsWith("https:") ? "external" : "arrow"
-                          }
-                          className="mt-1 size-4 shrink-0"
+              {apps.map(({ title, href, image, description }) => {
+                const LinkIcon = href.startsWith("https:")
+                  ? ExternalLink
+                  : ArrowRight
+                return (
+                  <li key={href} className="min-w-0 bg-paper">
+                    <a href={href} className="group block h-full hover:bg-face">
+                      <div className="aspect-[16/10] overflow-hidden border-b border-rule bg-face">
+                        <img
+                          alt=""
+                          src={image}
+                          loading="lazy"
+                          className="h-full w-full object-cover object-top transition-transform duration-300 motion-safe:group-hover:scale-[1.025]"
                         />
-                      </h3>
-                      <p className="mt-2 max-w-[48ch] text-sm leading-relaxed text-muted">
-                        <BrandText>{description}</BrandText>
-                      </p>
-                    </div>
-                  </a>
-                </li>
-              ))}
+                      </div>
+                      <div className="p-5 sm:p-6">
+                        <h3 className="flex items-start justify-between gap-3 text-xl font-medium tracking-tight group-hover:text-accent">
+                          <span>
+                            <BrandText>{title}</BrandText>
+                          </span>
+                          <LinkIcon
+                            aria-hidden="true"
+                            className="mt-1 size-4 shrink-0"
+                          />
+                        </h3>
+                        <p className="mt-2 max-w-[48ch] text-sm leading-relaxed text-muted">
+                          <BrandText>{description}</BrandText>
+                        </p>
+                      </div>
+                    </a>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </section>

@@ -2,7 +2,7 @@ import { BrandText } from "./brand"
 import { Cross } from "./chrome"
 import { Highlight } from "./highlight"
 import { syntaxLines } from "./syntax"
-import { Icon } from "./icons"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { RuntimeDrawing, type RuntimeRoute } from "./runtime-drawing"
 import { RuntimeTrace } from "./runtime-trace"
 
@@ -121,7 +121,11 @@ function Runtime() {
               href="/subset/"
               className="text-accent underline underline-offset-4"
             >
-              See the subset at a glance →
+              See the subset at a glance{" "}
+              <ArrowRight
+                aria-hidden="true"
+                className="inline-block size-3.5 align-text-bottom"
+              />
             </a>
           </p>
         </div>
@@ -197,7 +201,7 @@ function Runtime() {
                     href={link[0]}
                   >
                     <BrandText>{link[1]}</BrandText>
-                    <Icon name="arrow" className="size-3.5" />
+                    <ArrowRight aria-hidden="true" className="size-3.5" />
                   </a>
                 )}
               </div>

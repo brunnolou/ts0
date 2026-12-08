@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
+import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 import { BrandText } from "../brand"
 import { Footer, Header } from "../chrome"
 import { Section, linkClass, shell } from "../compare/shared"
@@ -450,7 +452,11 @@ export default function SubsetPage() {
                   className={linkClass}
                   href="https://github.com/brunnolou/ts0/blob/main/docs/guest-reference.md"
                 >
-                  Guest language reference (GitHub) →
+                  Guest language reference (GitHub){" "}
+                  <ExternalLink
+                    aria-hidden="true"
+                    className="inline-block size-3.5 align-text-bottom"
+                  />
                 </a>
               </li>
               <li>
@@ -458,13 +464,20 @@ export default function SubsetPage() {
                   className={linkClass}
                   href="https://github.com/brunnolou/ts0/blob/main/docs/limitations.md"
                 >
-                  Complete limitations table (GitHub) →
+                  Complete limitations table (GitHub){" "}
+                  <ExternalLink
+                    aria-hidden="true"
+                    className="inline-block size-3.5 align-text-bottom"
+                  />
                 </a>
               </li>
               <li>
                 <a className={linkClass} href="/compare/">
-                  Compare <BrandText /> with QuickJS, json-render &amp; iframes
-                  →
+                  Compare <BrandText /> with QuickJS, json-render &amp; iframes{" "}
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="inline-block size-3.5 align-text-bottom"
+                  />
                 </a>
               </li>
             </ul>
