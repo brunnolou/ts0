@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), "ts0-consumer-"))
 const consumer = join(temp, "consumer")
 const consumerUrl = pathToFileURL(consumer + "/")
-const packages = ["core", "dom", "react", "style", "ai", "ui-sdk"]
+const packages = ["core", "ts0", "dom", "react", "style", "ai", "ui-sdk"]
 const skill = "skills/ts0"
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"))
 const writeJson = (path, data) =>
@@ -37,7 +37,7 @@ function pack() {
     const dir = join(root, "packages", name)
     const manifest = readJson(join(dir, "package.json"))
     const { version } = manifest
-    const filename = `ts0-${name}-${version}.tgz`
+    const filename = `${manifest.name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`
     run("pnpm", ["pack", "--pack-destination", temp], dir)
     const packed = JSON.parse(
       execFileSync(
@@ -63,6 +63,9 @@ function pack() {
         "./source",
       ])
       checkSkillLinks(join(temp, filename))
+    }
+    if (name === "ts0") {
+      deepEqual(packed.dependencies, { "@ts0/core": packed.version })
     }
     if (name === "ai") {
       deepEqual(Object.keys(packed.exports).sort(), [".", "./async", "./react"])
@@ -213,9 +216,12 @@ try {
   writeFileSync(
     join(consumer, "runtime.mjs"),
     `
+    import * as core from "@ts0/core"
+    import * as ts0 from "ts0"
+
+    export { core, ts0 }
     export { createElement as h } from "react"
     export { renderToString } from "react-dom/server"
-    export { compile } from "@ts0/core"
     export { createDomScope, createHeadlessDriver } from "@ts0/dom"
   `
   )
@@ -319,9 +325,12 @@ try {
 
 async function verifyRuntime(outDir) {
   const load = (name) => import(new URL(`${outDir}/${name}.js`, consumerUrl))
-  const { h, renderToString, compile, createDomScope, createHeadlessDriver } =
+  const { h, renderToString, core, ts0, createDomScope, createHeadlessDriver } =
     await import(new URL("runtime.mjs", consumerUrl))
+  const { compile } = core
 
+  deepEqual(ts0, core)
+  equal((await load("runtime-entry")).result, 42)
   equal((await load("root-core")).priority, 100)
   equal((await load("core")).result, 10)
   await (await load("core-durable")).verifyDurable(compile)

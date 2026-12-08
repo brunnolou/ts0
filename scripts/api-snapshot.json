@@ -3919,5 +3919,133 @@
       "Catalog = @ts0/react.Catalog",
       "CatalogConfig = @ts0/react.CatalogConfig"
     ]
+  },
+  "ts0": {
+    "Arg": ["type", "type Arg = Data | undefined;", "Data = @ts0/core.Data"],
+    "CallMetrics": [
+      "type",
+      "type CallMetrics = {",
+      "    readonly fuelUsed: number;",
+      "    readonly maxFuel: number;",
+      "    readonly peakMemory: number;",
+      "    readonly maxMemory: number;",
+      "};"
+    ],
+    "CallResult": [
+      "type",
+      "type CallResult = {",
+      "    readonly value: Arg;",
+      "    readonly metrics: CallMetrics;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "CallMetrics = @ts0/core.CallMetrics"
+    ],
+    "CompileOptions": [
+      "type",
+      "type CompileOptions = {",
+      "    readonly jsx?: boolean;",
+      "    readonly jsxCallSites?: boolean;",
+      "    readonly imports?: Readonly<Record<string, Readonly<Record<string, HostFn | string>>>>;",
+      "    readonly modules?: Readonly<Record<string, string>>;",
+      "    readonly implicitImports?: Readonly<Record<string, readonly string[]>>;",
+      "    readonly limits?: Limits;",
+      "};",
+      "HostFn = @ts0/core.HostFn",
+      "Limits = @ts0/core.Limits"
+    ],
+    "Data": [
+      "type",
+      "type Data = null | boolean | number | string | readonly Data[] | {",
+      "    readonly [key: string]: Data;",
+      "};"
+    ],
+    "HostFn": [
+      "type",
+      "type HostFn = (...args: readonly Arg[]) => Data | void;",
+      "Arg = @ts0/core.Arg",
+      "Data = @ts0/core.Data"
+    ],
+    "ImportRef": [
+      "type",
+      "type ImportRef = {",
+      "    readonly module: string;",
+      "    readonly name: string;",
+      "};"
+    ],
+    "JsxElementSpan": [
+      "type",
+      "type JsxElementSpan = SourceSpan & {",
+      "    readonly callSites?: readonly SourceSpan[];",
+      "};",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "Limits": [
+      "type",
+      "type Limits = {",
+      "    readonly maxSourceLength?: number;",
+      "    readonly maxFuel?: number;",
+      "    readonly maxMemory?: number;",
+      "};"
+    ],
+    "Program": [
+      "type",
+      "type Program = {",
+      "    readonly modules: readonly string[];",
+      "    readonly exports: readonly string[];",
+      "    readonly imports: readonly ImportRef[];",
+      "    call(exportName: string, args?: readonly Arg[]): Arg;",
+      "    callWithMetrics(exportName: string, args?: readonly Arg[]): CallResult;",
+      "    jsxElementSpan(value: object): JsxElementSpan | undefined;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "CallResult = @ts0/core.CallResult",
+      "ImportRef = @ts0/core.ImportRef",
+      "JsxElementSpan = @ts0/core.JsxElementSpan"
+    ],
+    "SourceSpan": [
+      "type",
+      "type SourceSpan = {",
+      "    readonly module?: string;",
+      "    readonly line: number;",
+      "    readonly column: number;",
+      "};"
+    ],
+    "Ts0Error": [
+      "value",
+      "declare class Ts0Error extends Error {",
+      "    readonly code: Ts0ErrorCode;",
+      "    readonly category: Ts0ErrorCategory;",
+      "    readonly span?: SourceSpan;",
+      "    readonly phase?: \"guest-result\";",
+      "    constructor(code: Ts0ErrorCode, message: string, span?: SourceSpan, phase?: Ts0Error[\"phase\"]);",
+      "}",
+      "SourceSpan = @ts0/core.SourceSpan",
+      "Ts0ErrorCategory = @ts0/core.Ts0ErrorCategory",
+      "Ts0ErrorCode = @ts0/core.Ts0ErrorCode"
+    ],
+    "Ts0ErrorCategory": [
+      "type",
+      "type Ts0ErrorCategory = \"input\" | \"syntax\" | \"type\" | \"binding\" | \"capability\" | \"limit\" | \"runtime\" | \"unsafe-data\" | \"internal\";"
+    ],
+    "Ts0ErrorCode": [
+      "type",
+      "type Ts0ErrorCode = \"INVALID_INPUT\" | \"INVALID_LIMIT\" | \"SOURCE_LIMIT\" | \"TOKEN_LIMIT\" | \"SYNTAX_ERROR\" | \"DISALLOWED_SYNTAX\" | \"ASI_HAZARD\" | \"TROJAN_SOURCE\" | \"UNSUPPORTED_TYPE\" | \"DEPTH_LIMIT\" | \"UNKNOWN_IDENTIFIER\" | \"DUPLICATE_BINDING\" | \"CONST_REASSIGN\" | \"CLOSURE_MUTATION\" | \"IMPORT_CYCLE\" | \"UNKNOWN_IMPORT\" | \"IMPORT_NOT_VALUE\" | \"NON_CONSTANT_INIT\" | \"MISSING_EXPORT\" | \"FUEL_EXCEEDED\" | \"MEMORY_LIMIT\" | \"EFFECT_LIMIT\" | \"STACK_OVERFLOW\" | \"REENTRY_FORBIDDEN\" | \"TYPE_ERROR\" | \"RANGE_ERROR\" | \"DISALLOWED_CALL\" | \"DISALLOWED_METHOD\" | \"UNSAFE_DATA\" | \"NON_FINITE_NUMBER\" | \"PROMISE_FORBIDDEN\" | \"CYCLE_DETECTED\" | \"RESERVED_KEY\" | \"INTERNAL_ERROR\";"
+    ],
+    "compile": [
+      "value",
+      "declare function compile(source: string, options?: CompileOptions): Program;",
+      "CompileOptions = @ts0/core.CompileOptions",
+      "Program = @ts0/core.Program"
+    ],
+    "currentCallSpan": [
+      "value",
+      "declare function currentCallSpan(): SourceSpan | undefined;",
+      "SourceSpan = @ts0/core.SourceSpan"
+    ],
+    "isReusableData": [
+      "value",
+      "declare function isReusableData(value: unknown): value is readonly Data[] | Readonly<Record<string, Data>>;",
+      "Data = @ts0/core.Data"
+    ]
   }
 }

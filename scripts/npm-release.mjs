@@ -3,7 +3,15 @@ import { accessSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 const registry = "https://registry.npmjs.org"
-const packageDirectories = ["core", "react", "dom", "style", "ai", "ui-sdk"]
+const packageDirectories = [
+  "core",
+  "ts0",
+  "react",
+  "dom",
+  "style",
+  "ai",
+  "ui-sdk",
+]
 
 async function readRegistry(name) {
   const response = await fetch(`${registry}/${encodeURIComponent(name)}`, {
@@ -48,14 +56,14 @@ function releaseMatchesMain(packages, cwd = process.cwd()) {
 
 async function readRelease(packages, tarballDir) {
   return Promise.all(
-    packages.map(async ({ directory, name, version }) => {
+    packages.map(async ({ name, version }) => {
       const metadata = await readRegistry(name)
+      const archive = `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`
       return {
         spec: `${name}@${version}`,
         published: Object.hasOwn(metadata.versions, version),
         latest: metadata["dist-tags"].latest === version,
-        tarball:
-          tarballDir && join(tarballDir, `ts0-${directory}-${version}.tgz`),
+        tarball: tarballDir && join(tarballDir, archive),
       }
     })
   )
@@ -86,7 +94,7 @@ async function run() {
   const packages = packageDirectories.map((directory) => {
     const path = `packages/${directory}/package.json`
     const { name, version } = JSON.parse(readFileSync(path, "utf8"))
-    return { directory, path, name, version }
+    return { path, name, version }
   })
   if (!releaseMatchesMain(packages)) {
     console.error("The tested commit's package versions are no longer on main.")
