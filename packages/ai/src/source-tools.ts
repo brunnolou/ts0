@@ -7,7 +7,6 @@ import {
   setLiteralProp,
 } from "@ts0/core/source"
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
-import { literalText, sourceLines } from "./story-elements"
 
 type ElementAction =
   | {
@@ -55,6 +54,17 @@ const defaultSliceLimit = 120
 const lineBreakGlobal = /\r\n|[\r\n\u2028\u2029]/g
 const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
 const nonLfLineBreak = /\r|[\u2028\u2029]/
+
+function ownModule(
+  modules: Readonly<Record<string, string>> | undefined,
+  name: string
+) {
+  return modules && Object.hasOwn(modules, name) ? modules[name] : undefined
+}
+
+function sourceLines(source: string) {
+  return source.split(/\r\n|[\r\n\u2028\u2029]/)
+}
 
 function declarationRanges(lines: readonly string[]) {
   const starts = lines.flatMap((line, index) => {
@@ -150,6 +160,13 @@ function readSourceSlice(source: string, input: ReadSliceInput) {
     totalLines,
     declarations,
   }
+}
+
+function literalText(element?: JsxElement) {
+  const children = element?.literalChildren
+  return children?.length === 1 && typeof children[0].value === "string"
+    ? children[0]
+    : undefined
 }
 
 function singleTextChild(
@@ -423,7 +440,11 @@ function replaceSourceSpan(
   if (oldString === newString) {
     return diagnostic("EDIT_MATCH", "old_string is identical to new_string.")
   }
-  if (nonLfLineBreak.test(source)) {
+  if (
+    nonLfLineBreak.test(source) ||
+    nonLfLineBreak.test(oldString) ||
+    nonLfLineBreak.test(newString)
+  ) {
     return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
   }
   const index = source.indexOf(oldString)
@@ -448,9 +469,12 @@ export {
   canSetElementText,
   declarationAtLine,
   listDeclarations,
+  literalText,
   numberLines,
+  ownModule,
   parseElementEdit,
   readSourceSlice,
   replaceSourceSpan,
+  sourceLines,
 }
-export type { ElementEdit }
+export type { ElementEdit, SourceDiagnostic }

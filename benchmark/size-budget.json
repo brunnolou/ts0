@@ -24,6 +24,18 @@
     "@ts0/style": {
       "incremental": 5449,
       "assembled": 5449
+    },
+    "@ts0/ai": {
+      "incremental": 1192,
+      "assembled": 38924
+    },
+    "@ts0/ai/async": {
+      "incremental": 1325,
+      "assembled": 40183
+    },
+    "@ts0/ai/react": {
+      "incremental": 5876,
+      "assembled": 47265
     }
   }
 }

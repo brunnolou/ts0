@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -52,4 +52,29 @@ test("compares public re-exports, overloads and reachable helper types", (t) => 
     ]
   )
   assert.match(changes.join("\n"), /\+ .*readonly limit: number/)
+})
+
+test("records external namespace re-exports without machine-specific file paths", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ts0-api-ext-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const extDir = join(dir, "node_modules", "ext-lib")
+  const subDir = join(extDir, "sub")
+  mkdirSync(subDir, { recursive: true })
+  writeFileSync(
+    join(dir, "index.d.ts"),
+    'import { ns as localNs } from "ext-lib"\nexport declare function make(): localNs.Item\n'
+  )
+  writeFileSync(
+    join(extDir, "package.json"),
+    JSON.stringify({ name: "ext-lib", types: "./index.d.ts" })
+  )
+  writeFileSync(join(subDir, "external.d.ts"), "export type Item = string\n")
+  writeFileSync(
+    join(extDir, "index.d.ts"),
+    'import * as ns from "./sub/external.js"\nexport { ns }\n'
+  )
+  const api = extractApi({ pkg: join(dir, "index.d.ts") })
+  const joined = api.pkg.make.join("\n")
+  assert.match(joined, /localNs = ext-lib\.ns/)
+  assert.doesNotMatch(joined, /node_modules/)
 })

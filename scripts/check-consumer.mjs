@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), "ts0-consumer-"))
 const consumer = join(temp, "consumer")
 const consumerUrl = pathToFileURL(consumer + "/")
-const packages = ["core", "dom", "react", "style"]
+const packages = ["core", "dom", "react", "style", "ai"]
 const skill = "skills/ts0"
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"))
 const writeJson = (path, data) =>
@@ -62,6 +62,10 @@ function pack() {
         "./source",
       ])
       checkSkillLinks(join(temp, filename))
+    }
+    if (name === "ai") {
+      deepEqual(Object.keys(packed.exports).sort(), [".", "./async", "./react"])
+      equal(packed.peerDependenciesMeta["@ts0/react"].optional, true)
     }
     tarballs[packed.name] = `file:../${filename}`
   }
@@ -116,6 +120,7 @@ function extractSnippets() {
 }
 
 const react = readJson(join(root, "examples/workbench/package.json"))
+const story = readJson(join(root, "examples/story/package.json"))
 const typescript = readJson(
   join(root, "node_modules/typescript/package.json")
 ).version
@@ -128,6 +133,10 @@ try {
     type: "module",
     dependencies: {
       ...tarballs,
+      ai: story.dependencies.ai,
+      "@types/node": story.devDependencies["@types/node"],
+      "@types/json-schema": "7.0.15",
+      zod: story.dependencies.zod,
       react: react.dependencies.react,
       "react-dom": react.dependencies["react-dom"],
       "@types/react": react.devDependencies["@types/react"],
@@ -139,6 +148,46 @@ try {
   run("pnpm", ["install", "--no-frozen-lockfile"])
 
   const files = extractSnippets()
+  writeFileSync(
+    join(consumer, "ai-tools.ts"),
+    `
+    import { streamText } from "ai"
+    import { createTs0Tools } from "@ts0/ai"
+    import { createTs0AsyncTools } from "@ts0/ai/async"
+    import { createTs0ViewTools } from "@ts0/ai/react"
+    import { defineCatalog } from "@ts0/react"
+
+    const sync = createTs0Tools()
+    const async = createTs0AsyncTools()
+    const view = createTs0ViewTools({ catalog: defineCatalog({ components: {} }) })
+
+    // Check compatibility with the SDK without making a model request.
+    export const stream = (model: Parameters<typeof streamText>[0]["model"]) =>
+      streamText({
+        model,
+        prompt: "Read the view.",
+        tools: { ...sync.tools, ...async.tools, ...view.tools },
+      })
+
+    export async function checkAdapters() {
+      const options = { toolCallId: "test", messages: [], context: {} }
+      const value = await sync.tools.run_ts.execute({ source: "export const run = () => 42" }, options)
+      const error = await async.tools.run_ts_async.execute({
+        source: "export async function run() { return missing }",
+      }, options)
+      const outline = await view.execute("read_view", {}, {
+        read: () => ({ revision: 1, source: "export const View = () => null" }),
+        commit: () => false,
+      })
+      return [
+        "ok" in value && value.ok && "value" in value && value.value,
+        "ok" in error && !error.ok && error.error.code,
+        outline.ok && "outline" in outline,
+      ]
+    }
+    `
+  )
+  files.push("ai-tools.ts")
   writeFileSync(
     join(consumer, "react-library.ts"),
     `
@@ -318,4 +367,9 @@ async function verifyRuntime(outDir) {
   })
   deepEqual(attribute, ["style", "background-color:tomato;width:120px"])
   equal((await load("style-policy")).style, "color:red")
+  deepEqual(await (await load("ai-tools")).checkAdapters(), [
+    42,
+    "UNKNOWN_IDENTIFIER",
+    true,
+  ])
 }

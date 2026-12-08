@@ -8,7 +8,7 @@ const snapshotFile = resolve(import.meta.dirname, "api-snapshot.json")
 
 function publishedEntries() {
   const entries = {}
-  for (const pkg of ["core", "react", "dom", "style"]) {
+  for (const pkg of ["core", "react", "dom", "style", "ai"]) {
     const dir = resolve(import.meta.dirname, "../packages", pkg)
     const manifest = JSON.parse(
       readFileSync(resolve(dir, "package.json"), "utf8")
@@ -140,8 +140,15 @@ function signature(entry, exported, { checker, printer, local, publicNames }) {
               ts.isImportDeclaration
             )
             if (source && !source.moduleSpecifier.text.startsWith(".")) {
+              const bindingDecl = binding.declarations?.[0]
+              const exportedName =
+                bindingDecl && ts.isImportSpecifier(bindingDecl)
+                  ? (bindingDecl.propertyName ?? bindingDecl.name).text
+                  : binding.name
+              const targetName =
+                ref.flags & ts.SymbolFlags.ValueModule ? exportedName : ref.name
               references.add(
-                `${node.text} = ${source.moduleSpecifier.text}.${ref.name}`
+                `${node.text} = ${source.moduleSpecifier.text}.${targetName}`
               )
             }
           }

@@ -1,3 +1,4 @@
+import { literalText } from "@ts0/ai/react"
 import { jsxElements } from "@ts0/core/source"
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
 import type { SourceSpan } from "@ts0/core"
@@ -10,11 +11,6 @@ const inspections = new WeakMap<
   StoryFiles,
   Map<string | undefined, readonly JsxElement[]>
 >()
-
-// Match the line breaks counted by ts0's diagnostics and JSX positions.
-function sourceLines(source: string) {
-  return source.split(/\r\n|[\r\n\u2028\u2029]/)
-}
 
 function fileElements(snapshot: StoryFiles, module?: string) {
   const files =
@@ -53,13 +49,6 @@ function carryInspections(
   } else if (files) {
     inspections.set(after, files)
   }
-}
-
-function literalText(element?: JsxElement) {
-  const children = element?.literalChildren
-  return children?.length === 1 && typeof children[0].value === "string"
-    ? children[0]
-    : undefined
 }
 
 function inspectElement(snapshot: StoryFiles, origin: JsxElementSpan) {
@@ -136,9 +125,7 @@ export {
   fileElements,
   inspectElement,
   inspectionRole,
-  literalText,
   rebaseInspection,
   carryInspections,
-  sourceLines,
 }
 export type { InspectionTarget }

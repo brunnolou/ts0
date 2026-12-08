@@ -73,6 +73,8 @@ tries the current version's source with its saved state, then that source with
 fresh state, then the seed. Storage format 6 adds the history. Earlier saves
 open the seed with a fresh conversation.
 
+Story Studio uses [`@ts0/ai/react`](../../packages/ai/README.md) for view authoring schemas, source reads, JSX edits, and selection context. The browser applies edits through Story Studio’s catalog, history, and review flow.
+
 ## Guest state
 
 Interactive stories export `View({ datasets }, state)` and the pair

@@ -26,7 +26,7 @@ function compareSizes(current, { maxGrowthPercent, entries }) {
     throw new Error("Invalid maxGrowthPercent in size budget")
   }
   const lines = [
-    "### Bundle sizes (gzip-9 bytes)",
+    "### Bundle sizes (gzip-9 bytes; AI SDK and Zod peers excluded)",
     "",
     "| Entry | Measurement | Baseline | Current | Budget | Result |",
     "| --- | --- | ---: | ---: | ---: | --- |",

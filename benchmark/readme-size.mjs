@@ -17,6 +17,8 @@ const table = [
   "| --- | ---: | ---: |",
   ...rows,
   "",
+  "AI adapter measurements exclude the AI SDK and Zod peer dependencies. `@ts0/react` is an optional peer of `@ts0/ai` and is required for `@ts0/ai/react`.",
+  "",
   end,
 ].join("\n")
 const readme = new URL("README.md", root)

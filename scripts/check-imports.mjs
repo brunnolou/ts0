@@ -8,6 +8,7 @@ const rootDir = resolve(fileURLToPath(import.meta.url), "../..")
 const CORE_SRC_DIR = resolve(rootDir, "packages/core/src")
 const DOM_SRC_DIR = resolve(rootDir, "packages/dom/src")
 const REACT_SRC_DIR = resolve(rootDir, "packages/react/src")
+const AI_SRC_DIR = resolve(rootDir, "packages/ai/src")
 const STYLE_SRC_DIR = resolve(rootDir, "packages/style/src")
 
 const ALLOWED_CORE_IMPORTS = {
@@ -145,7 +146,39 @@ const ALLOWED_STYLE_IMPORTS = {
   "index.ts": new Set(["style.ts", "values.ts"]),
 }
 
+const ALLOWED_AI_IMPORTS = {
+  "async.ts": new Set(["run-tool.ts"]),
+  "index.ts": new Set(["run-tool.ts"]),
+  "react.ts": new Set([
+    "selection-context.ts",
+    "source-tools.ts",
+    "view-tool-schemas.ts",
+  ]),
+  "run-tool.ts": new Set(),
+  "selection-context.ts": new Set(["source-tools.ts", "view-tool-schemas.ts"]),
+  "source-tools.ts": new Set(),
+  "view-tool-schemas.ts": new Set(),
+}
+
+const AI_EXTERNALS = {
+  "async.ts": { "@ts0/core/async": "runtime", ai: "runtime" },
+  "index.ts": { "@ts0/core": "runtime", ai: "runtime" },
+  "react.ts": { "@ts0/core": "type", "@ts0/react": "runtime", ai: "type" },
+  "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "runtime" },
+  "selection-context.ts": {
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "type",
+  },
+  "source-tools.ts": { "@ts0/core/source": "runtime" },
+  "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
+}
+
 function externalPolicy(pkgLabel, file, spec) {
+  if (pkgLabel === "@ts0/ai") {
+    return Object.hasOwn(AI_EXTERNALS[file], spec)
+      ? AI_EXTERNALS[file][spec]
+      : undefined
+  }
   if (pkgLabel === "@ts0/react" && spec === "@ts0/core/source") {
     return file === "compile-view.ts" ? "runtime" : undefined
   }
@@ -524,7 +557,14 @@ const styleRes = checkPackage({
   allowedImports: ALLOWED_STYLE_IMPORTS,
 })
 
+const aiRes = checkPackage({
+  pkgLabel: "@ts0/ai",
+  srcDir: AI_SRC_DIR,
+  allowedImports: ALLOWED_AI_IMPORTS,
+})
+
 const allErrors = [
+  ...aiRes.errors,
   ...coreRes.errors,
   ...domRes.errors,
   ...reactRes.errors,
@@ -539,5 +579,5 @@ if (allErrors.length > 0) {
 }
 
 console.log(
-  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, and ${styleRes.count} @ts0/style source files via TS AST.`
+  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, and ${aiRes.count} @ts0/ai source files via TS AST.`
 )

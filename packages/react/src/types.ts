@@ -307,6 +307,16 @@ type Catalog<C extends CatalogConfig = CatalogConfig> = {
   readonly [catalogConfig]?: C
   readonly module: string
   readonly imports: Readonly<Record<string, string>>
+  componentOf(component: string):
+    | {
+        readonly props: Readonly<Record<string, PropInfo>>
+        readonly within?: readonly string[]
+        readonly children: {
+          readonly max?: number
+          readonly allowed?: readonly string[]
+        }
+      }
+    | undefined
   propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined
   validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>
 }

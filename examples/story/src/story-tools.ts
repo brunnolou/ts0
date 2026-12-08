@@ -4,8 +4,12 @@ import { describeDataset, listDatasets } from "./datasets"
 import { classRules } from "./guest-class-rules"
 import { sourceAt, storyFailure, unknownStoryModule } from "./story"
 import type { Story, StoryChange, StoryResult } from "./story"
-import { sourceLines } from "./story-elements"
-import { numberLines, parseElementEdit, readSourceSlice } from "./story-source"
+import {
+  numberLines,
+  parseElementEdit,
+  readSourceSlice,
+  sourceLines,
+} from "@ts0/ai/react"
 import {
   guestComponentGuidance,
   guestStateGuidance,

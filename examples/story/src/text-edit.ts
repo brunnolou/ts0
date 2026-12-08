@@ -1,6 +1,7 @@
 import { replaceLiteral } from "@ts0/core/source"
 
-import { elementAt, literalText } from "./story-elements"
+import { literalText } from "@ts0/ai/react"
+import { elementAt } from "./story-elements"
 import type { StoryFiles } from "./story"
 
 type TextEdit = {
