@@ -16,6 +16,7 @@
     "format": "prettier --check . --log-level warn",
     "format:write": "prettier --write . --log-level warn",
     "size:docs": "node benchmark/readme-size.mjs",
+    "check:ui-sdk-parity": "node scripts/check-ui-sdk-parity.mjs",
     "check:api": "node scripts/check-api.mjs",
     "check:size": "node scripts/check-size.mjs",
     "check:consumer": "node scripts/check-consumer.mjs",

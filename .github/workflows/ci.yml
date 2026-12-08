@@ -19,6 +19,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format
       - run: pnpm lint:imports
+      - run: pnpm check:ui-sdk-parity
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm check:api

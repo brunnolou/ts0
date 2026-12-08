@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { posix, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
@@ -10,6 +10,7 @@ const DOM_SRC_DIR = resolve(rootDir, "packages/dom/src")
 const REACT_SRC_DIR = resolve(rootDir, "packages/react/src")
 const AI_SRC_DIR = resolve(rootDir, "packages/ai/src")
 const STYLE_SRC_DIR = resolve(rootDir, "packages/style/src")
+const UI_SDK_SRC_DIR = resolve(rootDir, "packages/ui-sdk/src")
 
 const ALLOWED_CORE_IMPORTS = {
   "errors.ts": new Set(),
@@ -173,7 +174,112 @@ const AI_EXTERNALS = {
   "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
 }
 
+const behaviorAdapters = [
+  "behaviors/grid-focus.ts",
+  "behaviors/reorder.ts",
+  "behaviors/roving-focus.ts",
+  "behaviors/selection.ts",
+]
+
+const UI_SDK_IMPORTS = {
+  "types.ts": new Set(["catalog.ts"]),
+  "catalog.ts": new Set(["types.ts", "catalog-generated.ts"]),
+  "catalog-generated.ts": new Set(["catalog-part.ts"]),
+  "catalog-part.ts": new Set(),
+  "safety.ts": new Set(),
+  "guest-sdk.ts": new Set(),
+  "bridge-validation.ts": new Set(["safety.ts"]),
+  "bridge-behaviors.ts": new Set(["bridge-validation.ts", "types.ts"]),
+  "bridge-cache.ts": new Set(["bridge-validation.ts"]),
+  "bridge-slots.ts": new Set([
+    ...behaviorAdapters,
+    "bridge-behaviors.ts",
+    "bridge-validation.ts",
+    "bridge-turn.ts",
+  ]),
+  "bridge-turn.ts": new Set([
+    "bridge-validation.ts",
+    "bridge-behaviors.ts",
+    "behaviors/selection.ts",
+  ]),
+  "bridge-vm.ts": new Set(["bridge-validation.ts", "guest-sdk.ts"]),
+  "behaviors/grid-focus.ts": new Set([
+    "bridge-behaviors.ts",
+    "bridge-validation.ts",
+  ]),
+  "behaviors/roving-focus.ts": new Set([
+    "bridge-behaviors.ts",
+    "bridge-validation.ts",
+  ]),
+  "behaviors/selection.ts": new Set([
+    "bridge-behaviors.ts",
+    "bridge-validation.ts",
+  ]),
+  "behaviors/reorder.ts": new Set([
+    "bridge-behaviors.ts",
+    "bridge-validation.ts",
+    "behaviors/selection.ts",
+  ]),
+  "bridge.ts": new Set([
+    "types.ts",
+    "bridge-behaviors.ts",
+    "bridge-vm.ts",
+    "bridge-cache.ts",
+    "bridge-slots.ts",
+    "bridge-turn.ts",
+    "bridge-validation.ts",
+    "safety.ts",
+    ...behaviorAdapters,
+  ]),
+  "view.ts": new Set([
+    "types.ts",
+    "catalog.ts",
+    "bridge.ts",
+    "guest-sdk.ts",
+    "view-source.ts",
+  ]),
+  "view-source.ts": new Set(["safety.ts", "guest-sdk.ts"]),
+  "index.ts": new Set(["types.ts", "catalog.ts", "bridge.ts", "view.ts"]),
+}
+
+function uiSdkExternalPolicy(file, spec) {
+  if (spec === "@ts0/core") {
+    return ["bridge-vm.ts", "view.ts", "view-source.ts"].includes(file)
+      ? "runtime"
+      : "type"
+  }
+  if (spec === "@ts0/core/source" && file === "view-source.ts") {
+    return "runtime"
+  }
+  if (spec === "@ts0/react") {
+    return file.startsWith("catalog") || file === "view.ts" ? "runtime" : "type"
+  }
+  if (spec === "@ui-sdk/core") {
+    return file === "safety.ts" ||
+      file === "bridge.ts" ||
+      file === "bridge-slots.ts" ||
+      file.startsWith("behaviors/")
+      ? "runtime"
+      : "type"
+  }
+  if (file === "bridge.ts" && spec === "@ui-sdk/react/primitive") {
+    return "runtime"
+  }
+  if (
+    file === "catalog-generated.ts" &&
+    /^@ui-sdk\/react\/[a-z-]+$/.test(spec)
+  ) {
+    return "runtime"
+  }
+  if (spec === "react") {
+    return "type"
+  }
+}
+
 function externalPolicy(pkgLabel, file, spec) {
+  if (pkgLabel === "@ts0/ui-sdk") {
+    return uiSdkExternalPolicy(file, spec)
+  }
   if (pkgLabel === "@ts0/ai") {
     return Object.hasOwn(AI_EXTERNALS[file], spec)
       ? AI_EXTERNALS[file][spec]
@@ -364,11 +470,12 @@ function checkTopLevelDomAccess(sf, pkgLabel, file, errors) {
 }
 
 function checkPackage({ pkgLabel, srcDir, allowedImports }) {
-  const files = readdirSync(srcDir)
-    .filter((f) => f.endsWith(".ts"))
+  const files = readdirSync(srcDir, { recursive: true })
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => f.split(sep).join("/"))
     .sort()
   const errors = []
-  const sealed = pkgLabel === "@ts0/style"
+  const sealed = pkgLabel === "@ts0/style" || pkgLabel === "@ts0/ui-sdk"
 
   for (const file of files) {
     const full = resolve(srcDir, file)
@@ -384,12 +491,12 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
       text,
       ts.ScriptTarget.ES2022,
       true,
-      ts.ScriptKind.TS
+      file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     )
     const allowed = allowedImports[file]
 
     function checkSpecifier(spec, typeOnly) {
-      if (!spec.startsWith("./")) {
+      if (!spec.startsWith("./") && !spec.startsWith("../")) {
         const policy = externalPolicy(pkgLabel, file, spec)
         if (policy === undefined || (policy === "type" && !typeOnly)) {
           errors.push(
@@ -397,7 +504,9 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
           )
         }
       } else {
-        const target = spec.slice(2).replace(/\.js$/, ".ts")
+        const target = posix
+          .join(posix.dirname(file), spec)
+          .replace(/\.js$/, ".ts")
         if (!allowed.has(target)) {
           errors.push(
             `${pkgLabel}/${file}: disallowed layer import or re-export "${spec}" (resolved ${target})`
@@ -563,12 +672,19 @@ const aiRes = checkPackage({
   allowedImports: ALLOWED_AI_IMPORTS,
 })
 
+const uiSdkRes = checkPackage({
+  pkgLabel: "@ts0/ui-sdk",
+  srcDir: UI_SDK_SRC_DIR,
+  allowedImports: UI_SDK_IMPORTS,
+})
+
 const allErrors = [
   ...aiRes.errors,
   ...coreRes.errors,
   ...domRes.errors,
   ...reactRes.errors,
   ...styleRes.errors,
+  ...uiSdkRes.errors,
 ]
 if (allErrors.length > 0) {
   console.error("AST import / layer architecture check failed:")
@@ -579,5 +695,5 @@ if (allErrors.length > 0) {
 }
 
 console.log(
-  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, and ${aiRes.count} @ts0/ai source files via TS AST.`
+  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, ${aiRes.count} @ts0/ai, and ${uiSdkRes.count} @ts0/ui-sdk source files via TS AST.`
 )
