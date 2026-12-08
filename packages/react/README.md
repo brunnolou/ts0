@@ -612,10 +612,11 @@ export function View(results) {
 }
 ```
 
-**Host (React)**
+**Host (React + TanStack Query)**
 
 ```tsx
-import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import {
   defineCatalog,
   prop,
@@ -625,55 +626,104 @@ import {
   type CompiledTsxView,
 } from "@ts0/react"
 
+const QUERIES = ["sales", "alerts"] as const
+type QueryKey = (typeof QUERIES)[number]
+
+async function fetchQueryData(query: QueryKey, signal?: AbortSignal) {
+  const response = await fetch(`/api/${query}`, { signal })
+  if (!response.ok) {
+    throw new Error(`Could not load ${query}.`)
+  }
+  return response.json()
+}
+
 const catalogConfig = {
   components: {
     Skeleton: {},
     Request: {
       children: true,
-      props: { query: prop.enum(["sales", "alerts"]) },
+      props: { query: prop.enum(QUERIES) },
     },
     // ...remaining UI catalog components
   },
 } as const
 const catalog = defineCatalog(catalogConfig)
 
+const RequestsEnabled = createContext(false)
+
 function Request({
   query,
   children,
 }: {
-  query: "sales" | "alerts"
+  query: QueryKey
   children?: ReactNode
 }) {
-  useEffect(() => {
-    cache.ensure(query)
-  }, [query])
-  return <>{children}</>
+  const enabled = useContext(RequestsEnabled)
+  useQuery({
+    queryKey: [query],
+    queryFn: ({ signal }) => fetchQueryData(query, signal),
+    enabled,
+  })
+  return children
 }
 
-const active = { ...ui, Request }
-const passive = {
-  ...ui,
-  Request: ({ children }: { children?: ReactNode }) => <>{children}</>,
-}
+const components = { ...ui, Request }
 
 function LiveView({ view }: { view: CompiledTsxView<typeof catalogConfig> }) {
-  const data = useSyncExternalStore(cache.subscribe, cache.getSnapshot)
-  return <Ts0View view={view} data={data} components={active} />
+  const results = useQueries({
+    queries: QUERIES.map((key) => ({
+      queryKey: [key],
+      queryFn: ({ signal }) => fetchQueryData(key, signal),
+      enabled: false,
+    })),
+    combine: (states) => {
+      const entries: Record<string, { value: unknown } | null> = {}
+      QUERIES.forEach((key, index) => {
+        if (states[index].status === "success") {
+          entries[key] = { value: states[index].data }
+        } else if (states[index].status === "error") {
+          entries[key] = null
+        }
+      })
+      return entries
+    },
+  })
+
+  return (
+    <RequestsEnabled value={true}>
+      <Ts0View view={view} data={results} components={components} />
+    </RequestsEnabled>
+  )
+}
+
+// During streaming: frames render outside RequestsEnabled (0 fetches).
+// Mount <LiveView view={view} /> once the final view event arrives.
+for await (const event of streamTsxView(chunks, {
+  catalog,
+  modules: { reads: readsSource },
+  data: {},
+  pending: "Skeleton",
+})) {
+  if (event.type === "frame") {
+    setPreview(renderTree(event.tree, components))
+  } else if (event.type === "view") {
+    setView(event.view)
+  }
 }
 ```
 
-Encode each cache entry as `undefined` (pending), `null` (failed), or
-`{ value }` (ready, preserving `0`, `false`, `""`, and `null`). Cap distinct
-and in-flight keys in the host cache, cache terminal failures, and ignore
-completions after unmount. Because `<Request>` is an ordinary catalog tag:
+Encode each result entry as `undefined` (pending), `null` (failed), or
+`{ value }` (ready, preserving `0`, `false`, `""`, and `null`). Because
+`<Request>` is an ordinary catalog tag and `useQueries` starts with
+`enabled: false`:
 
 - All missing siblings mount in the same commit and start in parallel without
   `<Suspense>`.
-- In `streamTsxView`, render preview `frame` trees with `passive` (zero host
-  reads while tokens stream) and mount `<LiveView>` on the final `view`.
+- In `streamTsxView`, preview `frame` trees render outside `RequestsEnabled`,
+  so `Request` stays disabled until `<LiveView>` mounts the final `view`.
 - Unlisted query names fail catalog admission before any read starts.
-- Stateful views (`initialState` + `reducer`) keep their state as snapshots
-  arrive under the same compiled `view`.
+- Stateful views (`initialState` + `reducer`) keep their state as results
+  settle under the same compiled `view`.
 
 ## Streaming
 

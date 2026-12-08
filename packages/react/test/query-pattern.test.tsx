@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import type { Data } from "@ts0/core"
-import { act, useEffect, useSyncExternalStore, type ReactNode } from "react"
+import {
+  act,
+  createContext,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -120,8 +127,26 @@ function createQueryCache(
   }
 }
 
-function createRegistries(cache: ReturnType<typeof createQueryCache>) {
-  const ui = {
+const RequestsEnabled = createContext(false)
+
+function createComponents(cache: ReturnType<typeof createQueryCache>) {
+  function Request({
+    query,
+    children,
+  }: {
+    query: QueryKey
+    children?: ReactNode
+  }) {
+    const enabled = useContext(RequestsEnabled)
+    useEffect(() => {
+      if (enabled) {
+        cache.ensure(query)
+      }
+    }, [enabled, query])
+    return children
+  }
+
+  return {
     Skeleton: () => <span data-skeleton="true">Loading…</span>,
     Panel: ({ title, children }: { title: string; children?: ReactNode }) => (
       <section data-panel={title}>
@@ -141,32 +166,8 @@ function createRegistries(cache: ReturnType<typeof createQueryCache>) {
         {children}
       </button>
     ),
-  }
-
-  function ActiveRequest({
-    query,
-    children,
-  }: {
-    query: QueryKey
-    children?: ReactNode
-  }) {
-    useEffect(() => {
-      cache.ensure(query)
-    }, [query])
-    return <>{children}</>
-  }
-
-  const active = {
-    ...ui,
-    Request: ActiveRequest,
+    Request,
   } satisfies CatalogRegistry<typeof catalog>
-
-  const passive = {
-    ...ui,
-    Request: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  } satisfies CatalogRegistry<typeof catalog>
-
-  return { active, passive }
 }
 
 function LiveView({
@@ -179,7 +180,11 @@ function LiveView({
   components: CatalogRegistry<typeof catalog>
 }) {
   const data = useSyncExternalStore(cache.subscribe, cache.getSnapshot)
-  return <Ts0View view={view} data={data} components={components} />
+  return (
+    <RequestsEnabled value={true}>
+      <Ts0View view={view} data={data} components={components} />
+    </RequestsEnabled>
+  )
 }
 
 let container: HTMLDivElement
@@ -209,7 +214,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
       key === "sales" ? sales.promise : alerts.promise
     )
     const cache = createQueryCache(loader)
-    const { active } = createRegistries(cache)
+    const components = createComponents(cache)
 
     const source = `
       import { queries } from "reads"
@@ -246,7 +251,9 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
     })
 
     await act(() => {
-      root.render(<LiveView view={view} cache={cache} components={active} />)
+      root.render(
+        <LiveView view={view} cache={cache} components={components} />
+      )
     })
 
     // Both sibling reads start after the same commit without Suspense.
@@ -293,7 +300,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
       key === "sales" ? sales.promise : alerts.promise
     )
     const cache = createQueryCache(loader)
-    const { active, passive } = createRegistries(cache)
+    const components = createComponents(cache)
 
     const source = [
       'import { queries } from "reads"\n',
@@ -334,7 +341,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
       if (event.type === "frame") {
         frameCount += 1
         await act(() => {
-          root.render(<>{renderTree(event.tree, passive)}</>)
+          root.render(<>{renderTree(event.tree, components)}</>)
         })
       } else if (event.type === "view") {
         finalView = event.view
@@ -349,7 +356,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
 
     await act(() => {
       root.render(
-        <LiveView view={finalView!} cache={cache} components={active} />
+        <LiveView view={finalView!} cache={cache} components={components} />
       )
     })
 
@@ -384,7 +391,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
       throw new Error("boom")
     })
     const cache = createQueryCache(loader)
-    const { active } = createRegistries(cache)
+    const components = createComponents(cache)
 
     const source = `
       import { queries } from "reads"
@@ -423,7 +430,9 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
     })
 
     await act(async () => {
-      root.render(<LiveView view={view} cache={cache} components={active} />)
+      root.render(
+        <LiveView view={view} cache={cache} components={components} />
+      )
       await Promise.resolve()
     })
 
@@ -451,7 +460,7 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
   it("preserves reducer state in stateful views as query snapshots settle", async () => {
     const sales = deferred<Data>()
     const cache = createQueryCache(() => sales.promise)
-    const { active } = createRegistries(cache)
+    const components = createComponents(cache)
 
     const source = `
       import { queries } from "reads"
@@ -484,7 +493,9 @@ describe("on-demand <Query> pattern with catalog Request and shared guest module
     })
 
     await act(() => {
-      root.render(<LiveView view={view} cache={cache} components={active} />)
+      root.render(
+        <LiveView view={view} cache={cache} components={components} />
+      )
     })
 
     const button = container.querySelector("button")!
