@@ -69,7 +69,7 @@ function failure(code: string) {
 describe("read_story", () => {
   it("reads the full source with line numbers, declaration ranges, and budget", async () => {
     const story = await createStory(source)
-    expect(executeTool(story, "read_story", {})).toEqual({
+    expect(executeTool(story, "read_story", { full: true })).toEqual({
       content: source
         .split("\n")
         .map((line, i) => i + 1 + "| " + line)
@@ -122,6 +122,20 @@ describe("read_story", () => {
 
   it("returns numbered modules for a full read and selects a module on demand", async () => {
     const story = await modularStory()
+    expect(executeTool(story, "read_story", {})).toEqual({
+      outline: true,
+      totalLines: 5,
+      declarations: ["View:2-5"],
+      availableModules: [module],
+      budget: story.read().metrics,
+    })
+    expect(story.stale(true)).toBe(true)
+    for (const input of [{ module }, { module, full: true }]) {
+      const read = executeTool(story, "read_story", input)
+      expect(read).toMatchObject({ startLine: 1, endLine: 6 })
+      expect(read).not.toHaveProperty("modules")
+      expect(story.stale(true)).toBe(true)
+    }
     expect(
       executeTool(story, "read_story", { module, declaration: "Figure" })
     ).toMatchObject({
@@ -148,7 +162,7 @@ describe("read_story", () => {
         message: expect.stringContaining(module),
       },
     })
-    expect(executeTool(story, "read_story", {})).toMatchObject({
+    expect(executeTool(story, "read_story", { full: true })).toMatchObject({
       content: expect.stringContaining(
         '1| import { Figure } from "lib:figure"'
       ),
@@ -157,7 +171,7 @@ describe("read_story", () => {
       },
       availableModules: [module],
     })
-    executeTool(story, "read_story", { module })
+    executeTool(story, "read_story", {})
     expect(story.stale(true)).toBe(false)
   })
 
@@ -172,6 +186,10 @@ describe("read_story", () => {
       },
     })
     for (const input of [
+      { full: true, offset: 1 },
+      { full: true, offset: 1, module: "missing" },
+      { full: true, limit: 1 },
+      { full: true, declaration: "View" },
       { declaration: "View", offset: 1 },
       { declaration: "View", limit: 1 },
       { offset: 0 },
@@ -202,11 +220,67 @@ describe("edit_element", () => {
   ])("applies %j at a unique line", async (input, expected) => {
     const story = await createStory(source)
     expect(
-      await executeTool(story, "edit_element", { line: 5, ...input })
+      await executeTool(story, "edit_element", {
+        line: 5,
+        expected_tag: "p",
+        ...input,
+      })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(
       source.replace('<p className="p-4">Hello</p>', expected)
     )
+  })
+
+  it("rejects a missing or mismatched tag without changing the story", async () => {
+    const story = await createStory(source)
+    const before = story.read()
+    const input = { line: 5, action: "set_text", text: "Welcome" }
+    for (const edit of [input, { ...input, expected_tag: "" }]) {
+      expect(await executeTool(story, "edit_element", edit)).toMatchObject(
+        failure("INVALID_TOOL_INPUT")
+      )
+    }
+    expect(
+      await executeTool(story, "edit_element", { ...input, expected_tag: "h2" })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "ELEMENT_MISMATCH",
+        message: "Expected <h2> at line 5, column 5, found <p>.",
+      },
+    })
+    expect(
+      await executeTool(story, "edit_element", {
+        line: 5,
+        column: 1,
+        expected_tag: "section",
+        action: "set_prop",
+        prop: "className",
+        value: "p-2",
+      })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "ELEMENT_NOT_FOUND",
+        message:
+          "No JSX element starts at line 5, column 1. Enclosing <section> starts at line 4, column 10.",
+      },
+    })
+    expect(story.read()).toBe(before)
+  })
+
+  it("reports lines removed without returning an element range", async () => {
+    const story = await createStory(
+      source.replace(">Hello</p>", ">\n      Hello\n    </p>")
+    )
+    const result = await executeTool(story, "edit_element", {
+      line: 5,
+      expected_tag: "p",
+      action: "remove",
+    })
+    expect(result).toMatchObject({ ok: true, lineDelta: -2 })
+    expect(result).not.toHaveProperty("line")
+    expect(result).not.toHaveProperty("endLine")
   })
 
   it("edits a text child immediately before its parent's closing tag", async () => {
@@ -217,6 +291,7 @@ describe("edit_element", () => {
       await executeTool(story, "edit_element", {
         line: 1,
         column: 32,
+        expected_tag: "p",
         action: "set_text",
         text: "Welcome",
       })
@@ -227,14 +302,26 @@ describe("edit_element", () => {
   it("requires a matching column when multiple elements start on the same line", async () => {
     const story = await createStory(source)
     const edit = (input: unknown) => executeTool(story, "edit_element", input)
-    expect(await edit({ line: 6, action: "rename", tag: "em" })).toMatchObject(
-      failure("ELEMENT_AMBIGUOUS")
-    )
     expect(
-      await edit({ line: 6, column: 7, action: "rename", tag: "em" })
+      await edit({ line: 6, expected_tag: "p", action: "rename", tag: "em" })
+    ).toMatchObject(failure("ELEMENT_AMBIGUOUS"))
+    expect(
+      await edit({
+        line: 6,
+        column: 7,
+        expected_tag: "p",
+        action: "rename",
+        tag: "em",
+      })
     ).toMatchObject(failure("ELEMENT_NOT_FOUND"))
     expect(
-      await edit({ line: 6, column: 17, action: "rename", tag: "em" })
+      await edit({
+        line: 6,
+        column: 17,
+        expected_tag: "p",
+        action: "rename",
+        tag: "em",
+      })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toContain("<p>Hello</p><em>{suffix}</em>")
   })
@@ -251,7 +338,11 @@ describe("edit_element", () => {
       { action: "set_prop", prop: "className", value: {} },
     ]) {
       expect(
-        await executeTool(story, "edit_element", { line: 5, ...input })
+        await executeTool(story, "edit_element", {
+          line: 5,
+          expected_tag: "p",
+          ...input,
+        })
       ).toMatchObject(failure("INVALID_TOOL_INPUT"))
     }
     expect(story.read().source).toBe(source)
@@ -269,12 +360,17 @@ describe("edit_element", () => {
       { action: "remove_prop", prop: "className" },
     ]) {
       expect(
-        await executeTool(story, "edit_element", { line: 5, ...input })
+        await executeTool(story, "edit_element", {
+          line: 5,
+          expected_tag: "p",
+          ...input,
+        })
       ).toMatchObject(failure("INVALID_INPUT"))
     }
     expect(
       await executeTool(story, "edit_element", {
         line: 5,
+        expected_tag: "p",
         action: "set_text",
         text: "Welcome",
       })
@@ -299,6 +395,7 @@ describe("edit_element", () => {
       const result = await executeTool(story, "edit_element", {
         line: 5,
         column: 5,
+        expected_tag: "p",
         action: "set_text",
         text: "Welcome",
       })
@@ -313,7 +410,12 @@ describe("edit_element", () => {
     )
     const before = story.read()
     const spreadBefore = spread.read()
-    const remove = { line: 5, action: "remove_prop", prop: "className" }
+    const remove = {
+      line: 5,
+      expected_tag: "p",
+      action: "remove_prop",
+      prop: "className",
+    }
     expect(await executeTool(spread, "edit_element", remove)).toMatchObject(
       failure("INVALID_INPUT")
     )
@@ -338,6 +440,7 @@ describe("edit_element", () => {
     const [usage, definition] = targets
     const action = {
       line: 4,
+      expected_tag: "figcaption",
       action: "replace",
       jsx: "<figcaption>\n      New caption\n    </figcaption>",
     } as const
@@ -360,7 +463,7 @@ describe("edit_element", () => {
     ).toMatchObject(failure("MODULE_NOT_FOUND"))
     expect(
       await executeTool(story, "edit_element", { ...action, module }, "caption")
-    ).toMatchObject({ ok: true })
+    ).toMatchObject({ ok: true, lineDelta: 2, line: 4, endLine: 6 })
     const after = story.read()
     expect(after.source).toBe(entry)
     expect(after.moduleSources[module]).toBe(result.edit.source)
@@ -387,7 +490,12 @@ describe("edit_element", () => {
     )
     await story.dispatch(story.read().revision, { type: "set", value: 7 })
     const before = story.read()
-    const edit = { line: 3, action: "set_prop", prop: "className" }
+    const edit = {
+      line: 3,
+      expected_tag: "p",
+      action: "set_prop",
+      prop: "className",
+    }
     expect(isWriteTool("edit_element")).toBe(true)
     expect(
       await proposeToolWrite(
@@ -409,7 +517,11 @@ describe("edit_element", () => {
       throw new Error(proposal.error.message)
     }
     expect(story.read()).toBe(before)
-    expect(await proposal.apply()).toEqual({ ok: true, kept: true })
+    expect(await proposal.apply()).toEqual({
+      ok: true,
+      kept: true,
+      elementFeedback: { lineDelta: 0, line: 3, endLine: 3 },
+    })
     expect(story.read().state).toEqual({ n: 7 })
     expect(story.read().history.revisions.at(-1)?.message).toBe("reviewed")
   })
@@ -419,16 +531,26 @@ describe("edit_story", () => {
   it("replaces every exact occurrence only when requested", async () => {
     const story = await createStory(source)
     const edit = { old_string: "Hello", new_string: "$& goodbye" }
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject(
-      failure("EDIT_MATCH")
-    )
+    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+      error: {
+        code: "EDIT_MATCH",
+        message: expect.stringContaining(
+          "matched multiple times. Add surrounding context or set replace_all: true."
+        ),
+      },
+    })
     expect(
       await executeTool(story, "edit_story", {
         ...edit,
         new_string: edit.old_string,
         replace_all: true,
       })
-    ).toMatchObject(failure("EDIT_MATCH"))
+    ).toMatchObject({
+      error: {
+        code: "EDIT_MATCH",
+        message: "old_string is identical to new_string.",
+      },
+    })
     expect(story.read().source).toBe(source)
     expect(
       await executeTool(story, "edit_story", { ...edit, replace_all: true })
@@ -441,9 +563,12 @@ describe("edit_story", () => {
     expect(
       await executeTool(story, "edit_story", { ...edit, module: "missing" })
     ).toMatchObject(failure("MODULE_NOT_FOUND"))
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject(
-      failure("EDIT_MATCH")
-    )
+    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+      error: {
+        code: "EDIT_MATCH",
+        message: "old_string was not found in the source.",
+      },
+    })
     expect(
       await executeTool(story, "edit_story", { ...edit, module })
     ).toMatchObject({ ok: true })
@@ -472,7 +597,9 @@ describe("edit_story", () => {
         "}",
       ].join(eol)
       const story = await createStory(original)
-      const read = executeTool(story, "read_story", {}) as { content: string }
+      const read = executeTool(story, "read_story", { full: true }) as {
+        content: string
+      }
       const snippet = read.content
         .split("\n")
         .slice(3, 5)
@@ -523,7 +650,12 @@ describe("edit_story", () => {
 })
 
 describe("freshness after targeted context", () => {
-  const change = { line: 5, action: "set_text", text: "Welcome" }
+  const change = {
+    line: 5,
+    expected_tag: "p",
+    action: "set_text",
+    text: "Welcome",
+  }
 
   it("requires a full read even when the first revision has a selection", async () => {
     const story = await createStory(source)
@@ -576,6 +708,10 @@ describe("freshness after targeted context", () => {
       failure("STALE_SOURCE")
     )
     executeTool(story, "read_story", {})
+    expect(await executeTool(story, "write_story", replacement)).toMatchObject(
+      failure("STALE_SOURCE")
+    )
+    executeTool(story, "read_story", { full: true })
     expect(await executeTool(story, "write_story", replacement)).toMatchObject({
       ok: true,
     })
@@ -591,7 +727,13 @@ describe("freshness after targeted context", () => {
       figure.replace("Caption", "New caption")
     )
     story.markSelectionSeen(revision)
-    const edit = { module, line: 4, action: "set_text", text: "Older caption" }
+    const edit = {
+      module,
+      line: 4,
+      expected_tag: "figcaption",
+      action: "set_text",
+      text: "Older caption",
+    }
     expect(await executeTool(story, "edit_element", edit)).toMatchObject(
       failure("STALE_SOURCE")
     )
@@ -650,10 +792,13 @@ describe("selection context", () => {
       storySelection(snapshot, active, snapshot.revision, related).context
     const fromUsage = selected(usage, definition)
     expect(fromUsage).toContain(
-      "Selected <Figure> at line 3, column 3 in View."
+      'Clicked <figcaption> at line 4, column 5 in Figure (module "lib:figure"), rendered by usage <Figure> at line 3, column 3 in View.'
     )
     expect(fromUsage).toContain(
-      'Related definition <figcaption> at line 4, column 5 in Figure (module "lib:figure").'
+      'Clicked element <figcaption> at line 4, column 5 in Figure (module "lib:figure") (use this for shared changes to every <Figure>)'
+    )
+    expect(fromUsage).toContain(
+      "Usage <Figure> at line 3, column 3 in View (use this for instance-specific changes)"
     )
     expect(fromUsage).toContain('3| <Figure title="First" />')
     expect(fromUsage).toContain(
@@ -661,7 +806,7 @@ describe("selection context", () => {
     )
     expect(fromUsage).toContain("props: title (literal)")
     expect(fromUsage).toContain("props: className (literal)")
-    expect(selected(definition, usage)).toContain("Related usage <Figure>")
+    expect(selected(definition, usage)).toContain("Enclosing usage <Figure>")
   })
 
   it.each(["characters", "multiline-characters", "lines"])(

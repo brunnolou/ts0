@@ -9,7 +9,7 @@ import { collectGuestFonts } from "./guest-fonts"
 import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
-import { carryInspections, fileElements } from "./story-elements"
+import { carryInspections, fileElements, sourceLines } from "./story-elements"
 import { applyElementEdit, replaceSourceSpan } from "./story-source"
 import type { ElementEdit } from "./story-source"
 import { replaceText } from "./text-edit"
@@ -26,7 +26,15 @@ type StoryError = {
 // `kept` reports state carried across an edit. `skipped` counts revisions that
 // no longer admit and were passed over by undo or redo.
 type StoryFailure = { ok: false; error: StoryError }
-type StoryResult = { ok: true; kept?: true; skipped?: number } | StoryFailure
+type ElementFeedback = { lineDelta: number; line?: number; endLine?: number }
+type StoryResult =
+  | {
+      ok: true
+      kept?: true
+      skipped?: number
+      elementFeedback?: ElementFeedback
+    }
+  | StoryFailure
 type StoryModules = Readonly<Record<string, string>>
 type StoryFiles = {
   readonly source: string
@@ -55,7 +63,7 @@ type StoryProposal = {
 }
 type StoryEdit = {
   direct?: { module?: string; edit: JsxEdit }
-  assistant?: { message?: string }
+  assistant?: { message?: string; elementFeedback?: ElementFeedback }
 }
 // A revision's state is admitted again whenever the revision is applied.
 type Revision = {
@@ -262,7 +270,7 @@ function unknownStoryModule({ moduleSources }: StoryFiles, module: string) {
 function staleStorySource() {
   return storyFailure(
     "STALE_SOURCE",
-    "This change is based on an older version of the story. Call read_story and adapt the requested change to the current source, preserving newer edits."
+    "This change is based on an older version of the story. Read the current source with read_story (pass full: true before write_story) and adapt the requested change to the current source, preserving newer edits."
   )
 }
 
@@ -451,7 +459,12 @@ async function createStory(
             }
           }
           publish({ ...next, changes, history }, edit?.direct)
-          return kept ? { ok: true, kept } : { ok: true }
+          const elementFeedback = edit?.assistant?.elementFeedback
+          return {
+            ok: true,
+            ...(kept && { kept }),
+            ...(elementFeedback && { elementFeedback }),
+          }
         },
       }
     } catch (error) {
@@ -525,8 +538,15 @@ async function createStory(
             "The JSX edit leaves the source unchanged."
           )
         }
+        const { updated } = applied
+        const elementFeedback = {
+          lineDelta:
+            sourceLines(applied.edit.source).length -
+            sourceLines(source).length,
+          ...(updated && { line: updated.line, endLine: updated.endLine }),
+        }
         return prepareFile(applied.edit.source, module, {
-          assistant,
+          assistant: { ...assistant, elementFeedback },
           direct: { module, edit: applied.edit },
         })
       } catch (error) {
@@ -538,13 +558,9 @@ async function createStory(
     }
     const { old_string, new_string, replace_all } = change
     const next = replaceSourceSpan(source, old_string, new_string, replace_all)
-    if (next === undefined) {
-      return storyFailure(
-        "EDIT_MATCH",
-        "old_string must match a nonempty span and differ from new_string. Use a unique span or set replace_all."
-      )
-    }
-    return prepareFile(next, module, { assistant })
+    return next.ok
+      ? prepareFile(next.source, module, { assistant })
+      : storyFailure(next.code, next.message)
   }
 
   function applyAssistant(change: StoryChange, message?: string) {

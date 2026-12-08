@@ -44,17 +44,36 @@ const moduleSpecifier = z.string().optional()
 const toolDefinitions = {
   read_story: {
     description:
-      "Read numbered lines of accepted TSX and its render budget. Pass declaration or offset/limit for a focused read, and module to read a shared guest module. Pass {} for all files before replacing the entry source.",
-    inputSchema: z.strictObject({
-      offset: sourceLine.optional(),
-      limit: sourceLine.optional(),
-      declaration: z.string().min(1).optional(),
-      module: moduleSpecifier,
-    }),
+      "Read the declaration outline and render budget with {}. Prefer declaration (e.g. initialState, reducer, View) or offset/limit for focused edits, or module to read a shared guest module. Only pass full: true when you need every file, such as before write_story.",
+    inputSchema: z
+      .strictObject({
+        declaration: z
+          .string()
+          .min(1)
+          .describe("Top-level declaration name to read.")
+          .optional(),
+        offset: sourceLine.optional(),
+        limit: sourceLine.optional(),
+        module: moduleSpecifier,
+        full: z
+          .boolean()
+          .describe(
+            "Only set true when rewriting the whole story with write_story; omit for focused edits."
+          )
+          .optional(),
+      })
+      .refine(
+        ({ full, declaration, offset, limit }) =>
+          full !== true ||
+          (declaration === undefined &&
+            offset === undefined &&
+            limit === undefined),
+        "Pass full: true or declaration/offset/limit."
+      ),
   },
   write_story: {
     description:
-      "Replace View.ts0.tsx after a full read_story({}). The preview renders it while you write, so follow the streaming order. Accepted edits keep compatible interaction state.",
+      "Replace View.ts0.tsx after a read_story({ full: true }). The preview renders it while you write, so follow the streaming order. Accepted edits keep compatible interaction state.",
     inputSchema: z.strictObject({ source: sourceText }),
   },
   edit_story: {
@@ -69,9 +88,10 @@ const toolDefinitions = {
   },
   edit_element: {
     description:
-      "Edit an element at its opening tag's line and column. Column is required when the line has multiple opening tags. Pass the module specifier for a shared module. Use set_prop with prop and value, remove_prop with prop, set_text with text, rename with tag, replace with jsx, or remove with no additional fields.",
+      "Edit an element at its opening tag's line and column. Pass its current name as expected_tag. Column is required when the line has multiple opening tags. Pass the module specifier for a shared module. Use set_prop with prop and value, remove_prop with prop, set_text with text, rename with tag, replace with jsx, or remove with no additional fields.",
     inputSchema: z.strictObject({
       line: sourceLine,
+      expected_tag: sourceText.min(1),
       column: sourceLine.optional(),
       module: moduleSpecifier,
       action: z.enum([

@@ -669,7 +669,7 @@ async function mockChat(page) {
     const fetch = window.fetch.bind(window)
     window.chatRequests = []
     window.fetch = (input, init) => {
-      if (input !== "/api/chat") {
+      if (input !== "/api/chat" && input !== "/api/chat/") {
         return fetch(input, init)
       }
       if (init?.method !== "POST") {
@@ -721,6 +721,7 @@ async function exerciseChat(page) {
             toolName: "edit_element",
             input: {
               line: figureLine,
+              expected_tag: "Figure",
               action: "set_prop",
               prop: "title",
               value: "Hot nights by district",
@@ -749,7 +750,7 @@ async function exerciseChat(page) {
           type: "tool-input-available",
           toolCallId: "read-before-rewrite",
           toolName: "read_story",
-          input: {},
+          input: { full: true },
         })
         send({ type: "finish-step" })
         finish()
@@ -1016,7 +1017,7 @@ async function exerciseStaleReview(page) {
           }
           return
         case 4:
-          tool("reread", "read_story", {})
+          tool("reread", "read_story", { full: true })
           break
         case 5: {
           const { content } = window.chatRequests[4].messages
@@ -1110,9 +1111,15 @@ async function exerciseStreaming(page) {
         send({ type: "start-step" })
         send({
           type: "tool-input-available",
-          toolCallId: "read-before-stream",
+          toolCallId: "outline-before-stream",
           toolName: "read_story",
           input: {},
+        })
+        send({
+          type: "tool-input-available",
+          toolCallId: "read-before-stream",
+          toolName: "read_story",
+          input: { full: true },
         })
         send({ type: "finish-step" })
         finish()
@@ -1132,7 +1139,8 @@ async function exerciseStreaming(page) {
       const write =
         request === 2
           ? source
-          : source.replace("<h1 ", '<h1 data-rejected="1" ')
+          : source.replace("<h1 ", '<h1 data-rejected="1" ') +
+            `\n/* ${"界".repeat(82_000)} */`
       const json = JSON.stringify({ source: write })
       const deltas = json.match(/[^]{1,256}/g)
       send({ type: "start" })
@@ -1147,7 +1155,7 @@ async function exerciseStreaming(page) {
         }
       }
       window.finishWrite = () => {
-        window.sendDeltas(deltas.length)
+        window.sendDeltas(request === 2 ? deltas.length : 1)
         send({
           type: "tool-input-available",
           toolCallId,
@@ -1161,7 +1169,7 @@ async function exerciseStreaming(page) {
       }
     }
   }, retitled)
-  await page.goto(url)
+  await page.goto(productionUrl)
   const heading = (name) => page.getByRole("heading", { name, level: 1 })
   await heading("When the city can’t cool down").waitFor()
   const rows = (count) => page.getByText(`${count} rows`, { exact: true })
@@ -1171,6 +1179,16 @@ async function exerciseStreaming(page) {
   await prompt.fill("Retitle the story.")
   await prompt.press("Enter")
   await page.waitForFunction(() => typeof window.sendDeltas === "function")
+
+  const reads = await page.evaluate(() =>
+    window.chatRequests[1].messages
+      .at(-1)
+      .parts.filter(({ type }) => type === "tool-read_story")
+      .map(({ output }) => output)
+  )
+  assert.equal(reads[0].outline, true)
+  assert.equal(reads[0].content, undefined)
+  assert.match(reads[1].content, /^1\| /)
 
   // The view and two sections have arrived. The rest are placeholders.
   const draft = page.locator(".story-preview[data-draft]")
@@ -1262,7 +1280,7 @@ async function exerciseStreaming(page) {
     parts[1],
     /^Selected <DataTable> at line \d+, column \d+ in DistrictLookup\./
   )
-  const [selected, related] = parts[1].split("\nRelated ", 2)
+  const [selected, related] = parts[1].split("\nEnclosing ", 2)
   const numbered = selected.split("\n").filter((line) => /^\d+\| /.test(line))
   assert.equal(numbered.join("\n").replace(/^\d+\| /gm, ""), snippet)
   assert.match(related, /^usage <DistrictLookup> at line \d+, column \d+/)
@@ -1277,6 +1295,13 @@ async function exerciseStreaming(page) {
   assert.equal(await page.locator("h1[data-rejected]").count(), 0)
   await page.getByText("Done.", { exact: true }).nth(1).waitFor()
   assert.equal(await savedSource(page), retitled)
+  const rejected = await page.evaluate(() =>
+    window.chatRequests[4].messages
+      .at(-1)
+      .parts.find(({ toolCallId }) => toolCallId === "write-4")
+  )
+  assert.ok(rejected.input.source === "[Rejected source omitted]")
+  assert.equal(typeof rejected.output.error.code, "string")
 }
 
 async function exerciseChatLimit(page) {

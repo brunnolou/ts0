@@ -21,11 +21,16 @@ type ElementAction =
   | { action: "replace"; jsx: string }
   | { action: "remove" }
 
-type ElementEdit = { line: number; column?: number } & ElementAction
+type ElementEdit = {
+  line: number
+  column?: number
+  expected_tag: string
+} & ElementAction
 
 type ElementEditInput = {
   line: number
   column?: number
+  expected_tag: string
   action: ElementAction["action"]
   prop?: string
   value?: string | number | boolean | null
@@ -35,6 +40,8 @@ type ElementEditInput = {
 }
 
 type ReadSliceInput = {
+  full?: boolean
+  module?: string
   offset?: number
   limit?: number
   declaration?: string
@@ -87,14 +94,24 @@ function diagnostic(code: string, message: string): SourceDiagnostic {
   return { ok: false, code, message }
 }
 
-function readSourceSlice(source: string, input: ReadSliceInput = {}) {
+function readSourceSlice(source: string, input: ReadSliceInput) {
   const lines = sourceLines(source)
   const totalLines = lines.length
   const ranges = declarationRanges(lines)
   const declarations = ranges.map(
     ({ name, startLine, endLine }) => `${name}:${startLine}-${endLine}`
   )
-  const { offset, limit, declaration } = input
+  const { offset, limit, declaration, full, module } = input
+  const sliced =
+    declaration !== undefined || offset !== undefined || limit !== undefined
+  if (!sliced && full !== true && module === undefined) {
+    return {
+      ok: true as const,
+      outline: true as const,
+      totalLines,
+      declarations,
+    }
+  }
   if (
     declaration !== undefined &&
     (offset !== undefined || limit !== undefined)
@@ -120,16 +137,13 @@ function readSourceSlice(source: string, input: ReadSliceInput = {}) {
       `Use a positive offset within the source's ${totalLines} lines and a positive limit.`
     )
   }
-  const full =
-    declaration === undefined && offset === undefined && limit === undefined
   const endLine =
     range?.endLine ??
-    (full
-      ? totalLines
-      : Math.min(totalLines, startLine + (limit ?? defaultSliceLimit) - 1))
+    (sliced
+      ? Math.min(totalLines, startLine + (limit ?? defaultSliceLimit) - 1)
+      : totalLines)
   return {
     ok: true as const,
-    full,
     content: numberLines(lines.slice(startLine - 1, endLine), startLine),
     startLine,
     endLine,
@@ -177,7 +191,7 @@ function canSetElementText(
 function parseElementEdit(
   input: ElementEditInput
 ): { ok: true; edit: ElementEdit } | SourceDiagnostic {
-  const { line, column, action, ...fields } = input
+  const { line, column, expected_tag, action, ...fields } = input
   const allowed: Record<ElementAction["action"], readonly string[]> = {
     set_prop: ["prop", "value"],
     remove_prop: ["prop"],
@@ -196,7 +210,7 @@ function parseElementEdit(
     return diagnostic("INVALID_TOOL_INPUT", `Unexpected fields for ${action}.`)
   }
   const { prop, value, text, tag, jsx } = fields
-  const at = { line, column }
+  const at = { line, column, expected_tag }
   switch (action) {
     case "set_prop":
       if (prop && value !== undefined) {
@@ -234,9 +248,9 @@ function parseElementEdit(
 
 function applyElementEdit(
   source: string,
-  { line, column, ...action }: ElementEdit,
+  { line, column, expected_tag, ...action }: ElementEdit,
   elements = jsxElements(source, { jsx: true })
-): { ok: true; edit: JsxEdit } | SourceDiagnostic {
+): { ok: true; edit: JsxEdit; updated?: JsxElement } | SourceDiagnostic {
   const onLine = elements.filter((element) => element.line === line)
   if (column === undefined && onLine.length > 1) {
     return diagnostic(
@@ -250,14 +264,34 @@ function applyElementEdit(
   if (!element) {
     const point =
       column === undefined ? `line ${line}` : `line ${line}, column ${column}`
-    return diagnostic("ELEMENT_NOT_FOUND", `No JSX element starts at ${point}.`)
+    const enclosing = elements.findLast(
+      (candidate) =>
+        candidate.name === expected_tag &&
+        candidate.line < line &&
+        candidate.endLine >= line
+    )
+    const hint = enclosing
+      ? ` Enclosing <${enclosing.name}> starts at line ${enclosing.line}, column ${enclosing.column}.`
+      : ""
+    return diagnostic(
+      "ELEMENT_NOT_FOUND",
+      `No JSX element starts at ${point}.${hint}`
+    )
   }
+  if (element.name !== expected_tag) {
+    return diagnostic(
+      "ELEMENT_MISMATCH",
+      `Expected <${expected_tag}> at line ${element.line}, column ${element.column}, found <${element.name}>.`
+    )
+  }
+  const applied = (edit: JsxEdit) => ({
+    ok: true as const,
+    edit,
+    updated: edit.elementOf(element),
+  })
   switch (action.action) {
     case "set_prop":
-      return {
-        ok: true,
-        edit: setLiteralProp(element, action.prop, action.value),
-      }
+      return applied(setLiteralProp(element, action.prop, action.value))
     case "remove_prop":
       if (
         !element.propEditsBlocked &&
@@ -268,7 +302,7 @@ function applyElementEdit(
           `<${element.name}> has no "${action.prop}" prop.`
         )
       }
-      return { ok: true, edit: setLiteralProp(element, action.prop, undefined) }
+      return applied(setLiteralProp(element, action.prop, undefined))
     case "set_text": {
       const literal = singleTextChild(
         source,
@@ -281,23 +315,25 @@ function applyElementEdit(
           `<${element.name}> needs a single literal string child for set_text.`
         )
       }
-      return { ok: true, edit: replaceLiteral(literal, action.text) }
+      return applied(replaceLiteral(literal, action.text))
     }
     case "rename":
-      return { ok: true, edit: renameElement(element, action.tag) }
+      return applied(renameElement(element, action.tag))
     case "replace":
-      return { ok: true, edit: replaceElement(element, action.jsx) }
+      return applied(replaceElement(element, action.jsx))
     case "remove":
-      return { ok: true, edit: removeElement(element) }
+      return applied(removeElement(element))
   }
 }
+
+type SpanReplacement = { ok: true; source: string } | SourceDiagnostic
 
 function replaceNormalizedLineBreaks(
   source: string,
   oldString: string,
   newString: string,
   replaceAll: boolean
-): string | undefined {
+): SpanReplacement {
   const map: number[] = []
   const chunks: string[] = []
   let last = 0
@@ -327,11 +363,11 @@ function replaceNormalizedLineBreaks(
   const normalized = chunks.join("")
   const target = oldString.replace(lineBreakGlobal, "\n")
   const first = normalized.indexOf(target)
-  if (
-    first < 0 ||
-    (!replaceAll && normalized.indexOf(target, first + 1) >= 0)
-  ) {
-    return undefined
+  if (first < 0) {
+    return noSpanMatch()
+  }
+  if (!replaceAll && normalized.indexOf(target, first + 1) >= 0) {
+    return multipleSpanMatches()
   }
   const output: string[] = []
   let cursor = 0
@@ -350,7 +386,23 @@ function replaceNormalizedLineBreaks(
   }
   output.push(source.slice(cursor))
   const next = output.join("")
-  return next === source ? undefined : next
+  return next === source
+    ? diagnostic(
+        "EDIT_MATCH",
+        "The replacement leaves the source unchanged after preserving its line endings."
+      )
+    : { ok: true, source: next }
+}
+
+function noSpanMatch() {
+  return diagnostic("EDIT_MATCH", "old_string was not found in the source.")
+}
+
+function multipleSpanMatches() {
+  return diagnostic(
+    "EDIT_MATCH",
+    "old_string matched multiple times. Add surrounding context or set replace_all: true."
+  )
 }
 
 function replaceSourceSpan(
@@ -358,23 +410,29 @@ function replaceSourceSpan(
   oldString: string,
   newString: string,
   replaceAll = false
-): string | undefined {
-  if (!oldString || oldString === newString) {
-    return undefined
+): SpanReplacement {
+  if (!oldString) {
+    return diagnostic("EDIT_MATCH", "old_string must be nonempty.")
+  }
+  if (oldString === newString) {
+    return diagnostic("EDIT_MATCH", "old_string is identical to new_string.")
   }
   const index = source.indexOf(oldString)
   if (index >= 0) {
     if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
-      return undefined
+      return multipleSpanMatches()
     }
-    return replaceAll
-      ? source.split(oldString).join(newString)
-      : source.slice(0, index) +
+    return {
+      ok: true,
+      source: replaceAll
+        ? source.split(oldString).join(newString)
+        : source.slice(0, index) +
           newString +
-          source.slice(index + oldString.length)
+          source.slice(index + oldString.length),
+    }
   }
   if (!nonLfLineBreak.test(source)) {
-    return undefined
+    return noSpanMatch()
   }
   return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
 }

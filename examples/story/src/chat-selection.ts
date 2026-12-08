@@ -78,6 +78,7 @@ function describeTarget(snapshot: StorySnapshot, target: InspectionTarget) {
   ].join(", ")
   return {
     label,
+    location,
     details: capabilities + "\n" + shown + hint,
     line,
     text: lines.join("\n"),
@@ -92,19 +93,26 @@ function storySelection(
   revision: number,
   related?: InspectionTarget
 ): StorySelection {
-  const { label, details, ...selection } = describeTarget(snapshot, active)
-  const context = [
-    `Selected ${label}.`,
-    "Use edit_element or edit_story directly when the snippet covers the change.",
-    details,
-  ]
-  if (related) {
-    const other = describeTarget(snapshot, related)
-    context.push(
-      `Related ${related.usage ? "usage" : "definition"} ${other.label}.`,
-      other.details,
-      "Use the usage for instance-specific edits and the definition for shared edits."
-    )
+  const { label, location, details, ...selection } = describeTarget(
+    snapshot,
+    active
+  )
+  const other = related && describeTarget(snapshot, related)
+  const promoted = active.usage && related && !related.usage && other
+  const guidance =
+    "Use edit_element or edit_story directly when the snippet covers the change."
+  const context = promoted
+    ? [
+        `Clicked <${related.element.name}> at ${promoted.location}, rendered by usage <${active.element.name}> at ${location}.`,
+        guidance,
+        `Usage ${label} (use this for instance-specific changes)`,
+        details,
+        `Clicked element ${promoted.label} (use this for shared changes to every <${active.element.name}>)`,
+        promoted.details,
+      ]
+    : [`Selected ${label}.`, guidance, details]
+  if (other && !promoted) {
+    context.push(`Enclosing usage ${other.label}.`, other.details)
   }
   return { ...selection, revision, context: context.join("\n") }
 }

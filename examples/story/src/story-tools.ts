@@ -22,6 +22,7 @@ function reportEdit(outcome: StoryResult) {
     message: outcome.kept
       ? "Accepted. Interaction state keys that kept their type kept their values."
       : "Accepted. Interaction state was reset.",
+    ...outcome.elementFeedback,
   }
 }
 
@@ -80,7 +81,8 @@ function executeTool(
   }
   switch (name) {
     case "read_story":
-      return run(toolDefinitions[name].inputSchema, ({ module, ...input }) => {
+      return run(toolDefinitions[name].inputSchema, (input) => {
+        const { module } = input
         const snapshot = story.read()
         const source = sourceAt(snapshot, module)
         if (source === undefined) {
@@ -91,8 +93,8 @@ function executeTool(
         if (!slice.ok) {
           return storyFailure(slice.code, slice.message)
         }
-        const { ok, full, ...lines } = slice
-        const fullRead = full && module === undefined
+        const { ok, ...lines } = slice
+        const fullRead = input.full === true && module === undefined
         story.readForModel(fullRead)
         return {
           ...lines,

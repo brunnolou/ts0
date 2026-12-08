@@ -20,7 +20,7 @@ function readScope(part: UIMessage["parts"][number]): ReadScope | undefined {
     "output" in part && part.output && typeof part.output === "object"
       ? (part.output as Record<string, unknown>)
       : undefined
-  if (!output || "error" in output) {
+  if (!output || typeof output.content !== "string" || "error" in output) {
     return undefined
   }
   const input =
@@ -39,7 +39,7 @@ function readScope(part: UIMessage["parts"][number]): ReadScope | undefined {
   const endLine =
     typeof output.endLine === "number" ? output.endLine : undefined
   return {
-    fullAll: fullFile && module === undefined,
+    fullAll: input.full === true && module === undefined,
     fullFile,
     module,
     declaration,
@@ -134,6 +134,32 @@ function chatRequest(messages: UIMessage[], maxBytes: number) {
   }
   if (encoder.encode(JSON.stringify(compact)).length <= maxBytes) {
     return compact
+  }
+  const omittedSource = "[Rejected source omitted]"
+  const compactRejected = {
+    messages: compact.messages.map((message) => ({
+      ...message,
+      parts: message.parts.map((part) => {
+        if (
+          part.type !== "tool-write_story" ||
+          part.state !== "output-available" ||
+          !part.output ||
+          typeof part.output !== "object" ||
+          !("error" in part.output) ||
+          !part.input ||
+          typeof part.input !== "object" ||
+          !("source" in part.input) ||
+          typeof part.input.source !== "string" ||
+          part.input.source.length <= omittedSource.length
+        ) {
+          return part
+        }
+        return { ...part, input: { ...part.input, source: omittedSource } }
+      }),
+    })),
+  }
+  if (encoder.encode(JSON.stringify(compactRejected)).length <= maxBytes) {
+    return compactRejected
   }
   throw new Error(
     "This turn is too large to send. Try a shorter request or edit the report in Source."

@@ -485,7 +485,7 @@ describe("Story Studio element inspection", () => {
         text: expect.stringContaining(`in Heading (module "lib:heading").`),
       }
     )
-    expect(selection.context).toContain("Related usage <Card>")
+    expect(selection.context).toContain("Enclosing usage <Card>")
 
     await apply(story, page, () =>
       setLiteralProp(page.element, "title", "Page edit")
@@ -574,7 +574,7 @@ describe("Story Studio element inspection", () => {
     expect(await executeTool(story, "edit_story", args)).toMatchObject({
       error: { code: "STALE_SOURCE" },
     })
-    expect(executeTool(story, "read_story", {})).toMatchObject({
+    expect(executeTool(story, "read_story", { full: true })).toMatchObject({
       modules: { "lib:heading": expect.stringContaining("<h1") },
     })
     const edited = {

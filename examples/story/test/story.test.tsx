@@ -165,7 +165,7 @@ describe("Story Studio", () => {
       ok: true,
       message: "Accepted. Interaction state was reset.",
     })
-    expect(await executeTool(story, "read_story", {})).toEqual({
+    expect(await executeTool(story, "read_story", { full: true })).toEqual({
       content: `1| ${next}`,
       startLine: 1,
       endLine: 1,
