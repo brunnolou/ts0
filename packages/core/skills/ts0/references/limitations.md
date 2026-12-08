@@ -174,6 +174,9 @@ for supported syntax and limits.
 
 ## Story Studio example host
 
+**Gap.** Drafts that register guest-defined UI SDK parts render when the source
+is complete. Other drafts can render complete declarations while they stream.
+
 **Design.** Story CSS writes custom properties into a guest namespace. Guest
 utilities can fall back to the preview's public palette tokens. Other host
 custom properties are outside the utility contract.
