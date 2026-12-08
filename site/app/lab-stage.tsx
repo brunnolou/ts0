@@ -301,7 +301,7 @@ function Stage({
           onClick={() => setReplay((n) => n + 1)}
         />
       </div>
-      <div className="grid items-stretch @min-[52rem]/example:grid-cols-[1.03fr_1fr]">
+      <div className="grid items-stretch @min-[46rem]/example:grid-cols-[1.03fr_1fr]">
         <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
             <span className="flex items-center gap-2 font-mono text-xs">
@@ -319,7 +319,7 @@ function Stage({
           </div>
           <div
             ref={code}
-            className={`min-w-0 flex-1 overflow-x-auto py-4 font-mono text-[12px] leading-6 sm:text-[13px] ${settled === undefined ? "" : "relative max-h-[28rem] overflow-y-auto @min-[52rem]/example:max-h-[38rem]"}`}
+            className={`min-w-0 flex-1 overflow-x-auto py-4 font-mono text-[12px] leading-6 sm:text-[13px] ${settled === undefined ? "" : "relative max-h-[28rem] overflow-y-auto @min-[46rem]/example:max-h-[38rem]"}`}
             aria-label="Guest source"
           >
             {settledLines.map((compiled, i) => {
@@ -372,7 +372,7 @@ function Stage({
             </details>
           ) : null}
         </div>
-        <div className="flex min-w-0 flex-col items-center justify-center gap-3 border-t border-rule bg-[radial-gradient(var(--rule)_0.75px,transparent_0.85px)] bg-size-[12px_12px] px-3 py-6 sm:px-6 @min-[52rem]/example:border-t-0 @min-[52rem]/example:border-l">
+        <div className="flex min-w-0 flex-col items-center justify-center gap-3 border-t border-rule bg-[radial-gradient(var(--rule)_0.75px,transparent_0.85px)] bg-size-[12px_12px] px-3 py-6 sm:px-6 @min-[46rem]/example:border-t-0 @min-[46rem]/example:border-l">
           {children}
         </div>
       </div>

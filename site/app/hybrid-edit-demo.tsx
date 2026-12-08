@@ -1,243 +1,488 @@
 "use client"
 
-import { createContext, use, useState, type ReactNode } from "react"
+import {
+  cloneElement,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import type { SourceSpan } from "@ts0/core"
-import { jsxElements, setLiteralProp } from "@ts0/core/source"
+import {
+  jsxElements,
+  replaceLiteral,
+  setLiteralProp,
+  type JsxEdit,
+  type JsxElement,
+} from "@ts0/core/source"
 import {
   compileTsxView,
   defineCatalog,
   prop,
   renderTree,
   type CatalogRegistry,
+  type JsxElementSpan,
+  type ValidatedTreeNode,
 } from "@ts0/react"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
-import { alertModuleSource, type LabExample } from "./examples"
+import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
+import { RestartButton } from "./controls"
+import { sectionModuleSource, type LabExample } from "./examples"
 import { HighlightLine } from "./highlight"
-import { control, panel } from "./lab-stage"
+import { control, duration, panel } from "./lab-stage"
 import { syntaxLines } from "./syntax"
 
+const sectionModule = "lib:section"
+const sectionTones = ["subtle", "bordered", "accent"] as const
+const headingSizes = ["sm", "md", "lg"] as const
+const bodyTones = ["muted", "ink"] as const
+const badgeTones = ["accent", "neutral"] as const
 const catalog = defineCatalog({
   components: {
-    Card: { children: true },
-    Heading: { props: { text: prop.string() } },
-    Subtitle: { props: { text: prop.string() } },
-    ThresholdBadge: {
-      props: { threshold: prop.number(), count: prop.number() },
+    Article: {
+      props: { title: prop.string(), subtitle: prop.string() },
+      children: true,
     },
-    PinTag: { props: { pinned: prop.boolean() } },
+    SectionBox: { props: { tone: prop.enum(sectionTones) }, children: true },
+    Heading: { props: { size: prop.enum(headingSizes) }, children: true },
+    Body: { props: { tone: prop.enum(bodyTones) }, children: true },
+    Badge: { props: { tone: prop.enum(badgeTones) }, children: true },
   },
 })
 
-type AlertSpan = SourceSpan & { readonly callSite: SourceSpan }
-type AlertProp = "title" | "subtitle" | "threshold" | "pinned"
-type EditProp = (
-  key: AlertProp,
-  value: string | number | boolean | undefined
-) => void
+type SiteMark = { "data-edit-site"?: string }
+type GuestContent = SiteMark & { children?: ReactNode }
 
-const EditContext = createContext<{
-  inspect: boolean
-  span: AlertSpan
-  edit: EditProp
-} | null>(null)
-
-function useEditContext() {
-  const context = use(EditContext)
-  if (!context) {
-    throw new Error("Editable elements need an edit context.")
-  }
-  return context
-}
-
-function Card({ children }: { children?: ReactNode }) {
-  const { inspect, span } = useEditContext()
-  return (
-    <div role="group" aria-label="Pipeline alert" className={panel}>
-      <div className="border-b border-rule bg-face px-3 py-2">
-        <span className="text-xs font-medium text-muted">Pipeline monitor</span>
-        {inspect && (
-          <div className="mt-1 font-mono text-[11px] leading-5 text-accent">
-            <p>
-              Component: {span.module} line {span.line}, col {span.column}
-            </p>
-            <p>
-              Usage: page line {span.callSite.line}, col {span.callSite.column}
-            </p>
-          </div>
-        )}
-      </div>
-      <div className="p-3">{children}</div>
-    </div>
-  )
-}
-
-function EditableText({
-  propName,
-  text,
-}: {
-  propName: "title" | "subtitle"
-  text: string
-}) {
-  const { edit } = useEditContext()
-  const label = propName === "title" ? "Title" : "Subtitle"
-  return (
-    <input
-      type="text"
-      aria-label={label}
-      placeholder={label}
-      maxLength={80}
-      value={text}
-      onChange={(event) => edit(propName, event.currentTarget.value)}
-      className={`w-full min-w-0 border-b border-dashed border-rule bg-transparent px-1 py-1 caret-accent hover:border-accent focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-accent ${
-        propName === "title"
-          ? "text-lg font-semibold tracking-tight"
-          : "text-sm text-muted"
-      }`}
-    />
-  )
-}
-
-function ThresholdBadge({
-  threshold,
-  count,
-}: {
-  threshold: number
-  count: number
-}) {
-  const { edit } = useEditContext()
-  return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p className="text-xs text-muted">
-          <strong className="mr-1 font-mono text-xl font-medium text-ink">
-            {count}
-          </strong>
-          at risk
-        </p>
-        <p
-          className={`text-xs font-medium ${count >= threshold ? "text-accent" : "text-muted"}`}
-        >
-          {count >= threshold ? "Alert active" : "Below threshold"}
-        </p>
-      </div>
-      <div role="group" aria-label="Alert threshold">
-        <p className="mb-1 text-xs font-medium text-muted">Threshold</p>
-        <div className="inline-flex items-center gap-2">
-          <button
-            type="button"
-            className={control}
-            aria-label="Decrease threshold"
-            disabled={threshold === 0}
-            onClick={() => edit("threshold", threshold - 1)}
-          >
-            −
-          </button>
-          <span className="min-w-[2ch] text-center font-mono text-sm tabular-nums">
-            {threshold}
-          </span>
-          <button
-            type="button"
-            className={control}
-            aria-label="Increase threshold"
-            onClick={() => edit("threshold", threshold + 1)}
-          >
-            +
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const toggleControl = `${control} aria-pressed:border-accent aria-pressed:bg-brand aria-pressed:text-brand-ink`
-
-function PinTag({ pinned }: { pinned: boolean }) {
-  const { edit } = useEditContext()
-  return (
-    <button
-      type="button"
-      className={`mt-3 ${toggleControl}`}
-      aria-pressed={pinned}
-      onClick={() => edit("pinned", pinned ? undefined : true)}
-    >
-      Pin
-    </button>
+function guestText(children: ReactNode) {
+  return typeof children === "string" ? (
+    <BrandText>{children}</BrandText>
+  ) : (
+    children
   )
 }
 
 const components = {
-  Card,
-  Heading: ({ text }: { text: string }) => (
-    <EditableText propName="title" text={text} />
-  ),
-  Subtitle: ({ text }: { text: string }) => (
-    <EditableText propName="subtitle" text={text} />
-  ),
-  ThresholdBadge,
-  PinTag,
+  Article({
+    title,
+    subtitle,
+    children,
+    ...mark
+  }: GuestContent & { title: string; subtitle: string }) {
+    return (
+      <article
+        {...mark}
+        aria-label={title}
+        className={`${panel} wrap-anywhere`}
+      >
+        <header className="border-b border-rule px-3 py-4 sm:px-4">
+          <h5 className="text-xl leading-tight font-semibold tracking-tight">
+            <BrandText>{title}</BrandText>
+          </h5>
+          <p className="mt-1 text-sm text-muted">
+            <BrandText>{subtitle}</BrandText>
+          </p>
+        </header>
+        <div className="grid gap-3 p-3 sm:p-4">{children}</div>
+      </article>
+    )
+  },
+  SectionBox({
+    tone,
+    children,
+    ...mark
+  }: GuestContent & { tone: (typeof sectionTones)[number] }) {
+    return (
+      <section
+        {...mark}
+        data-tone={tone}
+        className="grid gap-1.5 border border-transparent bg-face p-3 data-[tone=accent]:border-accent data-[tone=accent]:bg-brand/15 data-[tone=bordered]:border-ink/60 data-[tone=bordered]:bg-paper"
+      >
+        {children}
+      </section>
+    )
+  },
+  Heading({
+    size,
+    children,
+    ...mark
+  }: GuestContent & { size: (typeof headingSizes)[number] }) {
+    return (
+      <h6
+        {...mark}
+        data-size={size}
+        className="text-base leading-snug font-semibold tracking-tight data-[size=lg]:text-xl data-[size=sm]:text-sm"
+      >
+        {guestText(children)}
+      </h6>
+    )
+  },
+  Body({
+    tone,
+    children,
+    ...mark
+  }: GuestContent & { tone: (typeof bodyTones)[number] }) {
+    return (
+      <p
+        {...mark}
+        data-tone={tone}
+        className="text-sm leading-snug data-[tone=muted]:text-muted"
+      >
+        {guestText(children)}
+      </p>
+    )
+  },
+  Badge({
+    tone,
+    children,
+    ...mark
+  }: GuestContent & { tone: (typeof badgeTones)[number] }) {
+    return (
+      <span
+        {...mark}
+        data-tone={tone}
+        className="mb-1 w-fit max-w-full border border-rule bg-paper px-1.5 py-0.5 text-xs font-medium data-[tone=accent]:border-brand-edge data-[tone=accent]:bg-brand data-[tone=accent]:text-brand-ink"
+      >
+        {guestText(children)}
+      </span>
+    )
+  },
 } satisfies CatalogRegistry<typeof catalog>
 
+type File = "page" | typeof sectionModule
+type Site = {
+  position: JsxElementSpan
+  node: Exclude<ValidatedTreeNode, string | null>
+}
+type Target = { position: SourceSpan; element: JsxElement; file: File }
+
+function fileOf(position: SourceSpan): File {
+  return position.module === sectionModule ? sectionModule : "page"
+}
+
 function compilePreview(
-  source: string,
-  elements = jsxElements(source, { jsx: true })
+  sources: Record<File, string>,
+  elements = {
+    page: jsxElements(sources.page, { jsx: true }),
+    [sectionModule]: jsxElements(sources[sectionModule], { jsx: true }),
+  }
 ) {
-  const view = compileTsxView(source, {
+  const view = compileTsxView(sources.page, {
     catalog,
-    modules: { "lib:alert": alertModuleSource },
+    modules: { [sectionModule]: sources[sectionModule] },
     jsxCallSites: true,
   })
   if (view.initialState !== undefined) {
-    throw new Error("Expected a stateless alert card.")
+    throw new Error("Expected a stateless article.")
   }
+  const sites = new Map<string, Site>()
   const tree = view.render()
-  const span = view.sourceOf(tree)
-  const callSite = span?.callSites?.[0]
-  if (
-    span?.module !== "lib:alert" ||
-    !callSite ||
-    callSite.module !== undefined
-  ) {
-    throw new Error("Expected an alert card rendered from a page call site.")
+
+  function markTree(node: ValidatedTreeNode, rendered: ReactNode): ReactNode {
+    if (
+      !node ||
+      typeof node === "string" ||
+      !isValidElement<GuestContent>(rendered)
+    ) {
+      return rendered
+    }
+    const position = view.sourceOf(node)
+    const mark: SiteMark = {}
+    if (position) {
+      const id = sites.size.toString(36)
+      sites.set(id, { position, node })
+      mark["data-edit-site"] = id
+    }
+    const { children } = rendered.props
+    if (Array.isArray(children)) {
+      return cloneElement(
+        rendered,
+        mark,
+        node.children.map((child, index) => markTree(child, children[index]))
+      )
+    }
+    return cloneElement(
+      rendered,
+      mark,
+      markTree(node.children[0] ?? null, children)
+    )
   }
-  const usage = elements.find(
-    (element) =>
-      element.name === "AlertCard" &&
-      element.line === callSite.line &&
-      element.column === callSite.column
-  )
-  if (!usage) {
-    throw new Error("The editable card is missing its page usage.")
-  }
+
   return {
-    source,
-    usage,
-    span: { ...span, callSite },
-    preview: renderTree(tree, components),
+    sources,
+    elements,
+    sites,
+    preview: markTree(tree, renderTree(tree, components)),
   }
+}
+
+type Revision = ReturnType<typeof compilePreview>
+
+function sameSpan(a: SourceSpan, b: SourceSpan) {
+  return a.module === b.module && a.line === b.line && a.column === b.column
+}
+
+function callStack(position: JsxElementSpan): SourceSpan[] {
+  return [...(position.callSites ?? [])].reverse().concat(position)
+}
+
+function matchesTarget(span: JsxElementSpan, target: SourceSpan) {
+  return (
+    sameSpan(span, target) ||
+    span.callSites?.some((site) => sameSpan(site, target))
+  )
+}
+
+function literalText(element: JsxElement) {
+  const children = element.literalChildren
+  return children.length === 1 && typeof children[0].value === "string"
+    ? { literal: children[0], value: children[0].value }
+    : undefined
+}
+
+function inspectSite(revision: Revision, id: string, preferred?: SourceSpan) {
+  const site = revision.sites.get(id)
+  if (!site) {
+    return
+  }
+  const targets: Target[] = []
+  for (const position of callStack(site.position)) {
+    const file = fileOf(position)
+    const element = revision.elements[file].find(
+      ({ line, column }) => line === position.line && column === position.column
+    )
+    if (!element) {
+      return
+    }
+    targets.push({ position, element, file })
+  }
+  const preferredIndex = preferred
+    ? targets.findIndex(({ position }) => sameSpan(position, preferred))
+    : -1
+  return {
+    id,
+    targets,
+    layer: Math.max(0, preferredIndex),
+  }
+}
+
+type Inspection = NonNullable<ReturnType<typeof inspectSite>>
+
+function initialInspection(revision: Revision) {
+  const section = [...revision.sites].find(
+    ([, site]) => site.node.type === "SectionBox"
+  )
+  const selection = section && inspectSite(revision, section[0])
+  if (!selection) {
+    throw new Error("Expected a section with a source call stack.")
+  }
+  return selection
+}
+
+function rebaseInspection(
+  revision: Revision,
+  inspection: Inspection,
+  file: File,
+  edit: JsxEdit
+) {
+  const positions = inspection.targets.map(
+    ({ position, element, file: targetFile }) => {
+      if (targetFile !== file) {
+        return position
+      }
+      const updated = edit.elementOf(element)
+      return (
+        updated && {
+          line: updated.line,
+          column: updated.column,
+          module: position.module,
+        }
+      )
+    }
+  )
+  const preferred = positions[inspection.layer]
+  const sites = [...revision.sites]
+  let match = sites.find(([, site]) => {
+    const stack = callStack(site.position)
+    return (
+      stack.length === positions.length &&
+      stack.every((point, index) => {
+        const previous = positions[index]
+        return previous && sameSpan(point, previous)
+      })
+    )
+  })
+  // A conditional child can disappear while its caller still renders.
+  for (const caller of positions.slice(0, -1).reverse()) {
+    if (!match && caller) {
+      match = sites.find(([, site]) => matchesTarget(site.position, caller))
+    }
+  }
+  match ??=
+    preferred &&
+    sites.find(([, site]) => matchesTarget(site.position, preferred))
+  return (
+    (match && inspectSite(revision, match[0], preferred)) ??
+    initialInspection(revision)
+  )
+}
+
+const siteSelector = "[data-edit-site]"
+
+function markedElement(target: EventTarget | null) {
+  return target instanceof Element
+    ? target.closest<HTMLElement>(siteSelector)
+    : null
+}
+
+const toggleControl = `${control} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-brand aria-pressed:text-brand-ink`
+const enumProps: Record<string, readonly string[]> = {
+  "SectionBox.tone": sectionTones,
+  "Heading.size": headingSizes,
+  "Body.tone": bodyTones,
+  "Badge.tone": badgeTones,
+}
+
+function TextEdit({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <Field name={label} className="grid min-w-0 gap-1">
+      <FieldLabel className="text-xs font-medium">{label}</FieldLabel>
+      <Input
+        type="text"
+        maxLength={140}
+        value={value}
+        onValueChange={onChange}
+        className="min-h-9 w-full min-w-0 border border-ink/60 bg-paper px-2 text-sm caret-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      />
+    </Field>
+  )
+}
+
+function EditControls({
+  target: { element },
+  pageFile,
+  edit,
+}: {
+  target: Target
+  pageFile: string
+  edit: (update: () => JsxEdit) => void
+}) {
+  const text = literalText(element)
+  const dynamicProp =
+    element.name === "Heading"
+      ? "title"
+      : element.name === "Body"
+        ? "summary"
+        : null
+  const pinned = element.attributes.some(
+    (attr) =>
+      attr.key === "pinned" && attr.kind === "literal" && attr.value === true
+  )
+
+  return (
+    <div className="grid gap-3">
+      {element.attributes.map((attr) => {
+        if (attr.kind !== "literal" || typeof attr.value !== "string") {
+          return null
+        }
+        const label = attr.key.charAt(0).toUpperCase() + attr.key.slice(1)
+        const options = enumProps[`${element.name}.${attr.key}`]
+        return options ? (
+          <fieldset key={attr.key} className="min-w-0">
+            <legend className="mb-1 text-xs font-medium">{label}</legend>
+            <div className="flex flex-wrap gap-1">
+              {options.map((option) => (
+                <Toggle
+                  key={option}
+                  className={`${toggleControl} px-2`}
+                  pressed={attr.value === option}
+                  onPressedChange={(pressed) => {
+                    if (pressed) {
+                      edit(() => setLiteralProp(element, attr.key, option))
+                    }
+                  }}
+                >
+                  {option}
+                </Toggle>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <TextEdit
+            key={attr.key}
+            label={label}
+            value={attr.value}
+            onChange={(value) =>
+              edit(() => setLiteralProp(element, attr.key, value))
+            }
+          />
+        )
+      })}
+      {element.name === "Section" && (
+        <Toggle
+          className={`w-fit ${toggleControl}`}
+          pressed={pinned}
+          onPressedChange={(pressed) =>
+            edit(() =>
+              setLiteralProp(element, "pinned", pressed ? true : undefined)
+            )
+          }
+        >
+          Pinned
+        </Toggle>
+      )}
+      {text && (
+        <TextEdit
+          label="Text"
+          value={text.value}
+          onChange={(value) => edit(() => replaceLiteral(text.literal, value))}
+        />
+      )}
+      {dynamicProp && (
+        <p className="text-xs leading-relaxed text-muted">
+          Copy comes from <code>{dynamicProp}</code> on{" "}
+          <code>{"<Section>"}</code> in <code>{pageFile}</code>. Select Page
+          usage to edit it.
+        </p>
+      )}
+    </div>
+  )
 }
 
 function SourceLines({
   source,
-  activeLine,
+  active,
 }: {
   source: string
-  activeLine?: number
+  active?: JsxElement
 }) {
   const ranges = syntaxLines(source)
   return (
-    <ol className="m-0 list-none py-3 font-mono text-xs leading-6">
+    <ol className="m-0 list-none py-3 font-mono text-xs leading-5">
       {source.split("\n").map((line, index) => {
-        const active = activeLine === index + 1
+        const highlighted =
+          active && index + 1 >= active.line && index + 1 <= active.endLine
         return (
           <li
             key={index}
-            data-active-line={active || undefined}
-            className={`flex gap-3 px-4 sm:px-6 ${active ? "bg-brand/15" : ""}`}
+            data-active-line={highlighted || undefined}
+            className={`flex min-h-5 gap-3 px-4 sm:px-6 ${highlighted ? "bg-brand/15" : ""}`}
           >
             <span
               aria-hidden="true"
-              className={`w-4 shrink-0 text-right ${active ? "font-bold text-brand" : "text-[#a2a9b8]"}`}
+              className={`w-4 shrink-0 text-right ${highlighted ? "font-bold text-brand" : "text-[#a2a9b8]"}`}
             >
               {index + 1}
             </span>
@@ -252,112 +497,320 @@ function SourceLines({
 }
 
 const sourceTab =
-  "flex h-auto min-w-0 cursor-pointer flex-col items-start gap-0.5 border-b-2 border-transparent px-4 py-2.5 text-left text-xs text-[#c2c7d4] hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand data-selected:border-brand data-selected:text-brand sm:px-6"
-const sourcePanel =
-  "min-h-48 pt-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+  "flex h-auto min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 border-b-2 border-transparent px-4 py-2.5 text-left text-xs text-[#c2c7d4] hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand data-selected:border-brand data-selected:text-brand sm:flex-none sm:px-6"
+const previewStyle =
+  "canvas-dots min-w-0 bg-paper p-4 data-inspecting:cursor-crosshair sm:p-5 [&_[data-edit-inspected]]:outline-2 [&_[data-edit-inspected]]:outline-offset-2 [&_[data-edit-inspected]]:outline-accent [&_[data-edit-instance]]:outline-[1.5px] [&_[data-edit-instance]]:outline-dashed [&_[data-edit-instance]]:outline-offset-2 [&_[data-edit-instance]]:outline-accent [&_[data-edit-hovered]:not([data-edit-inspected],[data-edit-instance])]:outline [&_[data-edit-hovered]:not([data-edit-inspected],[data-edit-instance])]:outline-offset-2 [&_[data-edit-hovered]:not([data-edit-inspected],[data-edit-instance])]:outline-accent/65"
 
 function HybridEditDemo({ example }: { example: LabExample }) {
-  const [revision, setRevision] = useState(() => compilePreview(example.source))
-  const [inspect, setInspect] = useState(false)
-  const [file, setFile] = useState<string | null>("page")
-  const [change, setChange] = useState<{ line: number; ms: number } | null>(
-    null
+  const [revision, setRevision] = useState(() =>
+    compilePreview({
+      page: example.source,
+      [sectionModule]: sectionModuleSource,
+    })
   )
+  const [inspection, setInspection] = useState(() =>
+    initialInspection(revision)
+  )
+  const [inspect, setInspect] = useState(true)
+  const [file, setFile] = useState<string | null>("page")
+  const [matchedCount, setMatchedCount] = useState(1)
+  const [change, setChange] = useState<{
+    file: File
+    element: JsxElement
+    ms: number
+    instances: number
+  } | null>(null)
   const [issue, setIssue] = useState("")
+  const preview = useRef<HTMLDivElement>(null)
+  const hovered = useRef<HTMLElement | null>(null)
+  const lastActivatedSite = useRef<string | null>(null)
+  const active = inspection.targets[inspection.layer]!
+  const sourceHighlight = inspect ? active : change
+  const fileName = (file: File) => (file === "page" ? example.file : file)
 
-  const edit: EditProp = (key, value) => {
+  useLayoutEffect(() => {
+    const container = preview.current
+    if (!inspect || !container) {
+      return
+    }
+    const nodes = [...container.querySelectorAll<HTMLElement>(siteSelector)]
+    const selected = nodes.find(
+      (node) => node.dataset.editSite === inspection.id
+    )
+    const matches: HTMLElement[] = []
+    for (const node of nodes) {
+      node.tabIndex = 0
+      const site = revision.sites.get(node.dataset.editSite ?? "")
+      if (
+        site &&
+        matchesTarget(site.position, active.position) &&
+        !matches.some((ancestor) => ancestor.contains(node))
+      ) {
+        matches.push(node)
+      }
+    }
+    const primary =
+      matches.find((node) => selected && node.contains(selected)) ?? matches[0]
+    for (const node of matches) {
+      node.setAttribute(
+        node === primary ? "data-edit-inspected" : "data-edit-instance",
+        ""
+      )
+    }
+    setMatchedCount(matches.length)
+    return () => {
+      for (const node of nodes) {
+        node.removeAttribute("tabindex")
+      }
+      for (const node of matches) {
+        node.removeAttribute(
+          node === primary ? "data-edit-inspected" : "data-edit-instance"
+        )
+      }
+    }
+  }, [active, inspect, inspection.id, revision])
+
+  useLayoutEffect(
+    () => () => {
+      hovered.current?.removeAttribute("data-edit-hovered")
+      hovered.current = null
+    },
+    [inspect, revision]
+  )
+
+  function hover(node: HTMLElement | null) {
+    if (node !== hovered.current) {
+      hovered.current?.removeAttribute("data-edit-hovered")
+      node?.setAttribute("data-edit-hovered", "")
+      hovered.current = node
+    }
+  }
+
+  function select(selection: Inspection) {
+    lastActivatedSite.current = null
+    setInspection(selection)
+    setFile(selection.targets[selection.layer]!.file)
+  }
+
+  function selectElement(target: EventTarget | null) {
+    const id = markedElement(target)?.dataset.editSite
+    if (id === undefined) {
+      return
+    }
+    const selection = inspectSite(revision, id)
+    if (!selection) {
+      return
+    }
+    if (lastActivatedSite.current === id) {
+      selection.layer = Math.min(
+        inspection.layer + 1,
+        selection.targets.length - 1
+      )
+    }
+    select(selection)
+    lastActivatedSite.current = id
+  }
+
+  function edit(update: () => JsxEdit) {
     try {
       const start = performance.now()
-      const { usage } = revision
-      const change = setLiteralProp(usage, key, value)
-      const next = compilePreview(change.source, change.elements)
-      const ms = performance.now() - start
+      const edit = update()
+      const element = edit.elementOf(active.element)
+      if (!element) {
+        throw new Error("Expected the edited element to survive.")
+      }
+      const next = compilePreview(
+        { ...revision.sources, [active.file]: edit.source },
+        { ...revision.elements, [active.file]: edit.elements }
+      )
+      const selection = rebaseInspection(next, inspection, active.file, edit)
+      const position = {
+        line: element.line,
+        column: element.column,
+        module: active.position.module,
+      }
+      const instances = [...next.sites.values()].filter((site) =>
+        sameSpan(site.position, position)
+      ).length
       setRevision(next)
-      setChange({ line: usage.line, ms })
+      select(selection)
+      setChange({
+        file: active.file,
+        element,
+        ms: performance.now() - start,
+        instances,
+      })
       setIssue("")
     } catch {
       setIssue(
-        "Couldn’t apply this edit. Try a different value or reset the card."
+        "Couldn’t apply this edit. Try a different value or reset the example."
       )
     }
   }
 
   function reset() {
-    setRevision(compilePreview(example.source))
-    setInspect(false)
-    setFile("page")
+    const next = compilePreview({
+      page: example.source,
+      [sectionModule]: sectionModuleSource,
+    })
+    setRevision(next)
+    select(initialInspection(next))
+    setInspect(true)
     setChange(null)
     setIssue("")
   }
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-face px-4 py-3 sm:px-6">
-        <p className="max-w-[52ch] text-[15px] text-muted">
-          <BrandText>{example.prompt}</BrandText>
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={toggleControl}
-            aria-pressed={inspect}
-            onClick={() => setInspect((value) => !value)}
-          >
-            Inspect
-          </button>
-          <button type="button" className={control} onClick={reset}>
-            Reset
-          </button>
-        </div>
-      </div>
-      <div className="grid @min-[52rem]/example:grid-cols-[1fr_1.2fr]">
-        <div className="canvas-dots flex min-w-0 items-center p-4 sm:p-6">
-          <EditContext value={{ inspect, span: revision.span, edit }}>
-            {revision.preview}
-          </EditContext>
-        </div>
+      <div className="grid items-stretch @min-[46rem]/example:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] @min-[64rem]/example:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
         <Tabs
           role="region"
           aria-label="Live TSX source"
           value={file}
           onValueChange={setFile}
-          className="min-w-0 bg-[#1d2027] text-[#eceef4]"
+          className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4] @min-[46rem]/example:row-span-2 @min-[64rem]/example:row-span-1"
         >
           <TabsList
             aria-label="Guest source"
             className="flex border-b border-white/15"
           >
-            <TabsTab value="page" className={sourceTab}>
-              <code>{example.file}</code>
-              <span className="text-[#c2c7d4]">Page usage</span>
-            </TabsTab>
-            <TabsTab value="shared" className={sourceTab}>
-              <code>lib:alert</code>
-              <span className="text-[#c2c7d4]">Shared module</span>
-            </TabsTab>
+            {(["page", sectionModule] as const).map((id) => (
+              <TabsTab key={id} value={id} className={sourceTab}>
+                <code>{fileName(id)}</code>
+                <span className="text-[#c2c7d4]">
+                  {id === "page" ? "Page" : "Shared module"}
+                </span>
+              </TabsTab>
+            ))}
           </TabsList>
-          <TabsPanel value="page" className={sourcePanel}>
-            <SourceLines
-              source={revision.source}
-              activeLine={inspect ? revision.span.callSite.line : change?.line}
-            />
-          </TabsPanel>
-          <TabsPanel value="shared" className={sourcePanel}>
-            <SourceLines
-              source={alertModuleSource}
-              activeLine={inspect ? revision.span.line : undefined}
-            />
-          </TabsPanel>
+          {(["page", sectionModule] as const).map((id) => (
+            <TabsPanel
+              key={id}
+              value={id}
+              className="min-h-48 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+            >
+              <SourceLines
+                source={revision.sources[id]}
+                active={
+                  sourceHighlight?.file === id
+                    ? sourceHighlight.element
+                    : undefined
+                }
+              />
+            </TabsPanel>
+          ))}
         </Tabs>
+        <div
+          ref={preview}
+          role="region"
+          aria-label="Guest output"
+          data-inspecting={inspect ? "" : undefined}
+          className={`${previewStyle} border-t border-rule @min-[46rem]/example:border-t-0 @min-[46rem]/example:border-l`}
+          onClick={inspect ? (event) => selectElement(event.target) : undefined}
+          onPointerMove={
+            inspect ? (event) => hover(markedElement(event.target)) : undefined
+          }
+          onPointerLeave={inspect ? () => hover(null) : undefined}
+          onKeyDown={
+            inspect
+              ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    if (!event.repeat) {
+                      selectElement(event.target)
+                    }
+                  }
+                }
+              : undefined
+          }
+        >
+          <p className="mb-3 text-sm font-semibold">Guest output</p>
+          {revision.preview}
+        </div>
+        <aside
+          aria-label="Host inspector"
+          className="min-w-0 border-t border-rule bg-face p-4 sm:p-5 @min-[46rem]/example:border-l @min-[64rem]/example:border-t-0"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h5 className="text-sm font-semibold">Host inspector</h5>
+            <div className="flex gap-1">
+              <Toggle
+                className={toggleControl}
+                pressed={inspect}
+                onPressedChange={(pressed) => {
+                  lastActivatedSite.current = null
+                  setInspect(pressed)
+                }}
+              >
+                Inspect
+              </Toggle>
+              <RestartButton label="Reset" onClick={reset} />
+            </div>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            <BrandText>{example.prompt}</BrandText>
+          </p>
+          <nav aria-label="Call stack" className="mt-4 grid gap-1.5">
+            {inspection.targets.map(({ element, file, position }, layer) => (
+              <Button
+                key={`${file}:${position.line}:${position.column}`}
+                aria-pressed={layer === inspection.layer}
+                className="grid min-h-11 w-full min-w-0 cursor-pointer justify-start justify-items-start gap-0.5 border border-rule bg-paper px-2.5 py-1.5 text-left text-xs hover:border-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-brand/15"
+                onClick={() => select({ ...inspection, layer })}
+              >
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-semibold">
+                  <span>
+                    {file === sectionModule
+                      ? "Shared module"
+                      : layer < inspection.targets.length - 1
+                        ? "Page usage"
+                        : "Page"}
+                  </span>
+                  <code>{`<${element.name}>`}</code>
+                </span>
+                <code className="text-muted">
+                  {fileName(file)}:{position.line}
+                </code>
+              </Button>
+            ))}
+          </nav>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            {inspect ? (
+              <>
+                {matchedCount} {matchedCount === 1 ? "component" : "components"}{" "}
+                highlighted · edits <code>{fileName(active.file)}</code>
+                {matchedCount > 1 && " (all instances)"}
+              </>
+            ) : (
+              "Preview inspection is off."
+            )}
+          </p>
+          <div className="mt-3 border-t border-rule pt-3">
+            <EditControls target={active} pageFile={example.file} edit={edit} />
+          </div>
+        </aside>
       </div>
       <p
         role="status"
-        className="border-t border-rule px-4 py-3 font-mono text-xs text-muted sm:px-6"
+        className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6"
       >
         {issue ||
-          (change
-            ? `Updated <AlertCard> usage (line ${change.line}) in ${change.ms < 0.1 ? "<0.1" : change.ms.toFixed(1)} ms · 0 LLM calls · lib:alert untouched`
-            : "0 LLM calls")}
+          (change ? (
+            <>
+              Updated <code>{`<${change.element.name}>`}</code> in{" "}
+              <code>{fileName(change.file)}</code> (line {change.element.line})
+              in {duration(change.ms)} · 0 LLM calls ·{" "}
+              {change.file === "page" ? (
+                <>
+                  <code>{sectionModule}</code> untouched
+                </>
+              ) : (
+                `${change.instances} ${change.instances === 1 ? "instance" : "instances"} updated`
+              )}
+            </>
+          ) : (
+            "0 LLM calls"
+          ))}
       </p>
     </div>
   )

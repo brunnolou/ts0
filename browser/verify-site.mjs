@@ -82,6 +82,236 @@ async function verifyBrandFont(page) {
   )
 }
 
+async function verifyHybridEdit(page) {
+  const demo = page.locator("#hybrid-edit")
+  const guest = demo.getByRole("region", { name: "Guest output" })
+  const inspector = demo.getByRole("complementary", { name: "Host inspector" })
+  const inspect = inspector.getByRole("button", {
+    name: "Inspect",
+    exact: true,
+  })
+  const pinned = inspector.getByRole("button", { name: "Pinned", exact: true })
+  const stack = inspector.getByRole("navigation", { name: "Call stack" })
+  const usage = stack.getByRole("button", { name: /Page usage <Section>/ })
+  const shared = (tag) =>
+    stack.getByRole("button", { name: new RegExp(`Shared module <${tag}>`) })
+  const source = demo.getByRole("region", { name: "Live TSX source" })
+  const pageFile = source.getByRole("tab", { name: /article\.ts0\.tsx/ })
+  const moduleFile = source.getByRole("tab", { name: /lib:section/ })
+  const code = source.getByRole("tabpanel")
+  const activeLines = code.locator('[data-active-line="true"] code')
+  const readSource = async () =>
+    (await code.locator("li code").allTextContents()).join("\n")
+  const sections = guest.locator("article section")
+  const first = sections.nth(0)
+  const second = sections.nth(1)
+  const primary = guest.locator("[data-edit-inspected]")
+  const instances = guest.locator("[data-edit-instance]")
+  const status = demo.getByRole("status")
+
+  await primary.waitFor()
+  const [sourceBox, guestBox, inspectorBox] = await Promise.all([
+    source.boundingBox(),
+    guest.boundingBox(),
+    inspector.boundingBox(),
+  ])
+  assert(
+    sourceBox &&
+      guestBox &&
+      inspectorBox &&
+      sourceBox.x < guestBox.x &&
+      guestBox.x < inspectorBox.x,
+    "Direct editing demo should place source left, guest center, inspector right"
+  )
+  assert.equal(
+    await guest.getByRole("article", { name: "Field notes" }).count(),
+    1
+  )
+  assert.equal(await sections.count(), 2)
+  assert.equal(await guest.locator("input, button").count(), 0)
+  assert.equal(await inspect.getAttribute("aria-pressed"), "true")
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.match(await usage.innerText(), /article\.ts0\.tsx:5/)
+  assert.match(await shared("SectionBox").innerText(), /lib:section:9/)
+  assert.equal(await pageFile.getAttribute("aria-selected"), "true")
+  assert.equal(await primary.count(), 1)
+  assert.equal(await first.getAttribute("data-edit-inspected"), "")
+  assert.equal(await instances.count(), 0)
+  assert.equal(await activeLines.count(), 5)
+  assert.equal(await status.innerText(), "0 LLM calls")
+
+  await first.click({ position: { x: 4, y: 4 } })
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.equal(await instances.count(), 0)
+  await first.click({ position: { x: 4, y: 4 } })
+  assert.equal(await shared("SectionBox").getAttribute("aria-pressed"), "true")
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  assert.equal(await instances.count(), 1)
+  await usage.click()
+
+  const originalPage = await readSource()
+  await moduleFile.click()
+  const originalModule = await readSource()
+  assert.equal(await activeLines.count(), 0)
+
+  await inspector
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill("Stream each declaration")
+  assert.equal(await pageFile.getAttribute("aria-selected"), "true")
+  const editedPage = originalPage.replace(
+    "Stream declarations",
+    "Stream each declaration"
+  )
+  assert.equal(await readSource(), editedPage)
+  assert.equal(
+    await first.getByRole("heading").innerText(),
+    "Stream each declaration"
+  )
+  assert.equal(
+    await second.getByRole("heading").innerText(),
+    "Edit literals directly"
+  )
+  assert.match(
+    await status.innerText(),
+    /Updated <Section> in article\.ts0\.tsx \(line 5\).*0 LLM calls.*lib:section untouched/
+  )
+  await verifyBrandFont(page)
+
+  await shared("SectionBox").click()
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  assert.equal(await readSource(), originalModule)
+  assert.equal(await activeLines.count(), 5)
+  assert.match(
+    await activeLines.first().innerText(),
+    /<SectionBox tone="subtle">/
+  )
+  assert.equal(await primary.count(), 1)
+  assert.equal(await instances.count(), 1)
+  assert.equal(await first.getAttribute("data-edit-inspected"), "")
+  assert.equal(await second.getAttribute("data-edit-instance"), "")
+  assert.equal(
+    await primary.evaluate((node) => getComputedStyle(node).outlineStyle),
+    "solid"
+  )
+  assert.equal(
+    await instances.evaluate((node) => getComputedStyle(node).outlineStyle),
+    "dashed"
+  )
+  assert.match(
+    await inspector.innerText(),
+    /2 components highlighted.*all instances/
+  )
+  await inspector.getByRole("button", { name: "accent", exact: true }).click()
+  assert.equal(await guest.locator('section[data-tone="accent"]').count(), 2)
+  const editedModule = originalModule.replace(
+    'SectionBox tone="subtle"',
+    'SectionBox tone="accent"'
+  )
+  assert.equal(await readSource(), editedModule)
+  assert.match(
+    await status.innerText(),
+    /Updated <SectionBox> in lib:section \(line 9\).*0 LLM calls.*2 instances updated/
+  )
+  await pageFile.click()
+  assert.equal(await readSource(), editedPage)
+
+  const secondHeading = second.getByRole("heading")
+  await secondHeading.hover()
+  assert.equal(await secondHeading.getAttribute("data-edit-hovered"), "")
+  await secondHeading.click()
+  assert.match(await usage.innerText(), /article\.ts0\.tsx:10/)
+  assert.equal(await pageFile.getAttribute("aria-selected"), "true")
+  assert.equal(await second.getAttribute("data-edit-inspected"), "")
+  await secondHeading.click()
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  assert.equal(await primary.innerText(), "Edit literals directly")
+  assert.equal(await instances.innerText(), "Stream each declaration")
+  await secondHeading.click()
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
+  assert.match(
+    await inspector.innerText(),
+    /Copy comes from title on <Section>/
+  )
+  await inspector.getByRole("button", { name: "lg", exact: true }).click()
+  assert.equal(await guest.locator('h6[data-size="lg"]').count(), 2)
+
+  const badge = first.getByText("Pinned", { exact: true })
+  await badge.click()
+  assert.equal(await usage.getAttribute("aria-pressed"), "true")
+  assert.equal(await pageFile.getAttribute("aria-selected"), "true")
+  await badge.click()
+  assert.equal(await shared("Badge").getAttribute("aria-pressed"), "true")
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  assert.equal(await primary.innerText(), "Pinned")
+  assert.equal(await instances.count(), 0)
+  await inspector
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("Featured")
+  assert.match(await readSource(), /<Badge tone="accent">Featured<\/Badge>/)
+  assert.equal(await primary.innerText(), "Featured")
+  assert.match(await status.innerText(), /1 instance updated/)
+
+  await secondHeading.press("Enter")
+  assert.equal(await second.getAttribute("data-edit-inspected"), "")
+  await secondHeading.press("Enter")
+  assert.equal(await shared("Heading").getAttribute("aria-pressed"), "true")
+  await usage.click()
+  assert.equal(await pinned.getAttribute("aria-pressed"), "false")
+  await pinned.click()
+  assert.match(await readSource(), /pinned=\{true\}/)
+  await second.getByText("Featured", { exact: true }).waitFor()
+  await first.getByText("Featured", { exact: true }).click()
+  await first.getByText("Featured", { exact: true }).click()
+  assert.equal(await primary.innerText(), "Featured")
+  assert.equal(await instances.innerText(), "Featured")
+  await usage.click()
+  await pinned.click()
+  assert.equal(await first.getByText("Featured").count(), 0)
+  assert.equal(await second.getByText("Featured").count(), 1)
+  assert.equal(await first.getAttribute("data-edit-inspected"), "")
+  await shared("SectionBox").click()
+  assert.equal(await instances.count(), 1)
+
+  await inspect.click()
+  assert.equal(await inspect.getAttribute("aria-pressed"), "false")
+  await secondHeading.hover()
+  await secondHeading.click()
+  assert.equal(
+    await guest
+      .locator(
+        "[data-edit-inspected], [data-edit-instance], [data-edit-hovered]"
+      )
+      .count(),
+    0
+  )
+  assert.equal(await moduleFile.getAttribute("aria-selected"), "true")
+  await pageFile.click()
+  assert.match(await activeLines.first().innerText(), /<Section/)
+  await inspect.click()
+  await guest.getByRole("heading", { name: "Field notes" }).click()
+  const article = stack.getByRole("button", { name: /Page <Article>/ })
+  assert.equal(await article.getAttribute("aria-pressed"), "true")
+  assert.equal(await primary.evaluate((node) => node.tagName), "ARTICLE")
+  assert.equal(await instances.count(), 0)
+  await inspector
+    .getByRole("textbox", { name: "Subtitle", exact: true })
+    .fill("Notes on ts0")
+  assert.match(await readSource(), /subtitle="Notes on ts0"/)
+  assert.equal(
+    await guest.getByText("Notes on ts0", { exact: true }).count(),
+    1
+  )
+  await verifyBrandFont(page)
+  await inspector.getByRole("button", { name: "Reset", exact: true }).click()
+  assert.equal(await readSource(), originalPage)
+  assert.equal(await primary.count(), 1)
+  assert.equal(await status.innerText(), "0 LLM calls")
+  await moduleFile.click()
+  assert.equal(await readSource(), originalModule)
+  await pageFile.click()
+}
+
 async function verifyComparisons(page) {
   assert.equal(metricValue(1755.9276, "per-second"), "1,756/s")
   assert.equal(metricValue(0.6025, "ms"), "603 µs")
@@ -312,8 +542,44 @@ try {
       .locator(`#${id}`)
       .getByRole("button", { name: "Restart example", exact: true })
       .click()
-  assert.equal(await page.locator("#backend article").count(), 3)
-  assert.equal(await page.locator("#frontend article").count(), 5)
+  assert.equal(await page.locator("#backend > article").count(), 3)
+  assert.equal(await page.locator("#frontend > article").count(), 5)
+  const [frontendBox, backendBox] = await Promise.all([
+    page.locator("#frontend").boundingBox(),
+    page.locator("#backend").boundingBox(),
+  ])
+  assert(
+    frontendBox &&
+      backendBox &&
+      backendBox.y >= frontendBox.y + frontendBox.height - 1,
+    "Frontend and Backend example sections should stack in one column"
+  )
+  const pageBg = await page
+    .locator("body")
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  for (const id of ["frontend", "backend"]) {
+    const style = await page.locator(`#${id} > h3`).evaluate((el) => {
+      const computed = getComputedStyle(el)
+      return {
+        position: computed.position,
+        top: computed.top,
+        backgroundColor: computed.backgroundColor,
+      }
+    })
+    assert.deepEqual(style, {
+      position: "sticky",
+      top: "0px",
+      backgroundColor: pageBg,
+    })
+  }
+  const [sortCodeBox, sortTableBox] = await Promise.all([
+    page.locator('#sort [aria-label="Guest source"]').boundingBox(),
+    page.getByRole("table", { name: "Account queue" }).boundingBox(),
+  ])
+  assert(
+    sortCodeBox && sortTableBox && sortCodeBox.x < sortTableBox.x,
+    "Stage examples should keep guest source on the left"
+  )
   const accountRows = page
     .getByRole("table", { name: "Account queue" })
     .locator("tbody tr")
@@ -408,6 +674,9 @@ try {
   assert.match(sorted[0], /Orbit Studio/)
   assert.deepEqual(sorted.toSorted(), original.toSorted())
 
+  await visit("hybrid-edit")
+  await verifyHybridEdit(page)
+
   await page.emulateMedia({ reducedMotion: "reduce" })
   await visit("await")
   await restart("await")
@@ -441,7 +710,7 @@ try {
     await page.getByText("Awaiting approval", { exact: true }).waitFor()
     assert.deepEqual(await guestCode.allTextContents(), completeCode)
     assert.match(
-      await page.locator("[data-active-line]").textContent(),
+      await page.locator("#durable [data-active-line]").textContent(),
       /await approval/
     )
     const journal = page.getByRole("group", { name: "Execution journal" })
@@ -678,12 +947,16 @@ try {
     const heightAfter = await header.evaluate((el) => el.offsetHeight)
     assert(heightAfter <= heightBefore, `Header grows at ${width} px`)
   }
-  await page.setViewportSize({ width: 320, height: 780 })
-  assert(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 780 })
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      ),
+      `Homepage overflows at ${width} px`
     )
-  )
+    await verifyBrandFont(page)
+  }
   await page.getByRole("link", { name: "Browse the example apps." }).click()
   const apps = page.getByRole("region", { name: "Example apps" })
   assert.equal(
@@ -717,7 +990,7 @@ try {
   await verifyBrandFont(page)
   assert.deepEqual(errors, [])
   console.log(
-    "Seven live examples, Story Studio, theme, clipboard, mobile docs, comparisons and CSP passed."
+    "Eight live examples, Story Studio, theme, clipboard, mobile docs, comparisons and CSP passed."
   )
 } finally {
   await browser.close()

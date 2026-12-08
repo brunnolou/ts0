@@ -52,15 +52,15 @@ function Lab({ examples }: { examples: LabExample[] }) {
           </div>
         ))}
       </nav>
-      <div className="grid xl:grid-cols-2 xl:items-start xl:gap-x-12">
+      <div>
         {hosts.map((side) => (
           <section
             key={side}
             id={side.toLowerCase()}
             aria-label={side}
-            className="mt-14 min-w-0 scroll-mt-6 sm:mt-20"
+            className="mt-10 min-w-0 scroll-mt-0 sm:mt-16"
           >
-            <h3 className="border-b border-ink pb-3 text-3xl font-medium tracking-tight sm:text-4xl">
+            <h3 className="sticky top-0 z-20 border-b border-ink bg-paper pt-4 pb-3 text-3xl font-medium tracking-tight sm:text-4xl">
               {side}
             </h3>
             {examples
@@ -72,7 +72,7 @@ function Lab({ examples }: { examples: LabExample[] }) {
                     key={example.id}
                     id={example.id}
                     aria-labelledby={`title-${example.id}`}
-                    className="@container/example min-w-0 scroll-mt-5 border-b border-rule py-8 last:border-b-0 last:pb-0 sm:py-11"
+                    className="@container/example min-w-0 scroll-mt-20 border-b border-rule py-8 last:border-b-0 last:pb-0 sm:py-11"
                   >
                     <div className="mb-5 grid items-end gap-3 @min-[42rem]/example:grid-cols-[1fr_1.1fr] @min-[42rem]/example:gap-8">
                       <div>
