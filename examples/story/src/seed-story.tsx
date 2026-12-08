@@ -336,8 +336,8 @@ function RangeSlider({ label, value, min, max, step, onValueChange }) {
       <SliderControl>
         <SliderTrack>
           <SliderIndicator />
+          <SliderThumb aria-label={label} />
         </SliderTrack>
-        <SliderThumb aria-label={label} />
       </SliderControl>
     </Slider>
   )
@@ -539,7 +539,7 @@ function DistrictLookup({ rows, latest, state }) {
           </div>
         </div>
         <Button
-          onPress={{ type: "undo" }}
+          onClick={{ type: "undo" }}
           disabled={state.history.length === 0}
         >
           Undo last filter change

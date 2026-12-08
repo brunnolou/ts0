@@ -1,9 +1,12 @@
-import { CatalogError, defineCatalog, prop } from "@ts0/react"
+import { CatalogError, prop } from "@ts0/react"
 import type {
   CatalogComponentProps,
   ComponentSchema,
   PropSchema,
+  ReactRegistry,
 } from "@ts0/react"
+import { createUiSdkCatalog } from "@ts0/ui-sdk"
+import { hostComponents, StoryButton, withGuestClasses } from "./components"
 import { svgChildTags, textAndLayoutTags, voidTags } from "./intrinsic-tags"
 
 type Scalar = string | number | boolean | null
@@ -105,15 +108,6 @@ const string = describe(prop.string(), "string")
 const number = describe(prop.number(), "number")
 const boolean = describe(prop.boolean(), "boolean")
 const rows = describe(prop.array(row), "Record<string, scalar>[]")
-const selection = describe(prop.nullable(string), "string | null")
-const choice = {
-  value: selection,
-  onValueChange: action(selection, "passes the selected string or null"),
-}
-const optionalName = { "aria-label": optional(string) }
-const selectPart = { children: true, within: ["Select"] } as const
-const segmentedPart = { children: true, within: ["SegmentedControl"] } as const
-const sliderPart = { children: true, within: ["Slider"] } as const
 const plot = {
   rows,
   x: field,
@@ -300,65 +294,9 @@ const intrinsicComponents = Object.fromEntries([
 ]) as Record<(typeof textAndLayoutTags)[number], typeof html> &
   Record<(typeof voidTags)[number], typeof voidHtml>
 
-const components = {
+const hostSchemas = {
   ...intrinsicComponents,
   ...svgComponents,
-  Field: html,
-  FieldLabel: { children: true, within: ["Field"] },
-  Select: {
-    children: true,
-    props: {
-      ...choice,
-      open: boolean,
-      onOpenChange: action(boolean, "passes whether the list is open"),
-      query: string,
-      onQueryChange: action(string, "passes the search text"),
-    },
-  },
-  SelectLabel: selectPart,
-  SelectTrigger: { ...selectPart, props: optionalName },
-  SelectValue: { ...selectPart, props: { placeholder: optional(string) } },
-  SelectContent: { ...selectPart, props: { keepMounted: optional(boolean) } },
-  SelectInput: { within: ["Select"], props: { "aria-label": string } },
-  SelectList: selectPart,
-  SelectItem: { ...selectPart, props: { value: string } },
-  SegmentedControl: {
-    children: true,
-    props: { ...choice, "aria-label": string },
-  },
-  SegmentedControlIndicator: { within: ["SegmentedControl"] },
-  SegmentedControlItem: { ...segmentedPart, props: { value: string } },
-  Switch: {
-    children: true,
-    props: {
-      ...optionalName,
-      checked: boolean,
-      onCheckedChange: action(boolean, "passes the checked boolean"),
-    },
-  },
-  SwitchThumb: { within: ["Switch"] },
-  Slider: {
-    children: true,
-    props: {
-      value: number,
-      min: number,
-      max: number,
-      step: number,
-      onValueChange: action(number, "passes the slider's numeric value"),
-    },
-  },
-  SliderValue: { within: ["Slider"] },
-  SliderControl: sliderPart,
-  SliderTrack: sliderPart,
-  SliderIndicator: { within: ["Slider"] },
-  SliderThumb: { within: ["Slider"], props: { "aria-label": string } },
-  Button: {
-    props: {
-      onPress: action(undefined, "passes no value"),
-      disabled: optional(boolean),
-    },
-    children: true,
-  },
   BarChart: { props: plot },
   LineChart: { props: plot },
   ScatterChart: { props: { ...plot, pointLabel: optional(field) } },
@@ -387,14 +325,50 @@ const components = {
   Pending: {},
 } as const
 
-const catalog = defineCatalog({ components })
-type Props<Name extends keyof typeof components> = CatalogComponentProps<
-  typeof catalog,
+type HostCatalog = { components: typeof hostSchemas }
+type Props<Name extends keyof typeof hostSchemas> = CatalogComponentProps<
+  HostCatalog,
   Name
 >
 
+const ui = createUiSdkCatalog({
+  components: { Button: StoryButton },
+  extra: Object.fromEntries(
+    (Object.keys(hostSchemas) as (keyof typeof hostSchemas)[]).map((name) => [
+      name,
+      { schema: hostSchemas[name], component: hostComponents[name] },
+    ])
+  ),
+})
+const { catalog } = ui
+
+const components: ReactRegistry = Object.freeze(
+  Object.fromEntries(
+    Object.entries(ui.components).map(([name, component]) => [
+      name,
+      Object.hasOwn(hostSchemas, name)
+        ? component
+        : withGuestClasses(component),
+    ])
+  )
+)
+
+function storyComponents(registry: ReactRegistry): ReactRegistry {
+  if (registry === ui.components) {
+    return components
+  }
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(registry).map(([name, component]) => [
+        name,
+        components[name] ?? withGuestClasses(component),
+      ])
+    )
+  )
+}
+
 function listComponents() {
-  return Object.entries(components).flatMap(
+  return Object.entries(hostSchemas).flatMap(
     ([name, component]: [string, ComponentSchema]) => {
       if (name === "Pending") {
         return []
@@ -425,6 +399,14 @@ function listComponents() {
   )
 }
 
+function describeComponents(prefix: string) {
+  return Object.fromEntries(
+    Object.keys(catalog.imports)
+      .filter((name) => name !== "Pending" && name.startsWith(prefix))
+      .map((name) => [name, catalog.componentOf(name)])
+  )
+}
+
 function canOmitCatalogProp(name: string, key: string) {
   return catalogPropInfo(name, key)?.optional === true
 }
@@ -433,5 +415,14 @@ function catalogPropInfo(name: string, key: string) {
   return catalog.propsOf(name)?.[key]
 }
 
-export { canOmitCatalogProp, catalog, catalogPropInfo, listComponents }
-export type { Props, Row, Scalar }
+export {
+  canOmitCatalogProp,
+  catalog,
+  catalogPropInfo,
+  components,
+  describeComponents,
+  listComponents,
+  storyComponents,
+  ui,
+}
+export type { HostCatalog, Props, Row, Scalar }

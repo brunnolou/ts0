@@ -2183,7 +2183,12 @@
       "    readonly allow?: readonly UiSdkComponentName[];",
       "    readonly components?: Partial<Record<UiSdkComponentName, ComponentType<any>>>;",
       "    readonly behaviors?: readonly UiSdkBehaviorName[];",
+      "    readonly extra?: Readonly<Record<string, {",
+      "        readonly schema: ComponentSchema;",
+      "        readonly component: ComponentType<any>;",
+      "    }>>;",
       "};",
+      "ComponentSchema = @ts0/react.ComponentSchema",
       "ComponentType = react.ComponentType"
     ],
     "UiSdkComponentName": [

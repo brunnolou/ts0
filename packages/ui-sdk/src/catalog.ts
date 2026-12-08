@@ -22,6 +22,25 @@ function createUiSdkCatalogConfig(options: UiSdkCatalogOptions = {}) {
     schemas[name] = selected.schema
     components[name] = options.components?.[name] ?? selected.component
   }
+  for (const [name, { schema, component }] of Object.entries(
+    options.extra ?? {}
+  )) {
+    if (Object.hasOwn(catalogParts, name)) {
+      throw new TypeError(
+        `Extra component "${name}" collides with a UI SDK part.`
+      )
+    }
+    const { props, within, children } = schema
+    schemas[name] = {
+      props: props && { ...props },
+      within: within && [...within],
+      children:
+        children && typeof children === "object"
+          ? { ...children, allowed: children.allowed && [...children.allowed] }
+          : children,
+    }
+    components[name] = component
+  }
 
   const config: CatalogConfig = { components: schemas }
   const registry: ReactRegistry = Object.freeze(components)

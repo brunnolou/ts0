@@ -12,7 +12,8 @@ import { svgTags } from "./intrinsic-tags.ts"
 
 const guestComponentGuidance = [
   "The functions in the story source after View are the report's own components. They are guest code like the view. Edit, replace or remove them, or add new ones with edit_story.",
-  "list_components lists the host primitives: the allowed HTML and SVG tags and the host components that need browser behavior. A guest component composes them. Its name never needs registering.",
+  'list_components lists the story components and intrinsic tags. All 54 UI SDK families (360 parts) are available, including Tabs, Accordion, Dialog, Menu, Tooltip and Switch. Call list_components({ prefix: "Tabs" }) for a family\'s parts, props and required ancestors.',
+  'Define custom interactive parts in the main story file with import { definePrimitive, createParts } from "@ts0/ui-sdk/guest". Export a factory that returns definePrimitive({ name, state, api, slots }). In the view declare const Parts = createParts(factory, { root: "div" }) with literal slot tags, then render <Parts.Root>. These drafts preview after the full source arrives.',
   "A local function with the same name as a host primitive replaces that primitive for the whole story. Do not import a name that the story declares.",
 ]
 
@@ -32,11 +33,12 @@ const svgGuidance = [
 const guestStateGuidance = [
   "Datasets are arrays of flat JSON rows keyed by dataset name.",
   "Interactive stories export View({ datasets }, state), initialState({ datasets }) and reducer(state, action). Export the state functions together. Display-only stories export View({ datasets }).",
-  "Keep the reducer pure and return the full next state as a plain JSON object (up to 16 KiB serialized). Modules can import only inert catalog tags.",
+  "Keep the reducer pure and return the full next state as a plain JSON object (up to 16 KiB serialized). Uppercase catalog parts are available directly or by import from @ui.",
   'Bind a control with a descriptor such as onValueChange={{ type: "setYear" }}. Choose your own type and optional JSON payload. The reducer receives { type, payload?, value? }. The action.value comes from the control when it supplies one.',
   "Bind Select value, open and query to guest state through onValueChange, onOpenChange and onQueryChange. Use SelectLabel, SelectTrigger with SelectValue, and SelectContent with SelectItem children. For search, put SelectInput and a SelectList of items inside SelectContent. Select value may be null.",
   "Bind SegmentedControl value (string or null) through onValueChange and add SegmentedControlItem children. Bind Switch checked through onCheckedChange and add SwitchThumb. For visible switch text, put the Switch and a FieldLabel inside a Field. Otherwise name the Switch with aria-label.",
-  "Bind the single-thumb Slider value through onValueChange. Put SliderTrack with SliderIndicator and a named SliderThumb inside SliderControl. SliderValue is optional.",
+  "Bind Slider value through onValueChange. Use a number for one thumb and an array for a range. Nest SliderIndicator and named SliderThumb parts inside SliderTrack, inside SliderControl. SliderValue is optional.",
+  "Bind Button through onClick. It dispatches the action without a value.",
   "An accepted write or edit keeps each key of the new initialState whose previous value has the same JSON type. Other keys take the new initial value. Rename a key or change its type to reset it.",
 ]
 
@@ -64,9 +66,15 @@ const toolDefinitions = {
       "Replace View.ts0.tsx after a read_story({ full: true }). The preview renders it while you write, so follow the streaming order. Accepted edits keep compatible interaction state.",
   },
   list_components: {
-    ...viewToolSchemas.list_components,
     description:
-      "Read the host primitives with their props and required ancestors, how guest components compose them, and the guest state and action contract. The story's own components are in its source.",
+      "Read the Story Studio catalog overview and guest action contract with {}. Pass a case-sensitive prefix such as Tabs to inspect matching component parts, props and required ancestors.",
+    inputSchema: z.strictObject({
+      prefix: z
+        .string()
+        .regex(/^[A-Za-z][A-Za-z0-9]*$/)
+        .max(64)
+        .optional(),
+    }),
   },
   list_datasets: {
     description:

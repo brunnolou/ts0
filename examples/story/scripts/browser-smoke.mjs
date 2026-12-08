@@ -1386,8 +1386,8 @@ async function exerciseObserver(page) {
       }
       export const View = (_data, state) => (
         <div>
-          <Button onPress={{ type: "resetStep" }}>Reset step</Button>
-          <Button onPress={{ type: "allowThird" }} disabled={state.allowThird}>Enable third step</Button>
+          <Button onClick={{ type: "resetStep" }}>Reset step</Button>
+          <Button onClick={{ type: "allowThird" }} disabled={state.allowThird}>Enable third step</Button>
           <Scrolly value={state.step} onStep={{ type: state.seen.length ? "later" : "first" }}>
             <figure>
               <h3>{state.seen.join(",")}</h3>
@@ -1475,6 +1475,67 @@ async function exerciseObserver(page) {
   await activeStep("one").waitFor()
   await alert.waitFor({ state: "hidden" })
   assert.equal(await page.evaluate(() => window.stepSubscriptions), 1)
+}
+
+async function exerciseUiSdk(page) {
+  const source = `
+    import { createChange, createParts, definePrimitive } from "@ts0/ui-sdk/guest"
+
+    export const counter = () => definePrimitive({
+      name: "story-counter",
+      options: { value: "number", onValueChange: "callback" },
+      controlled: ["value"],
+      state: options => ({ value: options.value ?? 0 }),
+      api: context => {
+        const change = createChange(context)
+        return { increment: () => change("value", context.store.get().value + 1) }
+      },
+      slots: slot => ({
+        root: slot({}),
+        trigger: slot({ press: ({ api }) => api.increment() }),
+      }),
+    })
+
+    export const initialState = () => ({ tab: "overview", count: 0 })
+    export const reducer = (state, action) => action.type === "tab"
+      ? { ...state, tab: action.value }
+      : { ...state, count: action.value }
+    export function View(_data, state) {
+      const Counter = createParts(counter, { root: "div", trigger: "button" })
+      return <Tabs value={state.tab} onValueChange={{ type: "tab" }}>
+        <TabsList aria-label="Report tabs">
+          <TabsTab value="overview">Overview</TabsTab>
+          <TabsTab value="details">Details</TabsTab>
+        </TabsList>
+        <TabsPanel value="overview">Overview panel</TabsPanel>
+        <TabsPanel value="details">
+          <Counter.Root value={state.count} onValueChange={{ type: "count" }}>
+            <Counter.Trigger>Increment</Counter.Trigger>
+            <p>Count {state.count}</p>
+          </Counter.Root>
+        </TabsPanel>
+      </Tabs>
+    }
+  `
+  await page.addInitScript((source) => {
+    localStorage.setItem(
+      "ts0-story",
+      JSON.stringify({
+        version: 6,
+        history: [{ source, state: { tab: "overview", count: 0 } }],
+        at: 0,
+        stale: false,
+        messages: [],
+      })
+    )
+  }, source)
+  await page.goto(url)
+  await page
+    .getByRole("tab", { name: "Overview", selected: true })
+    .press("ArrowRight")
+  await page.getByRole("tab", { name: "Details", selected: true }).waitFor()
+  await page.getByRole("button", { name: "Increment" }).click()
+  await page.getByText("Count 1", { exact: true }).waitFor()
 }
 
 async function exerciseGuestCss(page) {
@@ -1729,6 +1790,10 @@ try {
           observer.setDefaultTimeout(7_500)
           await exerciseObserver(observer)
           await observer.close()
+          const uiSdk = await browser.newPage()
+          uiSdk.setDefaultTimeout(7_500)
+          await exerciseUiSdk(uiSdk)
+          await uiSdk.close()
         }
         console.log(`Story Studio passed in ${name} ${browser.version()}`)
       } finally {

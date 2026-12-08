@@ -9,7 +9,7 @@ import {
 } from "@ts0/core/source"
 import { describe, expect, it } from "vitest"
 import { storySelection, userParts } from "../src/chat-selection"
-import { components } from "../src/components"
+import { components } from "../src/catalog"
 import { ElementInspector } from "../src/element-inspector"
 import { resolveDraft, shouldAutoCommit, SourceView } from "../src/source-view"
 import { persist, restore } from "../src/storage"

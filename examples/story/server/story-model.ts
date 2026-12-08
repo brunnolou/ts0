@@ -37,7 +37,7 @@ ${guestComponentGuidance.join(" ")} Change how every figure, card or control of 
 
 ${guestStateGuidance.join(" ")}
 
-Keep all exports synchronous. Process rows in the guest and pass already-shaped rows to chart and table components. Compose UI SDK controls from their catalog parts, inside the story's own components when a control repeats. Read list_components for the admitted props, nesting and callback values.
+Keep all exports synchronous. Process rows in the guest and pass already-shaped rows to chart and table components. Compose UI SDK controls from their catalog parts, inside the story's own components when a control repeats.
 
 The allowed HTML tags are ${htmlTags.map((tag) => `<${tag}>`).join(", ")}. Their only optional HTML prop is className. Use ${voidTags.map((tag) => `<${tag} />`).join(", ")} without children.
 

@@ -1,7 +1,7 @@
 import { renderTree } from "@ts0/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { components } from "../src/components"
+import { components } from "../src/catalog"
 import { createGuestCss } from "../src/guest-css"
 import { createStory } from "../src/story"
 import type { StoryTree } from "../src/story"

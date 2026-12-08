@@ -1,5 +1,7 @@
-import { actionFor } from "@ts0/react"
+import { actionFor, prop } from "@ts0/react"
+import type { PropSchema } from "@ts0/react"
 import { createElement } from "react"
+import type { ReactNode } from "react"
 import { describe, expect, it } from "vitest"
 import type { CompiledUiSdkView, UiSdkCatalog } from "../src/index.js"
 import { compileUiSdkView, createUiSdkCatalog } from "../src/index.js"
@@ -105,7 +107,50 @@ describe("UI SDK catalogs", () => {
     ).toThrow(/Unknown component <Tabs>/)
   })
 
-  it.each([{ allow: [] }, { components: {} }, { behaviors: [] }])(
+  it("adds host tags alongside built-in and guest parts from a reusable catalog", () => {
+    function HostPanel({ children }: { children?: ReactNode }) {
+      return createElement("section", null, children)
+    }
+    const props: Record<string, PropSchema> = { label: prop.string() }
+    const ui = createUiSdkCatalog({
+      allow: ["Button"],
+      extra: {
+        HostPanel: { schema: { props, children: true }, component: HostPanel },
+      },
+    })
+    props.label = prop.number()
+    const compiled = compileUiSdkView(
+      source
+        .replace(
+          "return <Rating.Root",
+          'return <HostPanel label="Review"><Button>Save</Button><Rating.Root'
+        )
+        .replace("</Rating.Root>", "</Rating.Root></HostPanel>"),
+      { ui }
+    )
+    expect(compiled.components.HostPanel).toBe(HostPanel)
+    expect(render(compiled)).toMatchObject({
+      type: "HostPanel",
+      props: { label: "Review" },
+      children: [{ type: "Button" }, { type: "Rating$Root" }],
+    })
+  })
+
+  it("reserves built-in names even when they are outside the allowlist", () => {
+    expect(() =>
+      createUiSdkCatalog({
+        allow: [],
+        extra: { Button: { schema: {}, component: () => null } },
+      })
+    ).toThrow(/Extra component "Button" collides/)
+  })
+
+  it.each([
+    { allow: [] },
+    { components: {} },
+    { behaviors: [] },
+    { extra: {} },
+  ])(
     "rejects catalog options combined with a prebuilt catalog %#",
     (options) => {
       const ui = createUiSdkCatalog()
@@ -113,7 +158,7 @@ describe("UI SDK catalogs", () => {
         expect.objectContaining({
           code: "INVALID_INPUT",
           message:
-            "ui cannot be combined with allow, components, or behaviors.",
+            "ui cannot be combined with allow, components, behaviors, or extra.",
         })
       )
     }
