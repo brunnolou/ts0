@@ -1,4 +1,3 @@
-import type { ReactNode } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { BrandText } from "./brand"
 import { Runtime } from "./runtime"
@@ -20,29 +19,28 @@ const sectionTitle =
   "text-[clamp(2.15rem,4.2vw,4.6rem)] font-normal leading-[1.03] tracking-[-.04em]"
 
 function ClaimNote({
-  children,
   description,
   label,
 }: {
-  children?: ReactNode
   description: string
-  label?: string
+  label: string
 }) {
   return (
-    <Tooltip toggleable type="description">
-      <TooltipTrigger
-        aria-label={label}
-        className="inline-flex h-6 min-w-6 cursor-help items-center justify-center gap-1 border-0 bg-transparent p-0 text-sm font-medium text-ink hover:bg-transparent hover:text-accent"
-      >
-        {children}
-        <span aria-hidden="true" className="text-accent">
+    <span className="inline-flex items-center">
+      {label}
+      <Tooltip type="description">
+        <TooltipTrigger
+          render={<a href="#safety" />}
+          aria-label={`Why it’s safe: ${label}`}
+          className="inline-flex h-6 min-w-6 items-center justify-center text-accent underline underline-offset-2 hover:text-ink"
+        >
           *
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-60 rounded-none border border-ink/60 bg-ink px-3 py-2 text-xs leading-relaxed text-paper">
-        {description}
-      </TooltipContent>
-    </Tooltip>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-60 rounded-none border border-ink/60 bg-ink px-3 py-2 text-xs leading-relaxed text-paper">
+          {description}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 
@@ -57,19 +55,14 @@ const zeroClaims = [
   ["dependencies", "Zero core dependencies"],
   [
     "escapes",
-    <ClaimNote description="Zero escapes found so far">Zero escapes</ClaimNote>,
+    <ClaimNote label="Zero escapes" description="Zero escapes found so far" />,
   ],
   [
     "leakage",
-    <span className="inline-flex items-center">
-      <a href="#safety" className="text-accent underline underline-offset-4">
-        Zero leakage
-      </a>
-      <ClaimNote
-        label="About Zero leakage"
-        description="No host objects leaked in testing (side channels were outside the review’s scope)"
-      />
-    </span>,
+    <ClaimNote
+      label="Zero leakage"
+      description="No host objects leaked in testing"
+    />,
   ],
   ["wasm", "Zero WASM"],
   ["infrastructure", "Zero VM infrastructure"],

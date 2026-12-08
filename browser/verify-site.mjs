@@ -791,17 +791,27 @@ try {
   const claims = page.getByRole("list", { name: "Runtime highlights" })
   assert.equal(await claims.getByRole("listitem").count(), 7)
   assert.doesNotMatch(await claims.innerText(), /\./)
-  const escapes = claims.getByRole("button", { name: "Zero escapes" })
-  const leakage = claims.getByRole("button", { name: "About Zero leakage" })
+  const escapes = claims.getByRole("link", {
+    name: "Why it’s safe: Zero escapes",
+  })
+  const leakage = claims.getByRole("link", {
+    name: "Why it’s safe: Zero leakage",
+  })
+  for (const note of [escapes, leakage]) {
+    assert.equal(await note.innerText(), "*")
+    assert.equal(await note.getAttribute("href"), "#safety")
+  }
   const tip = page.getByRole("tooltip")
   await escapes.hover()
   await tip.getByText("Zero escapes found so far").waitFor()
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
   await leakage.focus()
-  await tip.getByText(/side channels were outside the review/).waitFor()
+  await tip
+    .getByText("No host objects leaked in testing", { exact: true })
+    .waitFor()
   await page.keyboard.press("Escape")
-  await claims.getByRole("link", { name: "Zero leakage" }).click()
+  await leakage.press("Enter")
   assert.equal(new URL(page.url()).hash, "#safety")
   await page.getByRole("heading", { name: "Why it’s safe" }).waitFor()
   const index = page.getByRole("navigation", { name: "Example index" })
