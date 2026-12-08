@@ -340,33 +340,6 @@ function useStoryReport(
     onMouseOver: (event: MouseEvent) =>
       inspector.onHover(hoverElement(markedElement(event))),
     onMouseLeave: () => inspector.onHover(hoverElement(null)),
-    onDoubleClickCapture: (event: MouseEvent) => {
-      const element = markedElement(event)
-      const position =
-        element && sites.get(element.dataset.storySite ?? "")?.position
-      if (
-        position &&
-        element instanceof HTMLElement &&
-        !element.childElementCount &&
-        element.textContent &&
-        !editing.current
-      ) {
-        if (
-          literalText(elementAt(snapshot, position))?.value !==
-          element.textContent
-        ) {
-          return
-        }
-        event.preventDefault()
-        editing.current = startTextEdit(
-          element,
-          position,
-          revision,
-          inspector.onEdit
-        )
-        inspector.onEditingChange(true)
-      }
-    },
     onBlurCapture: (event: FocusEvent) => {
       const edit = editing.current
       if (event.target === edit?.element) {
@@ -419,9 +392,32 @@ function useStoryReport(
       }
       const target = markedElement(event)
       const position = hoverElement(target)
-      if (position) {
-        inspector.onPick(position, target?.dataset.storySite)
+      if (!position) {
+        return
       }
+      const site = target?.dataset.storySite
+      // The second click can edit text once the definition is already selected.
+      if (
+        event.detail === 2 &&
+        selectedSite === sites.get(site ?? "") &&
+        selected?.active &&
+        sameSpan(selected.active, position) &&
+        target instanceof HTMLElement &&
+        !target.childElementCount &&
+        target.textContent &&
+        !editing.current &&
+        literalText(elementAt(snapshot, position))?.value === target.textContent
+      ) {
+        editing.current = startTextEdit(
+          target,
+          position,
+          revision,
+          inspector.onEdit
+        )
+        inspector.onEditingChange(true)
+        return
+      }
+      inspector.onPick(position, site)
     },
   }
 
