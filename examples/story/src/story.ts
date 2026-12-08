@@ -10,7 +10,7 @@ import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
 import { carryInspections, fileElements } from "./story-elements"
-import { applyElementEdit } from "./story-source"
+import { applyElementEdit, replaceSourceSpan } from "./story-source"
 import type { ElementEdit } from "./story-source"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
@@ -537,23 +537,13 @@ async function createStory(
       }
     }
     const { old_string, new_string, replace_all } = change
-    const index = source.indexOf(old_string)
-    if (
-      !old_string ||
-      old_string === new_string ||
-      index < 0 ||
-      (!replace_all && source.indexOf(old_string, index + 1) >= 0)
-    ) {
+    const next = replaceSourceSpan(source, old_string, new_string, replace_all)
+    if (next === undefined) {
       return storyFailure(
         "EDIT_MATCH",
         "old_string must match a nonempty span and differ from new_string. Use a unique span or set replace_all."
       )
     }
-    const next = replace_all
-      ? source.split(old_string).join(new_string)
-      : source.slice(0, index) +
-        new_string +
-        source.slice(index + old_string.length)
     return prepareFile(next, module, { assistant })
   }
 

@@ -452,6 +452,74 @@ describe("edit_story", () => {
       ">Shared copy</figcaption>"
     )
   })
+
+  it.each([
+    ["CRLF", "\r\n"],
+    ["CR", "\r"],
+    ["LS", "\u2028"],
+    ["PS", "\u2029"],
+  ])(
+    "matches multi-line spans copied from numbered reads on %s sources and preserves line breaks",
+    async (_label, eol) => {
+      const original = [
+        "export function View() {",
+        "  return (",
+        "    <article>",
+        '      <p className="p-4">First</p>',
+        '      <p className="p-4">Second</p>',
+        "    </article>",
+        "  )",
+        "}",
+      ].join(eol)
+      const story = await createStory(original)
+      const read = executeTool(story, "read_story", {}) as { content: string }
+      const snippet = read.content
+        .split("\n")
+        .slice(3, 5)
+        .map((line) => line.replace(/^\d+\| /, ""))
+        .join("\n")
+      expect(
+        await executeTool(story, "edit_story", {
+          old_string: snippet,
+          new_string:
+            '      <p className="p-4">Updated</p>\n      <p className="p-4">Second</p>',
+        })
+      ).toMatchObject({ ok: true })
+      expect(story.read().source).toBe(
+        original.replace(">First</p>", ">Updated</p>")
+      )
+      expect(story.read().source.includes(eol)).toBe(true)
+    }
+  )
+
+  it("enforces uniqueness and supports replace_all on CRLF sources", async () => {
+    const original = [
+      "export function View() {",
+      "  return (",
+      "    <article>",
+      "      <p>",
+      "        Hello",
+      "      </p>",
+      "      <p>",
+      "        Hello",
+      "      </p>",
+      "    </article>",
+      "  )",
+      "}",
+    ].join("\r\n")
+    const story = await createStory(original)
+    const edit = {
+      old_string: "      <p>\n        Hello\n      </p>",
+      new_string: "      <p>\n        Hi\n      </p>",
+    }
+    expect(await executeTool(story, "edit_story", edit)).toMatchObject(
+      failure("EDIT_MATCH")
+    )
+    expect(
+      await executeTool(story, "edit_story", { ...edit, replace_all: true })
+    ).toMatchObject({ ok: true })
+    expect(story.read().source).toBe(original.replaceAll("Hello", "Hi"))
+  })
 })
 
 describe("freshness after targeted context", () => {
@@ -596,13 +664,21 @@ describe("selection context", () => {
     expect(selected(definition, usage)).toContain("Related usage <Figure>")
   })
 
-  it.each(["characters", "lines"])(
-    "caps a snippet by %s with a module read hint",
+  it.each(["characters", "multiline-characters", "lines"])(
+    "caps a snippet by %s and hints read_story for the unread remainder",
     async (limit) => {
       const children =
         limit === "characters"
           ? "x".repeat(2000)
-          : Array(40).fill("Copy").join("\n")
+          : limit === "multiline-characters"
+            ? Array.from(
+                { length: 20 },
+                (_, index) => `Line ${index + 1} ${"x".repeat(90)}`
+              ).join("\n")
+            : Array.from(
+                { length: 40 },
+                (_, index) => `Copy ${index + 1}`
+              ).join("\n")
       const longFigure = figure.replace("Caption", children)
       const story = await createStory(entry, undefined, undefined, {
         [module]: longFigure,
@@ -619,10 +695,34 @@ describe("selection context", () => {
         .filter((line) => /^\d+\| /.test(line))
       expect(numbered.length).toBeLessThanOrEqual(30)
       expect(numbered.join("\n").length).toBeLessThanOrEqual(1500)
-      expect(context).toContain(
-        'Snippet truncated. Call read_story({"offset":4,'
-      )
-      expect(context).toContain('"module":"lib:figure"')
+      const hintMatch =
+        /Snippet truncated\. Call read_story\((\{[^\n]+\})\) for the rest of the element\./.exec(
+          context
+        )
+      expect(hintMatch).not.toBeNull()
+      const args = JSON.parse(hintMatch![1]) as {
+        offset: number
+        limit: number
+        module: string
+      }
+      expect(args.module).toBe("lib:figure")
+      if (limit === "lines") {
+        expect(args.offset).toBe(4 + 30)
+        expect(args.limit).toBe(definition.element.endLine - args.offset + 1)
+      } else if (limit === "multiline-characters") {
+        expect(args.offset).toBeGreaterThan(4)
+        expect(args.offset).toBeLessThan(definition.element.endLine)
+        expect(args.limit).toBe(definition.element.endLine - args.offset + 1)
+      } else {
+        expect(args.offset).toBe(4)
+        expect(args.limit).toBe(1)
+      }
+      const rest = executeTool(story, "read_story", args) as {
+        content: string
+        endLine: number
+      }
+      expect(rest.endLine).toBe(definition.element.endLine)
+      expect(rest.content).toContain("</figcaption>")
     }
   )
 })

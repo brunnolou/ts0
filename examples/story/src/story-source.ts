@@ -45,6 +45,9 @@ type SourceDiagnostic = { ok: false; code: string; message: string }
 const topLevelDeclaration =
   /^(?:export\s+)?(?:(?:async\s+)?function(?:\s*\*\s*|\s+)|(?:const|let|var|type)\s+)([A-Za-z_$][\w$]*)/
 const defaultSliceLimit = 120
+const lineBreakGlobal = /\r\n|[\r\n\u2028\u2029]/g
+const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
+const nonLfLineBreak = /\r|[\u2028\u2029]/
 
 function declarationRanges(lines: readonly string[]) {
   const starts = lines.flatMap((line, index) => {
@@ -289,6 +292,93 @@ function applyElementEdit(
   }
 }
 
+function replaceNormalizedLineBreaks(
+  source: string,
+  oldString: string,
+  newString: string,
+  replaceAll: boolean
+): string | undefined {
+  const map: number[] = []
+  const chunks: string[] = []
+  let last = 0
+  let fallbackEol = "\n"
+  for (const match of source.matchAll(lineBreakGlobal)) {
+    const at = match.index
+    if (fallbackEol === "\n" && match[0] !== "\n") {
+      fallbackEol = match[0]
+    }
+    if (at > last) {
+      chunks.push(source.slice(last, at))
+      for (let index = last; index < at; index++) {
+        map.push(index)
+      }
+    }
+    chunks.push("\n")
+    map.push(at)
+    last = at + match[0].length
+  }
+  if (last < source.length) {
+    chunks.push(source.slice(last))
+    for (let index = last; index < source.length; index++) {
+      map.push(index)
+    }
+  }
+  map.push(source.length)
+  const normalized = chunks.join("")
+  const target = oldString.replace(lineBreakGlobal, "\n")
+  const first = normalized.indexOf(target)
+  if (
+    first < 0 ||
+    (!replaceAll && normalized.indexOf(target, first + 1) >= 0)
+  ) {
+    return undefined
+  }
+  const output: string[] = []
+  let cursor = 0
+  let hit = first
+  while (hit >= 0) {
+    const start = map[hit]
+    const end = map[hit + target.length]
+    const eol =
+      firstLineBreak.exec(source.slice(start, end))?.[0] ?? fallbackEol
+    output.push(
+      source.slice(cursor, start),
+      newString.replace(lineBreakGlobal, eol)
+    )
+    cursor = end
+    hit = replaceAll ? normalized.indexOf(target, hit + target.length) : -1
+  }
+  output.push(source.slice(cursor))
+  const next = output.join("")
+  return next === source ? undefined : next
+}
+
+function replaceSourceSpan(
+  source: string,
+  oldString: string,
+  newString: string,
+  replaceAll = false
+): string | undefined {
+  if (!oldString || oldString === newString) {
+    return undefined
+  }
+  const index = source.indexOf(oldString)
+  if (index >= 0) {
+    if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
+      return undefined
+    }
+    return replaceAll
+      ? source.split(oldString).join(newString)
+      : source.slice(0, index) +
+          newString +
+          source.slice(index + oldString.length)
+  }
+  if (!nonLfLineBreak.test(source)) {
+    return undefined
+  }
+  return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
+}
+
 export {
   applyElementEdit,
   canSetElementText,
@@ -297,5 +387,6 @@ export {
   numberLines,
   parseElementEdit,
   readSourceSlice,
+  replaceSourceSpan,
 }
 export type { ElementEdit }

@@ -46,18 +46,27 @@ function describeTarget(snapshot: StorySnapshot, target: InspectionTarget) {
     (module === undefined ? "" : ` (module ${JSON.stringify(module)})`)
   const label = `<${name}> at ${location}`
   const jsx = source.slice(start, Math.min(end, start + snippetChars))
-  const lines = sourceLines(jsx).slice(0, snippetLines)
+  const jsxLines = sourceLines(jsx)
+  const lines = jsxLines.slice(0, snippetLines)
   const numbered = numberLines(lines, line)
+  const shown = numbered.slice(0, snippetChars)
+  const lastLineIncomplete =
+    numbered.length > snippetChars ||
+    (end - start > jsx.length && jsxLines.length <= snippetLines)
   const truncated =
-    end - start > jsx.length ||
-    element.endLine - line >= snippetLines ||
-    numbered.length > snippetChars
+    lastLineIncomplete || element.endLine - line + 1 > lines.length
+  const shownLineCount = sourceLines(shown).length
+  // Re-read from a line cut mid-text, or start right after complete shown lines.
+  const nextOffset = lastLineIncomplete
+    ? line + shownLineCount - 1
+    : line + lines.length
+  const remainingLines = Math.max(1, element.endLine - nextOffset + 1)
   const hint = truncated
     ? `\nSnippet truncated. Call read_story(${JSON.stringify({
-        offset: line,
-        limit: Math.min(element.endLine - line + 1, snippetLines),
+        offset: nextOffset,
+        limit: remainingLines,
         module,
-      })}) for more source.`
+      })}) for the rest of the element.`
     : ""
   const props = attributes.map(({ key, kind }) => `${key} (${kind})`).join(", ")
   const capabilities = [
@@ -69,7 +78,7 @@ function describeTarget(snapshot: StorySnapshot, target: InspectionTarget) {
   ].join(", ")
   return {
     label,
-    details: capabilities + "\n" + numbered.slice(0, snippetChars) + hint,
+    details: capabilities + "\n" + shown + hint,
     line,
     text: lines.join("\n"),
     declaration,
