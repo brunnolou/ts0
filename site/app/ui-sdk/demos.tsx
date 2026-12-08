@@ -430,16 +430,26 @@ function LiveAgentRunner() {
       const before = readRelease()
       const result = await agent.act({ steps })
       const committed = readRelease()
-      const accepted =
-        steps[0].ref === "Undo"
-          ? result.ok && JSON.stringify(before) !== JSON.stringify(committed)
-          : fieldOf(committed, "tab") === "review"
-      setLast({
-        steps,
-        outcome: accepted
-          ? "Accepted by guest reducer"
-          : "Blocked by guest reducer",
-      })
+      const changed = JSON.stringify(before) !== JSON.stringify(committed)
+      let outcome: string
+      if (!result.ok) {
+        const message = result.error?.message ?? ""
+        outcome = message.includes("didn't take")
+          ? "Blocked by guest reducer"
+          : message
+            ? `Step failed: ${message}`
+            : "Blocked by guest reducer"
+      } else if (!changed) {
+        outcome = "No state change"
+      } else if (
+        steps[0].ref === "Undo" ||
+        fieldOf(committed, "tab") === "review"
+      ) {
+        outcome = "Accepted by guest reducer"
+      } else {
+        outcome = "Blocked by guest reducer"
+      }
+      setLast({ steps, outcome })
     } finally {
       setRunning(false)
     }

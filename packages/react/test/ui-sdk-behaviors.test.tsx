@@ -251,13 +251,26 @@ it("previews and cancels keyboard moves, then enforces the pinned priority for k
   if (!view.initialState) {
     throw new Error("Missing reducer.")
   }
+  const initial = view.initialState(priorityData)
+  expect(
+    view.reducer(initial, {
+      type: "reorder",
+      value: ["urgent", "tests", "docs"],
+    })
+  ).toEqual(initial)
+  expect(
+    view.reducer(initial, {
+      type: "reorder",
+      value: ["urgent", "urgent", "tests"],
+    })
+  ).toEqual(initial)
   const onStateChange = vi.fn()
   const agent = createAgent()
   await act(async () =>
     root.render(
       <GuestView
         view={view}
-        defaultState={view.initialState(priorityData)}
+        defaultState={initial}
         data={priorityData}
         components={priorityComponents}
         onStateChange={onStateChange}

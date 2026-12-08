@@ -664,6 +664,8 @@ async function verifyReleaseConfigurator(page) {
   await mirror.getByText("Tab: Review", { exact: true }).waitFor()
   assert.equal(await review.getAttribute("aria-selected"), "true")
   await waitForControl("Release configurator", "value", "review")
+  await bridge.getByRole("button", { name: "1. Try blocked transition" }).click()
+  await bridge.getByText("No state change", { exact: true }).waitFor()
   await bridge.getByRole("button", { name: "3. Reset via Undo" }).click()
   await mirror.getByText("Tab: Configure", { exact: true }).waitFor()
   assert.equal(await configure.getAttribute("aria-selected"), "true")
@@ -1006,11 +1008,11 @@ async function verifyGuestEditing(page) {
     .getByText("42", { exact: true })
     .waitFor()
 
-  const queue = page.locator("#ui-sdk")
-  await run(queue, (source) =>
+  const priorities = page.locator("#ui-sdk")
+  await run(priorities, (source) =>
     source.replace("P0 · pinned", "P0 · first")
   )
-  await queue.getByRole("option", { name: /P0 · first/ }).waitFor()
+  await priorities.getByRole("option", { name: /P0 · first/ }).waitFor()
 
   const dom = page.locator("#dom")
   const nextFailure = dom.getByRole("button", { name: "Next failure" })

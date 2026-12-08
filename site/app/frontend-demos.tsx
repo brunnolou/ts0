@@ -190,27 +190,30 @@ function PriorityQueueDemo({ example }: { example: LabExample }) {
     if (!view.initialState) {
       throw new Error("The queue requires a guest reducer.")
     }
+    const initial = view.initialState(priorityData)
     if (fromEditor) {
-      view.render(priorityData, view.initialState(priorityData))
+      view.render(priorityData, initial)
     }
+    let previousOrder = JSON.stringify(fieldOf(initial, "order"))
     setQueue(
       <GuestView
         view={view}
-        defaultState={view.initialState(priorityData)}
+        defaultState={initial}
         data={priorityData}
         components={priorityComponents}
         onError={reportIssue}
         onStateChange={(state, action) => {
+          const nextOrder = JSON.stringify(fieldOf(state, "order"))
           if (action.type === "undo") {
             setStatus("Restored previous order.")
-          } else if (
-            JSON.stringify(fieldOf(state, "order")) !==
-            JSON.stringify(action.value)
-          ) {
+          } else if (nextOrder !== JSON.stringify(action.value)) {
             setStatus("Guest reducer kept P0 pinned at slot 1.")
+          } else if (nextOrder === previousOrder) {
+            setStatus("Order unchanged.")
           } else {
             setStatus("Order updated · Undo available.")
           }
+          previousOrder = nextOrder
         }}
       />
     )

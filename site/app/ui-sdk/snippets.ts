@@ -15,7 +15,9 @@ export function reducer(state, action) {
   if (
     action.type !== "reorder" ||
     action.value[0] !== "urgent" ||
-    action.value.length !== state.order.length
+    action.value.length !== state.order.length ||
+    !state.order.every((key) => action.value.includes(key)) ||
+    state.order.every((key, index) => key === action.value[index])
   ) {
     return state
   }
