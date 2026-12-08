@@ -26,9 +26,19 @@ jobs:
       - run: node --test scripts/*.test.mjs
       - run: pnpm build:site
       - run: pnpm check:consumer
+        env:
+          TS0_RELEASE_TARBALLS: ${{ github.event_name == 'push' && format('{0}/release-tarballs', runner.temp) || '' }}
       - run: node docs/generate-guest-reference.mjs --check
       - run: pnpm test
       - run: pnpm size:docs --check
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push'
+        with:
+          name: npm-tarballs
+          path: ${{ runner.temp }}/release-tarballs/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
   browser:
     runs-on: ubuntu-latest

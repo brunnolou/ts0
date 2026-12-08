@@ -11,7 +11,7 @@ Zero-dependency, schema-allowlisted, deterministic scoped DOM driver for ts0 Mal
 - **Atomic preflighted turns:** `DomScope.run()` validates reducer state, the full effect batch against `allowedIntents`, and the projected view before admitting a revision or calling `onPreventDefault()`. Apply the admitted revision with `flush(revision)`.
 - **SSR/edge-safe & deterministic replay:** `createHeadlessDriver()` and `createBrowserDriver()` share the exact `DomScope` contract with zero top-level browser global reads.
 
-Install with `pnpm add @ts0/dom@0.3.0-beta.0 @ts0/core@0.3.0-beta.0` to compile and run a scoped guest.
+Install with `pnpm add @ts0/dom @ts0/core` to compile and run a scoped guest.
 
 ## Grants and turn intents
 

@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -295,6 +296,15 @@ try {
   console.log(
     "The packed headless DOM entry also works without core or DOM lib types."
   )
+  const releaseTarballs = process.env.TS0_RELEASE_TARBALLS
+  if (releaseTarballs) {
+    mkdirSync(releaseTarballs, { recursive: true })
+    for (const filename of readdirSync(temp)) {
+      if (filename.endsWith(".tgz")) {
+        copyFileSync(join(temp, filename), join(releaseTarballs, filename))
+      }
+    }
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }

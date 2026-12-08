@@ -4,7 +4,7 @@ Beta. Until v1 a release can break the previous one, with no migration path.
 
 Validate inline CSS and serialize it to a style attribute. The package has zero runtime dependencies and works in the browser, on the server, and in Edge runtimes.
 
-Install with `pnpm add @ts0/style@0.1.0-beta.0`.
+Install with `pnpm add @ts0/style`.
 
 ## Vanilla JavaScript
 
