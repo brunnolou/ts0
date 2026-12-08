@@ -374,6 +374,21 @@ async function verifyUiSdk(page) {
 
   const preview = page.locator("[data-ui-sdk-preview]")
   const tabs = page.getByRole("tablist", { name: "Live examples" })
+  const verifyTabLabels = async () => {
+    const clipped = await tabs.getByRole("tab").evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const bounds = button.getBoundingClientRect()
+        return Array.from(button.children)
+          .filter((label) => {
+            const text = label.getBoundingClientRect()
+            return text.top < bounds.top || text.bottom > bounds.bottom
+          })
+          .map((label) => label.textContent)
+      })
+    )
+    assert.deepEqual(clipped, [], "Live example labels overflow their tabs")
+  }
+  await verifyTabLabels()
   const metric = (label) =>
     page
       .locator("dl[aria-label='Runtime metrics'] dt", { hasText: label })
@@ -505,6 +520,7 @@ async function verifyUiSdk(page) {
   assert.deepEqual(await order(), ["P0", "P2", "P1"])
   await verifyBrandFont(page)
   await page.setViewportSize({ width: 375, height: 812 })
+  await verifyTabLabels()
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth

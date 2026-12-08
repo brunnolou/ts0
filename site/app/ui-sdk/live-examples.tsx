@@ -467,7 +467,7 @@ function LiveExamples() {
           <TabsTab
             key={id}
             value={id}
-            className="group flex min-w-0 cursor-pointer flex-col items-start gap-0 border-b border-rule px-4 py-3 text-left last:border-b-0 hover:bg-paper focus-visible:relative focus-visible:z-10 data-selected:bg-paper md:border-r md:border-b-0 md:last:border-r-0"
+            className="group mb-0 flex h-auto min-w-0 cursor-pointer flex-col items-start gap-0 border-b border-rule px-4 py-3 text-left last:border-b-0 hover:bg-paper focus-visible:relative focus-visible:z-10 data-selected:bg-paper md:border-r md:border-b-0 md:last:border-r-0"
           >
             <span className="block text-sm font-medium group-data-selected:text-accent">
               {examples[id].title}
