@@ -91,3 +91,89 @@ it("keeps the newest source and the stale diagnostic within the hosted limit", (
   )
   expect(assistant.parts[0]).toBe(older)
 })
+
+it("preserves distinct source slices and full reads during compaction", () => {
+  const read = (
+    toolCallId: string,
+    input: Record<string, unknown>,
+    output: Record<string, unknown>
+  ) => ({
+    type: "tool-read_story" as const,
+    state: "output-available" as const,
+    toolCallId,
+    input,
+    output,
+  })
+  const full = read(
+    "full",
+    {},
+    { content: "à".repeat(35_000), startLine: 1, endLine: 100 }
+  )
+  const modOld = read(
+    "mod-old",
+    { module: "lib:figure", offset: 1, limit: 10 },
+    { content: "é".repeat(45_000), startLine: 1, endLine: 10 }
+  )
+  const modFull = read(
+    "mod-full",
+    { module: "lib:figure" },
+    { content: "ç".repeat(35_000), startLine: 1, endLine: 20 }
+  )
+  const slice = read(
+    "slice",
+    { offset: 1, limit: 100 },
+    { content: "õ".repeat(35_000), startLine: 1, endLine: 100 }
+  )
+  const user: UIMessage = {
+    id: "user",
+    role: "user",
+    parts: [{ type: "text", text: "Update the figure." }],
+  }
+  const assistant: UIMessage = {
+    id: "assistant",
+    role: "assistant",
+    parts: [full, modOld, modFull, slice],
+  }
+  // modFull supersedes modOld, while full, modFull, and slice are distinct and kept.
+  const request = chatRequest([user, assistant], hostedChatBodyBytes)
+  expect(request.messages).toEqual([
+    user,
+    {
+      ...assistant,
+      parts: [
+        full,
+        {
+          ...modOld,
+          output: { message: "Superseded by a newer read_story result." },
+        },
+        modFull,
+        slice,
+      ],
+    },
+  ])
+  // When distinct slices still exceed the limit, fail explicitly rather than dropping them.
+  expect(() =>
+    chatRequest(
+      [
+        user,
+        {
+          id: "oversize",
+          role: "assistant",
+          parts: [
+            read(
+              "a",
+              { declaration: "View" },
+              { content: "à".repeat(70_000), startLine: 1, endLine: 20 }
+            ),
+            read(
+              "b",
+              { declaration: "Figure" },
+              { content: "é".repeat(70_000), startLine: 30, endLine: 60 }
+            ),
+          ],
+        },
+      ],
+      hostedChatBodyBytes
+    )
+  ).toThrow("This turn is too large to send.")
+})
