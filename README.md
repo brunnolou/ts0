@@ -220,7 +220,7 @@ To see everything working together, try [ts0.app](https://ts0.app/), [Story Stud
 
 ## Packages and bundle size
 
-Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. Assembled sizes include dependencies and React where used.
+Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. Assembled sizes include ts0 dependencies. The `@ts0/react` measurement includes React. The `@ts0/ui-sdk` measurement excludes UI SDK and React peers.
 
 <!-- size-table:start -->
 
@@ -229,6 +229,7 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. A
 | [`@ts0/core`](packages/core/README.md)                        |           38,061 B |         38,061 B |
 | [`@ts0/core/async (call)`](packages/core/README.md)           |           39,107 B |         39,181 B |
 | [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,310 B |         42,298 B |
+| [`@ts0/ui-sdk`](packages/ui-sdk/README.md)                    |           23,167 B |         69,174 B |
 | [`@ts0/react`](packages/react/README.md)                      |           15,489 B |         56,394 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |

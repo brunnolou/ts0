@@ -1,0 +1,78 @@
+@reference "../globals.css";
+
+@layer components {
+  .ui-sdk-preview [data-slot="tabs-list"] {
+    @apply flex gap-1 border-b border-rule;
+  }
+
+  .ui-sdk-preview [data-slot="tabs-tab"] {
+    @apply cursor-pointer border-x border-t border-transparent px-3 py-1.5 text-sm font-medium text-muted hover:text-ink;
+  }
+
+  .ui-sdk-preview [data-slot="tabs-tab"][aria-selected="true"] {
+    @apply border-rule bg-face text-accent;
+  }
+
+  .ui-sdk-preview [data-slot="tabs-panel"] {
+    @apply pt-3 text-sm;
+  }
+
+  .ui-sdk-preview [data-slot="button"] {
+    @apply mt-3 cursor-pointer border border-rule bg-face px-3 py-1.5 text-xs font-medium hover:border-accent disabled:cursor-default disabled:text-muted;
+  }
+
+  .ui-sdk-preview [role="radiogroup"] {
+    @apply flex flex-wrap gap-1.5;
+  }
+
+  .ui-sdk-preview [role="radio"] {
+    @apply grid size-8 cursor-pointer place-items-center border border-rule bg-face text-muted hover:border-accent;
+    font-size: var(--star-size, 20px);
+    line-height: 1;
+  }
+
+  .ui-sdk-preview [role="radio"][data-filled] {
+    @apply border-accent bg-brand text-brand-ink;
+  }
+
+  .ui-sdk-preview [role="grid"] {
+    @apply grid gap-2;
+  }
+
+  .ui-sdk-preview [role="row"] {
+    @apply grid grid-cols-3 gap-2;
+  }
+
+  .ui-sdk-preview [role="gridcell"],
+  .ui-sdk-preview [role="option"] {
+    @apply cursor-pointer border border-rule bg-face px-2 py-2 text-center font-mono text-sm hover:border-accent;
+  }
+
+  .ui-sdk-preview [role="gridcell"][aria-disabled="true"] {
+    @apply cursor-not-allowed bg-paper text-muted line-through hover:border-rule;
+  }
+
+  .ui-sdk-preview
+    :is([role="gridcell"], [role="option"])[aria-selected="true"] {
+    @apply border-accent bg-brand text-brand-ink;
+  }
+
+  .ui-sdk-preview [role="listbox"] {
+    @apply flex flex-col gap-2;
+  }
+
+  .ui-sdk-preview [role="option"] {
+    @apply flex cursor-grab items-center justify-between px-3 select-none;
+    order: var(--priority-order, 0);
+    touch-action: none;
+  }
+
+  .ui-sdk-preview [role="option"][aria-selected="true"] {
+    @apply relative z-10 cursor-grabbing;
+    transform: translate(var(--drag-x, 0px), var(--drag-y, 0px));
+  }
+
+  .ui-sdk-preview [role="option"][data-pinned] {
+    @apply cursor-default text-muted;
+  }
+}

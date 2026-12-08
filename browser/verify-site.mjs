@@ -16,6 +16,10 @@ const deployment = JSON.parse(
 const headers = Object.fromEntries(
   deployment.headers[0].headers.map(({ key, value }) => [key, value])
 )
+const sitePolicy = deployment.headers
+  .flatMap(({ headers }) => headers)
+  .find(({ key }) => key === "Content-Security-Policy")
+
 async function serveAsset(route) {
   const { pathname } = new URL(route.request().url())
   if (pathname === "/api/chat/") {
@@ -27,7 +31,13 @@ async function serveAsset(route) {
     "." + pathname + (pathname.endsWith("/") ? "index.html" : ""),
     root
   )
-  await route.fulfill({ path: fileURLToPath(file), headers })
+  await route.fulfill({
+    path: fileURLToPath(file),
+    headers:
+      pathname === "/ui-sdk/"
+        ? { ...headers, [sitePolicy.key]: sitePolicy.value }
+        : headers,
+  })
 }
 
 async function verifyBrandFont(page) {
@@ -310,6 +320,198 @@ async function verifyHybridEdit(page) {
   await moduleFile.click()
   assert.equal(await readSource(), originalModule)
   await pageFile.click()
+}
+
+async function verifyUiSdk(page) {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const response = await page.goto("https://ts0.test/ui-sdk/")
+  assert.equal(response?.status(), 200)
+  assert.match(
+    response.headers()["content-security-policy"],
+    /style-src 'self'/
+  )
+  assert.equal(
+    await page.getByRole("heading", { level: 1 }).textContent(),
+    "UI SDK with ts0."
+  )
+  assert.equal(
+    await page.locator('link[rel="canonical"]').getAttribute("href"),
+    "https://ts0.dev/ui-sdk/"
+  )
+  const sitemap = await readFile(new URL("sitemap.xml", root), "utf8")
+  assert(sitemap.includes("<loc>https://ts0.dev/ui-sdk/</loc>"))
+
+  const diagram = page.getByRole("img", {
+    name: /^UI SDK boundary plan/,
+  })
+  assert(await diagram.isVisible())
+  for (const label of [
+    "ts0 guest",
+    "@ts0/ui-sdk gate",
+    "Host UI SDK",
+    "Raw DOM & Globals",
+    "Active tags & CSS",
+  ]) {
+    assert(await diagram.getByText(label, { exact: true }).isVisible(), label)
+  }
+
+  for (const name of [
+    "Learn more: allowlists, shadcn/ui styling & CI parity",
+    "Learn more: 0 VM calls on focus, staged rollback & behaviors",
+    "Host code",
+    "Testing under __UI_SDK_STRICT__",
+    "Automated CI parity",
+  ]) {
+    const summary = page.locator("summary").filter({ hasText: name })
+    const details = summary.locator("..")
+    assert.equal(await details.getAttribute("open"), null, name)
+    await summary.click()
+    assert.equal(await details.getAttribute("open"), "", name)
+    await verifyBrandFont(page)
+    await summary.click()
+    assert.equal(await details.getAttribute("open"), null, name)
+  }
+
+  const preview = page.locator("[data-ui-sdk-preview]")
+  const tabs = page.getByRole("tablist", { name: "Live examples" })
+  const metric = (label) =>
+    page
+      .locator("dl[aria-label='Runtime metrics'] dt", { hasText: label })
+      .locator("../dd")
+  const reset = page.getByRole("button", { name: "Reset", exact: true })
+  const agentResult = page.locator("output[aria-label='Agent action result']")
+  const act = async (label, ok) => {
+    await page.getByRole("button", { name: label, exact: true }).click()
+    await agentResult.getByText(`ok: ${ok}`, { exact: true }).waitFor()
+  }
+  const choose = async (name, id) => {
+    const tab = tabs.getByRole("tab", { name })
+    assert.equal(await tab.getAttribute("aria-selected"), "true")
+    await page.locator(`[data-ui-sdk-preview="${id}"]`).waitFor()
+    assert.equal(await preview.count(), 1)
+    assert.equal(
+      await preview.getByRole("button", { name: "Reset" }).count(),
+      0
+    )
+  }
+
+  await choose(/Star Rating/, "rating")
+  const star = (name) => preview.getByRole("radio", { name, exact: true })
+  const firstStar = star("1 star")
+  await firstStar.waitFor()
+  assert.equal(await firstStar.getAttribute("type"), "button")
+  assert.equal(
+    await preview
+      .getByRole("radiogroup")
+      .evaluate((root) => root.style.getPropertyValue("--star-size")),
+    "20px"
+  )
+  await star("3 stars").click()
+  assert.equal(await star("3 stars").getAttribute("aria-checked"), "true")
+  assert.equal(await metric("Rating").textContent(), "3 stars")
+  await preview.getByRole("tab", { name: "Notes" }).click()
+  await preview.getByRole("tabpanel", { name: "Notes" }).waitFor()
+  await preview.getByRole("tab", { name: "Review" }).click()
+  assert.equal(await star("3 stars").getAttribute("aria-checked"), "true")
+  await preview.getByRole("button", { name: "Save review" }).click()
+  await preview
+    .getByRole("button", { name: "Review saved", disabled: true })
+    .waitFor()
+  await act("rate(4)", true)
+  assert.equal(await star("4 stars").getAttribute("aria-checked"), "true")
+  await act("rate(6)", false)
+  assert.equal(await star("4 stars").getAttribute("aria-checked"), "true")
+
+  const inspector = page.getByText("Inspect snapshot", { exact: true })
+  await inspector.click()
+  const snapshot = page.locator('pre[aria-label="Agent snapshot"]')
+  await snapshot.getByText(/"value": 4/).waitFor()
+  const [rating] = JSON.parse(await snapshot.textContent())
+  assert.equal(rating.label, "Rating")
+  assert.deepEqual(rating.actions, ["rate"])
+  await inspector.click()
+
+  await tabs.getByRole("tab", { name: /Star Rating/ }).press("ArrowRight")
+  await choose(/Seat Picker/, "seats")
+  const seat = (name) => preview.getByRole("gridcell", { name, exact: true })
+  await seat("A1").focus()
+  assert.equal(await seat("A2").getAttribute("aria-disabled"), "true")
+  await seat("A1").press("ArrowRight")
+  await seat("A3").and(page.locator(":focus")).waitFor()
+  await seat("A3").press("ArrowLeft")
+  await seat("A1").and(page.locator(":focus")).waitFor()
+  await metric("Host focus moves").getByText("2", { exact: true }).waitFor()
+  const warmCalls = await metric("Guest VM calls").textContent()
+  assert(Number(warmCalls) > 0)
+
+  await seat("A1").press("ArrowRight")
+  await seat("A3").and(page.locator(":focus")).waitFor()
+  await seat("A3").press("ArrowLeft")
+  await seat("A1").and(page.locator(":focus")).waitFor()
+  await metric("Host focus moves").getByText("4", { exact: true }).waitFor()
+  assert.equal(await metric("Guest VM calls").textContent(), warmCalls)
+
+  await seat("A1").press("Space")
+  assert.equal(await seat("A1").getAttribute("aria-selected"), "true")
+  await act('toggle("B1")', true)
+  assert.equal(await seat("B1").getAttribute("aria-selected"), "true")
+  await seat("B2").click()
+  assert.equal(await seat("B2").getAttribute("aria-selected"), "false")
+  await act('toggle("A2")', false)
+  assert.deepEqual(
+    await preview.locator('[aria-selected="true"]').allTextContents(),
+    ["A1", "B1"]
+  )
+
+  await tabs.getByRole("tab", { name: /Priority Queue/ }).click()
+  await choose(/Priority Queue/, "priorities")
+  const priority = (name) => preview.getByRole("option", { name, exact: true })
+  const order = () => preview.getByRole("option").allTextContents()
+  const pickedUp = (name) => priority(name).getAttribute("aria-selected")
+  await priority("P0").press("Space")
+  assert.equal(await pickedUp("P0"), "false")
+  await priority("P0").press("ArrowDown")
+  await priority("P1").and(page.locator(":focus")).waitFor()
+  await priority("P1").press("Space")
+  assert.equal(await pickedUp("P1"), "true")
+  await priority("P1").press("ArrowDown")
+  await priority("P1").press("Escape")
+  assert.equal(await pickedUp("P1"), "false")
+  assert.deepEqual(await order(), ["P0", "P1", "P2"])
+  await priority("P1").press("Space")
+  await priority("P1").press("ArrowDown")
+  await priority("P1").press("Space")
+  assert.deepEqual(await order(), ["P0", "P2", "P1"])
+
+  await reset.click()
+  await priority("P1").scrollIntoViewIfNeeded()
+  const first = await priority("P1").boundingBox()
+  const second = await priority("P2").boundingBox()
+  assert(first && second)
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(
+    second.x + second.width / 2,
+    second.y + second.height - 2,
+    { steps: 10 }
+  )
+  await page.mouse.up()
+  assert.deepEqual(await order(), ["P0", "P2", "P1"])
+
+  await reset.click()
+  await act('move("P1", 2)', true)
+  assert.deepEqual(await order(), ["P0", "P2", "P1"])
+  await act('move("P0", 1)', false)
+  assert.deepEqual(await order(), ["P0", "P2", "P1"])
+  await verifyBrandFont(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    ),
+    "/ui-sdk/ overflows at 375 px"
+  )
+  await verifyBrandFont(page)
 }
 
 async function verifyComparisons(page) {
@@ -1041,6 +1243,12 @@ try {
     .waitFor()
   await page.goto("https://ts0.test/docs/")
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
+  assert.equal(
+    await page
+      .getByRole("link", { name: "@ts0/ui-sdk", exact: true })
+      .getAttribute("href"),
+    "/ui-sdk/"
+  )
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth
@@ -1048,6 +1256,7 @@ try {
   )
   await verifyBrandFont(page)
   await verifyComparisons(page)
+  await verifyUiSdk(page)
   await page.goto("https://ts0.test/404.html")
   assert(
     await page.getByRole("heading", { name: "Page not found" }).isVisible()
@@ -1055,7 +1264,7 @@ try {
   await verifyBrandFont(page)
   assert.deepEqual(errors, [])
   console.log(
-    "Eight live examples, Story Studio, theme, clipboard, mobile docs, comparisons and CSP passed."
+    "Eight live examples, Story Studio, theme, clipboard, mobile docs, comparisons, UI SDK and CSP passed."
   )
 } finally {
   await browser.close()

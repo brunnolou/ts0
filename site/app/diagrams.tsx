@@ -345,7 +345,7 @@ type PlanBox = {
   z: number
   h: number
   tone?: "accent" | "wall" | "gate"
-  face?: ReactNode
+  face?: ReactNode | ((dotsId: string) => ReactNode)
 }
 
 function sortBoxes(boxes: readonly PlanBox[]) {
@@ -536,7 +536,7 @@ const planBoxes: readonly PlanBox[] = sortBoxes([
     y1: 56,
     z: slabH,
     h: 24,
-    face: (
+    face: (dotsId) => (
       <g fill="none">
         <rect
           x="5"
@@ -544,7 +544,7 @@ const planBoxes: readonly PlanBox[] = sortBoxes([
           width="50"
           height="32"
           rx="1"
-          fill="url(#safety-dots)"
+          fill={`url(#${dotsId})`}
         />
         <path d="M13 17h26M13 25h16" />
       </g>
@@ -582,7 +582,17 @@ const planBoxes: readonly PlanBox[] = sortBoxes([
   },
 ])
 
-function PlanPrism({ box, ox, oy }: { box: PlanBox; ox: number; oy: number }) {
+function PlanPrism({
+  box,
+  ox,
+  oy,
+  dotsId,
+}: {
+  box: PlanBox
+  ox: number
+  oy: number
+  dotsId: string
+}) {
   const { x0, y0, x1, y1, z, h, tone, face } = box
   const w = x1 - x0
   const d = y1 - y0
@@ -629,7 +639,7 @@ function PlanPrism({ box, ox, oy }: { box: PlanBox; ox: number; oy: number }) {
               : "stroke-ink text-ink"
           }
         >
-          {face}
+          {typeof face === "function" ? face(dotsId) : face}
         </g>
       )}
     </g>
@@ -646,8 +656,8 @@ type PlanCallout = {
   focal?: boolean
 }
 
-const planCallouts: readonly PlanCallout[] = [
-  {
+const planCallouts = {
+  guest: {
     title: "ts0 guest",
     detail: "Bounded VM · fuel, memory, stack",
     anchor: [52, 74, slabH + 13],
@@ -656,7 +666,7 @@ const planCallouts: readonly PlanCallout[] = [
     align: "right",
     focal: true,
   },
-  {
+  gate: {
     title: "Boundary",
     detail: "Single gate · frozen data",
     anchor: [116.5, 92, slabH + 19],
@@ -665,7 +675,7 @@ const planCallouts: readonly PlanCallout[] = [
     align: "left",
     focal: true,
   },
-  {
+  upper: {
     title: "Secrets",
     detail: "Blocked by wall",
     anchor: [204, 34, slabH + 24],
@@ -673,7 +683,7 @@ const planCallouts: readonly PlanCallout[] = [
     endX: 520,
     align: "left",
   },
-  {
+  host: {
     title: "Grants",
     detail: "Named host imports",
     anchor: [212, 94, slabH + 15],
@@ -681,7 +691,7 @@ const planCallouts: readonly PlanCallout[] = [
     endX: 500,
     align: "left",
   },
-  {
+  lower: {
     title: "DOM & Net",
     detail: "Blocked by wall",
     anchor: [198, 154, slabH + 20],
@@ -689,9 +699,38 @@ const planCallouts: readonly PlanCallout[] = [
     endX: 434,
     align: "left",
   },
+} satisfies Record<string, PlanCallout>
+
+const uiSdkCallouts: readonly PlanCallout[] = [
+  {
+    ...planCallouts.guest,
+    detail: "definePrimitive + View · VM",
+  },
+  {
+    ...planCallouts.gate,
+    title: "@ts0/ui-sdk gate",
+    detail: "Tags, ARIA, --* CSS · staged",
+  },
+  { ...planCallouts.upper, title: "Raw DOM & Globals" },
+  {
+    ...planCallouts.host,
+    title: "Host UI SDK",
+    detail: "360 parts · behaviors · agent",
+  },
+  { ...planCallouts.lower, title: "Active tags & CSS" },
 ]
 
-function SafetyDiagram() {
+function BoundaryPlan({
+  id,
+  title,
+  description,
+  callouts,
+}: {
+  id: string
+  title: string
+  description: string
+  callouts: readonly PlanCallout[]
+}) {
   const ox = 286
   const oy = 96
   const isoXY = (x: number, y: number, z = slabH) =>
@@ -701,19 +740,14 @@ function SafetyDiagram() {
     <svg
       viewBox="-8 16 668 368"
       role="img"
-      aria-labelledby="safety-diagram-title safety-diagram-desc"
+      aria-labelledby={`${id}-title ${id}-desc`}
       className="block h-auto w-full"
     >
-      <title id="safety-diagram-title">ts0 in-process containment plan</title>
-      <desc id="safety-diagram-desc">
-        Inside one host process, the ts0 guest VM stands inside four solid
-        walls. Secrets, DOM, and network remain walled off on the host floor.
-        Only one narrow boundary gate allows frozen data and named host grants
-        to cross.
-      </desc>
+      <title id={`${id}-title`}>{title}</title>
+      <desc id={`${id}-desc`}>{description}</desc>
       <defs>
         <pattern
-          id="safety-dots"
+          id={`${id}-dots`}
           width="6"
           height="6"
           patternUnits="userSpaceOnUse"
@@ -782,58 +816,84 @@ function SafetyDiagram() {
       </Plate>
 
       {planBoxes.map((box) => (
-        <PlanPrism key={box.id} box={box} ox={ox} oy={oy} />
+        <PlanPrism
+          key={box.id}
+          box={box}
+          ox={ox}
+          oy={oy}
+          dotsId={`${id}-dots`}
+        />
       ))}
 
-      {planCallouts.map(
-        ({ title, detail, anchor, elbow, endX, align, focal }) => {
-          const [ax, ay] = isoXY(anchor[0], anchor[1], anchor[2])
-          const [ex, ey] = elbow
-          const textX = align === "left" ? endX + 8 : endX - 8
-          const textAnchor = align === "left" ? "start" : "end"
-          return (
-            <g key={title}>
-              <path
-                d={`M${ax} ${ay}L${ex} ${ey}H${endX}`}
-                fill="none"
-                strokeWidth="1"
-                className={focal ? "stroke-accent" : "stroke-muted/75"}
-              />
-              <circle
-                cx={ax}
-                cy={ay}
-                r="2.4"
-                strokeWidth="1.2"
-                className={`fill-paper ${focal ? "stroke-accent" : "stroke-ink"}`}
-              />
-              <text
-                x={textX}
-                y={ey - 2}
-                textAnchor={textAnchor}
-                paintOrder="stroke"
-                strokeWidth="4"
-                strokeLinejoin="round"
-                className="fill-ink stroke-paper text-[12px] font-semibold"
-              >
-                <BrandSvgText>{title}</BrandSvgText>
-              </text>
-              <text
-                x={textX}
-                y={ey + 12}
-                textAnchor={textAnchor}
-                paintOrder="stroke"
-                strokeWidth="4"
-                strokeLinejoin="round"
-                className={`stroke-paper text-[10.5px] ${focal ? "fill-accent" : "fill-muted"}`}
-              >
-                {detail}
-              </text>
-            </g>
-          )
-        }
-      )}
+      {callouts.map(({ title, detail, anchor, elbow, endX, align, focal }) => {
+        const [ax, ay] = isoXY(anchor[0], anchor[1], anchor[2])
+        const [ex, ey] = elbow
+        const textX = align === "left" ? endX + 8 : endX - 8
+        const textAnchor = align === "left" ? "start" : "end"
+        return (
+          <g key={title}>
+            <path
+              d={`M${ax} ${ay}L${ex} ${ey}H${endX}`}
+              fill="none"
+              strokeWidth="1"
+              className={focal ? "stroke-accent" : "stroke-muted/75"}
+            />
+            <circle
+              cx={ax}
+              cy={ay}
+              r="2.4"
+              strokeWidth="1.2"
+              className={`fill-paper ${focal ? "stroke-accent" : "stroke-ink"}`}
+            />
+            <text
+              x={textX}
+              y={ey - 2}
+              textAnchor={textAnchor}
+              paintOrder="stroke"
+              strokeWidth="4"
+              strokeLinejoin="round"
+              className="fill-ink stroke-paper text-[12px] font-semibold"
+            >
+              <BrandSvgText>{title}</BrandSvgText>
+            </text>
+            <text
+              x={textX}
+              y={ey + 12}
+              textAnchor={textAnchor}
+              paintOrder="stroke"
+              strokeWidth="4"
+              strokeLinejoin="round"
+              className={`stroke-paper text-[10.5px] ${focal ? "fill-accent" : "fill-muted"}`}
+            >
+              {detail}
+            </text>
+          </g>
+        )
+      })}
     </svg>
   )
 }
 
-export { ExplodedDiagram, PackagePlan, SafetyDiagram }
+function SafetyDiagram() {
+  return (
+    <BoundaryPlan
+      id="safety-diagram"
+      title="ts0 in-process containment plan"
+      description="Inside one host process, the ts0 guest VM stands inside four solid walls. Secrets, DOM, and network remain walled off on the host floor. Only one narrow boundary gate allows frozen data and named host grants to cross."
+      callouts={Object.values(planCallouts)}
+    />
+  )
+}
+
+function UiSdkBoundaryDiagram() {
+  return (
+    <BoundaryPlan
+      id="ui-sdk-boundary-diagram"
+      title="UI SDK boundary plan"
+      description="The guest VM compiles primitives and views inside the chamber. The gate validates outputs before the host UI SDK handles focus, behavior commands, and catalog rendering."
+      callouts={uiSdkCallouts}
+    />
+  )
+}
+
+export { ExplodedDiagram, PackagePlan, SafetyDiagram, UiSdkBoundaryDiagram }

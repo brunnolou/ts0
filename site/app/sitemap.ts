@@ -6,6 +6,7 @@ function sitemap(): MetadataRoute.Sitemap {
   return [
     "/",
     "/docs/",
+    "/ui-sdk/",
     "/blog/",
     securityReview.path,
     "/workbench/",

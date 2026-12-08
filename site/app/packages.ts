@@ -8,6 +8,8 @@ const descriptions: Record<string, string> = {
   dom: "Grant a guest access to specific elements and atomic updates.",
   ai: "Drop-in AI SDK tools for running TypeScript and editing ts0 React views.",
   style: "Validate CSS declarations before applying them to a view.",
+  "ui-sdk":
+    "Catalog of 54 accessible UI SDK families and bounded guest definePrimitive() behaviors.",
 }
 
 function packageData() {
@@ -32,9 +34,12 @@ function packageData() {
         gzBytes,
         version: manifest.version,
         description: descriptions[name] ?? manifest.description,
-        href: Object.hasOwn(descriptions, name)
-          ? `/docs/#${name}`
-          : `https://github.com/brunnolou/ts0/tree/main/packages/${name}`,
+        href:
+          name === "ui-sdk"
+            ? "/ui-sdk/"
+            : Object.hasOwn(descriptions, name)
+              ? `/docs/#${name}`
+              : `https://github.com/brunnolou/ts0/tree/main/packages/${name}`,
       }
     })
 }

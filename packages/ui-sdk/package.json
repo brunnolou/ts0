@@ -14,7 +14,8 @@
     "node": ">=22"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "exports": {
     ".": "./src/index.ts"
@@ -42,6 +43,7 @@
     "generate:catalog": "node scripts/generate-catalog.mjs",
     "typecheck": "tsc",
     "test": "vitest run",
+    "size": "node benchmark/size.mjs",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts --bundle --packages=external --format=esm --platform=neutral --target=es2022 --outfile=dist/index.js && tsc -p tsconfig.build.json",
     "prepack": "pnpm build"
   },
