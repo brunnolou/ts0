@@ -600,10 +600,23 @@ function isJsxKey(value: unknown): value is string | number {
   )
 }
 
+function diagnosticText(text: string): string {
+  const limit = 1024
+  const escaped = text
+    .slice(0, limit + 1)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) => {
+      const code = char.codePointAt(0)!
+      const hex = code.toString(16)
+      return code <= 0xffff ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`
+    })
+  return escaped.length <= limit ? escaped : `${escaped.slice(0, limit - 1)}…`
+}
+
 export {
   CatalogError,
   catalogErrorNodes,
   catalogs,
+  diagnosticText,
   elementSources,
   isJsxKey,
   SLOT_ID,

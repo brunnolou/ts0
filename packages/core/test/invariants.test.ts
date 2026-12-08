@@ -753,6 +753,7 @@ describe("errors", () => {
       INVALID_INPUT: "input",
       INVALID_LIMIT: "input",
       SOURCE_LIMIT: "limit",
+      SLOT_LIMIT: "limit",
       TOKEN_LIMIT: "limit",
       DEPTH_LIMIT: "limit",
       FUEL_EXCEEDED: "limit",

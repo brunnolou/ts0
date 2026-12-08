@@ -132,9 +132,8 @@ function Safety() {
               Security testing &amp; reviews
             </h3>
             <p className="mt-2 max-w-[66ch] text-sm leading-relaxed text-muted">
-              Agent-run reviews found 0 Critical issues. All High and Medium
-              findings are fixed, and the 8 Low findings remain open.{" "}
-              <BrandText /> has not had an external audit.
+              Agent-run reviews found 0 Critical issues. All findings have been
+              addressed. <BrandText /> has not had an external audit.
             </p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">

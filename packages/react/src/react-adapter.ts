@@ -22,7 +22,6 @@ import {
   originalRenderError,
   requireStatelessSection,
   renderView,
-  sameModuleSources,
   serializeTree,
   treeSources,
   validateCatalogTree,
@@ -531,9 +530,12 @@ function SlotView<C extends CatalogConfig>({
   readonly reportError: (id: string, error: RenderErrorInfo) => void
 }): ReactNode {
   const { source } = snapshot
+  const useSnapshot =
+    options === snapshot.options && Object.is(data, snapshot.data)
   const compiled = useMemo(() => {
     if (
       source === undefined ||
+      useSnapshot ||
       (options === snapshot.options &&
         ("error" in snapshot.compiled || snapshot.compiled.value !== undefined))
     ) {
@@ -542,9 +544,9 @@ function SlotView<C extends CatalogConfig>({
     return capture(() =>
       requireStatelessSection(id, compileTsxView(source, options))
     )
-  }, [snapshot, options, source, id])
+  }, [snapshot, options, source, id, useSnapshot])
   const evaluated = useMemo(() => {
-    if (options === snapshot.options && Object.is(data, snapshot.data)) {
+    if (useSnapshot) {
       return snapshot.result
     }
     if ("error" in compiled) {
@@ -554,7 +556,7 @@ function SlotView<C extends CatalogConfig>({
     return view === undefined
       ? snapshot.result
       : capture(() => renderView(view, data))
-  }, [snapshot, compiled, data, options])
+  }, [snapshot, compiled, data, useSnapshot])
   const rendered = useMemo(() => {
     const result =
       "error" in evaluated
@@ -693,13 +695,7 @@ function SectionStream<C extends CatalogConfig>({
                 : undefined
             return {
               ...initialInputs,
-              compiled: {
-                value:
-                  origin.catalog === catalog &&
-                  sameModuleSources(origin.moduleSources, modules)
-                    ? view
-                    : undefined,
-              },
+              compiled: { value: undefined },
               source: origin.source,
               result: {
                 value:

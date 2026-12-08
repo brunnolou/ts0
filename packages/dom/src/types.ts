@@ -194,6 +194,8 @@ type SlotOwnedState = {
 
 /** Environment driver backing `DomScope` (browser DOM or headless deterministic mock). @experimental */
 type DomDriver<Node> = {
+  /** Reject nodes that cannot safely receive slot patches before attaching them. */
+  validateWritable?(node: Node, ref: SlotRef): void
   measure(node: Node): Box | null
   applyPatch(node: Node, patch: ValidatedSlotPatch, owned: SlotOwnedState): void
   clearOwned(node: Node, owned: SlotOwnedState): void

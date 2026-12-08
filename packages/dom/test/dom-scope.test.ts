@@ -404,6 +404,47 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
     expect(replacement.focusCount).toBe(0)
   })
 
+  it("clears guest-owned output when the same node loses its write grant", () => {
+    const driver = createHeadlessDriver()
+    const node = driver.createNode()
+    node.attrs.set("title", "Owned by the host")
+    const scope = createDomScope(driver, {
+      slots: {
+        root: {
+          attrs: { "data-open": "boolean" },
+          text: true,
+          vars: { "--w": { min: 0, max: 100, unit: "px" } },
+        },
+      },
+      validateState: (value) => value as Data,
+      validateEffect: (value) => value as Data,
+    })
+    scope.attach("root", node, { write: true })
+    const revision = scope.run(
+      { kind: "init", allowedIntents: [] },
+      () => ({ state: null, effects: [] }),
+      () => ({
+        root: {
+          attrs: { "data-open": true },
+          text: "Ready",
+          vars: { "--w": 20 },
+        },
+      })
+    )
+    scope.flush(revision)
+    expect(driver.readSnapshot(node)).toMatchObject({
+      attrs: { "data-open": true },
+      vars: { "--w": "20px" },
+      text: "Ready",
+    })
+    scope.attach("root", node, { read: true })
+    expect(driver.readSnapshot(node)).toEqual({
+      attrs: { title: "Owned by the host" },
+      vars: {},
+      text: "",
+    })
+  })
+
   it("rejects malformed budgets at construction and preserves zero caps", () => {
     const driver = createHeadlessDriver()
     const policy = makeBoardPolicy()

@@ -851,7 +851,8 @@ the same purpose without React.
 `SectionStream` accepts an `initialSlots` map and renders those slots during
 SSR and hydration. Slots awaiting a tree render the placeholder. Pass the
 resolver's `resolved` map directly on the server. Use the same input data
-that produced those results.
+that produced those results. When the mount needs to reevaluate a local seed,
+it compiles the source with the mount's current options.
 
 <!-- consumer: react-ssr.tsx -->
 
@@ -884,7 +885,8 @@ local.
 Use `resolveDashboardSlots` to run a generator per slot in parallel. Each
 successful widget is emitted immediately through `onEvent`. A compile or
 view evaluation failure emits `widget-retry` and supplies the error as feedback
-to the next attempt. Generator exceptions and exhausted attempts emit
+to the next attempt. Feedback messages are single-line and capped at 1,024
+UTF-16 code units. Generator exceptions and exhausted attempts emit
 `widget-error`. Pass an `AbortSignal` as `signal` to cancel generation. The
 resolver forwards it to `generate` and settles canceled slots with `ABORTED`
 without waiting for a pending generator. Late results are ignored.

@@ -1,9 +1,10 @@
-import type {
-  Box,
-  DomDriver,
-  SlotOwnedState,
-  SlotRef,
-  ValidatedSlotPatch,
+import {
+  DomError,
+  type Box,
+  type DomDriver,
+  type SlotOwnedState,
+  type SlotRef,
+  type ValidatedSlotPatch,
 } from "./types.js"
 
 // Resolve the native type only in consumer projects that load lib.dom.
@@ -377,6 +378,16 @@ function createBrowserDriver(
   }
 
   return {
+    validateWritable(node, ref) {
+      const tag = node.localName.toLowerCase()
+      if (tag === "style" || tag === "script") {
+        throw new DomError(
+          "INVALID_INPUT",
+          "Script and style elements cannot be writable slots.",
+          { phase: "input", slot: ref, path: ["grant", "write"] }
+        )
+      }
+    },
     measure,
     applyPatch,
     clearOwned,

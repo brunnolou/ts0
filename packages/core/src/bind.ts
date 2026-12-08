@@ -2,6 +2,7 @@ import {
   ARRAY_METHOD_REPLACEMENTS,
   escapeErrorIdent,
   makeError,
+  MAX_SLOTS,
   spellingDistance,
 } from "./errors.js"
 import type {
@@ -270,6 +271,9 @@ class Binder {
     })
     for (const c of this.parsed.consts) {
       forEachName(c.param, (name, offset) => {
+        if (this.state.constSlotCount === MAX_SLOTS) {
+          this.fail("SLOT_LIMIT", "Too many module constant bindings.", offset)
+        }
         this.declareTop(
           name,
           { kind: "const", slot: this.state.constSlotCount++, tdz: true },
@@ -460,6 +464,9 @@ class Binder {
         `${this.q(name)} is declared more than once in this scope.`,
         offset
       )
+    }
+    if (ctx.slotCount === MAX_SLOTS) {
+      this.fail("SLOT_LIMIT", "Too many bindings in a function.", offset)
     }
     scope.set(name, { slot: ctx.slotCount, mutable, tdz: true })
     ctx.slotCount += 1

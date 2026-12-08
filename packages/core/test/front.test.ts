@@ -1,8 +1,13 @@
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
-import type { BoundExpr, BoundModule, ParsedModule } from "../src/ast.js"
+import type {
+  BoundExpr,
+  BoundModule,
+  ParsedModule,
+  ParsedParam,
+} from "../src/ast.js"
 import { bind } from "../src/bind.js"
-import { resolveLimits, Ts0Error } from "../src/errors.js"
+import { MAX_SLOTS, resolveLimits, Ts0Error } from "../src/errors.js"
 import type { Ts0ErrorCode } from "../src/errors.js"
 import { parse } from "../src/parse.js"
 import { scan } from "../src/scan.js"
@@ -166,6 +171,16 @@ describe("scan", () => {
     ["trojan RLO", "const a = 1 // ‮", "TROJAN_SOURCE"],
     ["trojan isolate in string", '"⁦"', "TROJAN_SOURCE"],
     ["trojan LRM", "a‎", "TROJAN_SOURCE"],
+    [
+      "Unicode line separator in line comment",
+      "// note\u2028",
+      "TROJAN_SOURCE",
+    ],
+    [
+      "Unicode paragraph separator in line comment",
+      "// note\u2029",
+      "TROJAN_SOURCE",
+    ],
     ["unicode escape ident", "\\u0061", "DISALLOWED_SYNTAX"],
     ["escape inside ident", "ab\\u0061", "DISALLOWED_SYNTAX"],
     ["non-ascii ident", "café", "DISALLOWED_SYNTAX"],
@@ -785,6 +800,49 @@ describe("linear scaling", () => {
 // ---------------------------------------------------------------------------
 
 describe("bind", () => {
+  it.each(["function", "module"] as const)(
+    "enforces the slot cap when binding a %s",
+    (scope) => {
+      const source = "const [value] = []; export function run() { return 1 }"
+      const parsed = parseSrc(source)
+      const names = Array.from(
+        { length: MAX_SLOTS + 1 },
+        (_, i): ParsedParam => ({ kind: "id", name: `v${i}`, offset: 7 })
+      )
+      function bindNames(count: number) {
+        const bindings = names.slice(0, count)
+        const mod: ParsedModule =
+          scope === "function"
+            ? {
+                ...parsed,
+                consts: [],
+                functions: [{ ...parsed.functions[0]!, params: bindings }],
+              }
+            : {
+                ...parsed,
+                consts: [
+                  {
+                    ...parsed.consts[0]!,
+                    param: { kind: "arr", elems: bindings, offset: 6 },
+                  },
+                ],
+              }
+        return bind(source, mod, new Map())
+      }
+      const bound = bindNames(MAX_SLOTS)
+      expect(
+        scope === "function"
+          ? bound.functions[0]!.slotCount
+          : bound.constSlotCount
+      ).toBe(MAX_SLOTS)
+      expect(errorOf(() => bindNames(MAX_SLOTS + 1))).toMatchObject({
+        code: "SLOT_LIMIT",
+        category: "limit",
+        span: { line: 1, column: 8 },
+      })
+    }
+  )
+
   it("resolves params, locals, consts and functions to slots", () => {
     const mod = front(`
       const BASE = 10

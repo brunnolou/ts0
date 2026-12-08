@@ -160,13 +160,16 @@ const coreDiagnostics = diagnostics(
       "Use a supported option name and an integer within its documented range.",
     "SOURCE_LIMIT TOKEN_LIMIT":
       "Shorten the entry and its reachable guest sources, or move computation into a host-granted helper.",
+    SLOT_LIMIT:
+      "Use fewer local bindings per function or fewer module constant bindings.",
     SYNTAX_ERROR:
       "Fix the indicated token, quote, bracket or statement terminator.",
     DISALLOWED_SYNTAX:
       "Use the supported syntax above. For a mutable local, rewrite `n += a + b` as `n = n + (a + b)`. Keep the original right-hand expression grouped for `-=`, `*=`, `/=`, `%=`, `&&=`, `||=` and `??=` too. Remove side-effect imports and put needed setup inside a guest function.",
     ASI_HAZARD:
       "Add a semicolon at an ambiguous join or move a return value onto the return line.",
-    TROJAN_SOURCE: "Remove bidirectional control characters.",
+    TROJAN_SOURCE:
+      "Remove bidirectional control characters and end line comments with LF or CR.",
     UNSUPPORTED_TYPE:
       "Simplify the annotation, omit generic call arguments in TS, and use `as` for casts.",
     DEPTH_LIMIT: "Flatten expressions, values or JSX.",

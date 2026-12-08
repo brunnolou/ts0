@@ -1498,6 +1498,10 @@ function scanInto(
           while (i < n && !isLineTerminator(source.charCodeAt(i))) {
             i += 1
           }
+          const end = source.charCodeAt(i)
+          if (end === 0x2028 || end === 0x2029) {
+            fail("TROJAN_SOURCE", "End line comments with LF or CR.", i)
+          }
           pos = i
           continue
         }

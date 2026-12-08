@@ -52,7 +52,7 @@ describe("jsxElements", () => {
   })
 
   it("counts CR, LF and Unicode separators, and parses the whole source", () => {
-    const source = "// x\u2028// y\r" + prefix + "<p>\n\u2029</p>"
+    const source = "/* x\u2028*/ // y\r" + prefix + "<p>\n\u2029</p>"
     expect(first(source)).toMatchObject({
       line: 3,
       column: prefix.length + 1,

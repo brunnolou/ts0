@@ -264,10 +264,7 @@ async function runDurable(
       )
     }
     try {
-      const args = marshalCallArgs(
-        history.input.map((value) => decodeValue(value) as Arg),
-        budget
-      )
+      const args = marshalCallArgs(history.args as Arg[], budget)
       return { options, io, history, id, args }
     } catch {
       throw new DurableError(

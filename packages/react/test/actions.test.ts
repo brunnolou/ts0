@@ -70,13 +70,13 @@ it.each([
   [
     "onPress",
     { type: "go", id: 3, zone: "North" },
-    "An action has only type and payload. Move id, zone into payload.",
+    'An action has only type and payload. Move extra fields such as "id" into payload.',
   ],
   ["onApprove", { id: 3 }, "A command needs a string type."],
   [
     "onApprove",
     { type: "approve", payload: { id: 3 }, extra: true },
-    "A command has only type and payload. Move extra into payload.",
+    'A command has only type and payload. Move extra fields such as "extra" into payload.',
   ],
 ])("names what is wrong with a %s descriptor %#", (name, value, message) => {
   expect(() => catalog.validateTree(raw({ [name]: value }))).toThrow(

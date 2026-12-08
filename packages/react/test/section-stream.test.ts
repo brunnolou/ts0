@@ -1673,7 +1673,7 @@ it("recompiles a seeded section with the current library on changed inputs", asy
   })
 })
 
-it("detects in-place module mutations and reuses seeds for equal module copies", async () => {
+it("recompiles seeds with current module contents", async () => {
   const source =
     'import { Card } from "cards"; export const View = d => <Card value={d}/>'
   const mutable = {
@@ -1697,19 +1697,77 @@ it("detects in-place module mutations and reuses seeds for equal module copies",
       modules,
       data,
     })
-  // Fresh object with equal source still reuses the seeded view.
   await withRoot(async (root, container) => {
     await act(() => root.render(section({ cards: mutable.cards }, 1)))
     expect(container.textContent).toBe("v1:1")
     await act(() => root.render(section({ cards: mutable.cards }, 2)))
     expect(container.textContent).toBe("v1:2")
   })
-  // Mutating the original modules object in place invalidates the cached view.
   mutable.cards = "export const Card = ({value}) => <Text>v2:{value}</Text>"
   await withRoot(async (root, container) => {
     await act(() => root.render(section(mutable, 1)))
     expect(container.textContent).toBe("v1:1")
     await act(() => root.render(section(mutable, 2)))
     expect(container.textContent).toBe("v2:2")
+  })
+})
+
+it("evaluates seeded source with the mount's grants and limits", async () => {
+  const source =
+    'import { read } from "host"; export const View = d => <Text>{read(d)}</Text>'
+  const original = vi.fn((value) => `seed:${value}`)
+  const current = vi.fn((value) => `current:${value}`)
+  const { resolved } = await resolveDashboardSlots({
+    catalog,
+    slots: ["main"],
+    data: 1,
+    extraImports: { host: { read: original } },
+    generate: () => source,
+  })
+  const props = {
+    catalog,
+    components,
+    slots: ["main"],
+    stream: [] as string[],
+    initialSlots: resolved,
+    extraImports: { host: { read: current } },
+    errorFallback: "[failed]",
+  }
+  await withRoot(async (root, container) => {
+    await act(() =>
+      root.render(createElement(SectionStream, { ...props, data: 1 }))
+    )
+    expect(container.textContent).toBe("seed:1")
+    expect(current).not.toHaveBeenCalled()
+    await act(() =>
+      root.render(createElement(SectionStream, { ...props, data: 2 }))
+    )
+    expect(container.textContent).toBe("current:2")
+    expect(current).toHaveBeenCalledExactlyOnceWith(2)
+    expect(original).toHaveBeenCalledExactlyOnceWith(1)
+  })
+  const limits = { maxSourceLength: source.length - 1 }
+  const onSectionError = vi.fn()
+  await withRoot(async (root, container) => {
+    const render = (data: number) =>
+      act(() =>
+        root.render(
+          createElement(SectionStream, {
+            ...props,
+            data,
+            limits,
+            onSectionError,
+          })
+        )
+      )
+    await render(1)
+    expect(container.textContent).toBe("seed:1")
+    await render(2)
+    expect(container.textContent).toBe("[failed]")
+    expect(onSectionError).toHaveBeenCalledWith(
+      "main",
+      expect.objectContaining({ code: "SOURCE_LIMIT" })
+    )
+    expect(current).toHaveBeenCalledTimes(1)
   })
 })

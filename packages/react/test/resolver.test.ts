@@ -17,6 +17,29 @@ const suspensionLimit = {
 }
 
 describe("resolveDashboardSlots", () => {
+  it("passes bounded, single-line diagnostics to the next attempt", async () => {
+    const key = "section\nname\u2028" + "x".repeat(2000)
+    const generate = vi.fn(({ feedback }: DashboardGenerateContext) =>
+      feedback
+        ? "export const View = () => <Text>Ready</Text>"
+        : 'export const View = props => ({type: "Text", props, children: []})'
+    )
+    const result = await resolveDashboardSlots({
+      slots: ["main"],
+      catalog,
+      data: { [key]: true },
+      generate,
+    })
+    const feedback = generate.mock.calls[1]?.[0].feedback
+    expect(feedback?.code).toBe("INVALID_PROP")
+    expect(feedback?.message).toContain('"section\\nname\\u2028')
+    expect(feedback?.message).not.toMatch(/[\n\u2028]/)
+    expect(feedback!.message.length).toBeLessThan(160)
+    expect(result.resolved.get("main")?.tree).toMatchObject({
+      children: ["Ready"],
+    })
+  })
+
   it("rejects duplicate and unframeable slot IDs before scheduling generation", async () => {
     const generate = vi.fn()
     const onEvent = vi.fn()
