@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { publishRelease } from "./npm-release.mjs"
+import { publishRelease, releaseMatchesMain } from "./npm-release.mjs"
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "ts0-npm-release-"))
@@ -62,4 +63,53 @@ test("a missing tarball prevents every upload", (t) => {
   assert.throws(() => publishRelease(release, () => assert.fail()), {
     code: "ENOENT",
   })
+})
+
+test("a tested release can be retried after more changes land on main", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "ts0-npm-release-git-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "user.name=Release Test",
+        "-c",
+        "user.email=release@example.test",
+        ...args,
+      ],
+      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+    ).trim()
+  const version = "0.3.0-beta.1"
+  const path = "package.json"
+  const commitVersion = (manifest, message) => {
+    writeFileSync(join(cwd, path), JSON.stringify(manifest))
+    git("add", path)
+    git("commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+  }
+
+  git("init", "-q", "-b", "main")
+  const previous = commitVersion(
+    { version: "0.3.0-beta.0" },
+    "Previous release"
+  )
+  const release = commitVersion({ version }, "Version packages")
+  const nextChange = commitVersion({ version, exports: "." }, "Change exports")
+  const nextRelease = commitVersion(
+    { version: "0.3.0-beta.2" },
+    "Version again"
+  )
+  git("checkout", "-q", "--detach", release)
+
+  git("fetch", "-q", ".", nextChange)
+  assert.equal(releaseMatchesMain([{ path, version }], cwd), true)
+  git("fetch", "-q", ".", nextRelease)
+  assert.equal(releaseMatchesMain([{ path, version }], cwd), false)
+  git("fetch", "-q", ".", previous)
+  assert.equal(releaseMatchesMain([{ path, version }], cwd), false)
 })

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { accessSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -21,15 +21,34 @@ async function readRegistry(name) {
   return response.json()
 }
 
-async function readRelease(tarballDir) {
+function releaseMatchesMain(packages, cwd = process.cwd()) {
+  const ancestry = spawnSync(
+    "git",
+    ["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"],
+    { cwd, encoding: "utf8" }
+  )
+  if (ancestry.status === 1) {
+    return false
+  }
+  if (ancestry.status !== 0) {
+    throw new Error(`Could not check main ancestry: ${ancestry.stderr ?? ""}`, {
+      cause: ancestry.error,
+    })
+  }
+  return packages.every(({ path, version }) => {
+    const manifestOnMain = JSON.parse(
+      execFileSync("git", ["show", `FETCH_HEAD:${path}`], {
+        cwd,
+        encoding: "utf8",
+      })
+    )
+    return manifestOnMain.version === version
+  })
+}
+
+async function readRelease(packages, tarballDir) {
   return Promise.all(
-    packageDirectories.map(async (directory) => {
-      const { name, version } = JSON.parse(
-        readFileSync(
-          new URL(`../packages/${directory}/package.json`, import.meta.url),
-          "utf8"
-        )
-      )
+    packages.map(async ({ directory, name, version }) => {
       const metadata = await readRegistry(name)
       return {
         spec: `${name}@${version}`,
@@ -62,9 +81,22 @@ function publishRelease(release, npm) {
   }
 }
 
-if (import.meta.main) {
+async function run() {
   const tarballDir = process.argv[2]
-  const release = await readRelease(tarballDir)
+  const packages = packageDirectories.map((directory) => {
+    const path = `packages/${directory}/package.json`
+    const { name, version } = JSON.parse(readFileSync(path, "utf8"))
+    return { directory, path, name, version }
+  })
+  if (!releaseMatchesMain(packages)) {
+    console.error("The tested commit's package versions are no longer on main.")
+    if (!tarballDir) {
+      console.log(false)
+    }
+    return
+  }
+
+  const release = await readRelease(packages, tarballDir)
   if (tarballDir) {
     publishRelease(release, (args) => {
       execFileSync("npm", [...args, "--registry", registry], {
@@ -76,4 +108,8 @@ if (import.meta.main) {
   }
 }
 
-export { publishRelease }
+if (import.meta.main) {
+  await run()
+}
+
+export { publishRelease, releaseMatchesMain }
