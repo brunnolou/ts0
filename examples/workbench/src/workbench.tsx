@@ -1,3 +1,4 @@
+import { AudioWaveform } from "pixelarticons/react/AudioWaveform.js"
 import {
   useCallback,
   useEffect,
@@ -419,9 +420,7 @@ function Workbench() {
     <>
       <header className="topbar">
         <div className="brand">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M3 12h4l3-6 4 12 3-6h4" />
-          </svg>
+          <AudioWaveform aria-hidden="true" />
           <span>Ops Workbench</span>
         </div>
         <div className="topbar-actions">

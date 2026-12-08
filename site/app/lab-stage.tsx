@@ -11,7 +11,7 @@ import {
 import type { LabExample } from "./examples"
 import { RestartButton } from "./controls"
 import { Highlight, HighlightLine } from "./highlight"
-import { Icon } from "./icons"
+import { Code } from "pixelarticons/react/Code.js"
 
 function delay(ms: number, signal: AbortSignal) {
   signal.throwIfAborted()
@@ -305,7 +305,7 @@ function Stage({
         <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
             <span className="flex items-center gap-2 font-mono text-xs">
-              <Icon name="code" />
+              <Code aria-hidden="true" className="size-4" />
               <code>{example.file}</code>
             </span>
             <span className="text-xs text-[#c2c7d4]">

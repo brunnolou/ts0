@@ -1,7 +1,7 @@
 import { BrandText } from "./brand"
 import { CountUp } from "./count-up"
 import { SafetyDiagram } from "./diagrams"
-import { Icon } from "./icons"
+import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 
 const repoDocs = "https://github.com/brunnolou/ts0/blob/main/docs/"
 
@@ -143,14 +143,14 @@ function Safety() {
               className="inline-flex items-center gap-1.5 text-accent hover:underline"
             >
               Read the security review
-              <Icon name="external" className="size-3.5" />
+              <ExternalLink aria-hidden="true" className="size-3.5" />
             </a>
             <a
               href={`${repoDocs}limitations.md#security-posture`}
               className="inline-flex items-center gap-1.5 text-muted hover:text-accent hover:underline"
             >
               Security posture
-              <Icon name="external" className="size-3.5" />
+              <ExternalLink aria-hidden="true" className="size-3.5" />
             </a>
           </div>
         </div>

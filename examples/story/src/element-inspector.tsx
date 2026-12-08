@@ -10,6 +10,9 @@ import {
 } from "@ts0/core/source"
 import type { JsxEdit } from "@ts0/core/source"
 import type { ValidatedElementNode } from "@ts0/react"
+import { Close } from "pixelarticons/react/Close.js"
+import { Minus } from "pixelarticons/react/Minus.js"
+import { Plus } from "pixelarticons/react/Plus.js"
 import { useId, useState } from "react"
 import { canOmitCatalogProp, catalogPropInfo } from "./catalog"
 import type { Row } from "./catalog"
@@ -166,7 +169,7 @@ function PropEditor({
               aria-label={`Decrease ${key}`}
               onClick={() => set(value - 1)}
             >
-              −
+              <Minus aria-hidden="true" width={14} height={14} />
             </Button>
             <LiteralInput
               label={key}
@@ -178,7 +181,7 @@ function PropEditor({
               aria-label={`Increase ${key}`}
               onClick={() => set(value + 1)}
             >
-              +
+              <Plus aria-hidden="true" width={14} height={14} />
             </Button>
           </>
         ) : (
@@ -186,7 +189,7 @@ function PropEditor({
         )}
         {removable && (
           <Button aria-label={`Remove ${key}`} onClick={() => set(undefined)}>
-            ×
+            <Close aria-hidden="true" width={14} height={14} />
           </Button>
         )}
       </div>

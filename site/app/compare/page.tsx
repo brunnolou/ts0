@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { BrandText } from "../brand"
 import { Footer, Header } from "../chrome"
 import { KeyStat } from "./comparison"
@@ -194,7 +195,11 @@ export default function CompareHub() {
           <p className="mt-5 text-sm leading-relaxed text-muted">
             Want the exact syntax and built-in boundaries?{" "}
             <a className={linkClass} href="/subset/">
-              Read the <BrandText /> subset at a glance →
+              Read the <BrandText /> subset at a glance{" "}
+              <ArrowRight
+                aria-hidden="true"
+                className="inline-block size-3.5 align-text-bottom"
+              />
             </a>
           </p>
         </Section>

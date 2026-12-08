@@ -1,7 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Icon } from "./icons"
+import { Copy } from "pixelarticons/react/Copy.js"
+import { Moon } from "pixelarticons/react/Moon.js"
+import { Refresh } from "pixelarticons/react/Refresh.js"
+import { Sun } from "pixelarticons/react/Sun.js"
 
 function ThemeToggle() {
   const [dark, setDark] = useState(false)
@@ -15,6 +18,7 @@ function ThemeToggle() {
     query.addEventListener("change", apply)
     return () => query.removeEventListener("change", apply)
   }, [])
+  const ThemeIcon = dark ? Sun : Moon
   return (
     <button
       type="button"
@@ -30,7 +34,7 @@ function ThemeToggle() {
         setDark(!dark)
       }}
     >
-      <Icon name={dark ? "sun" : "moon"} className="size-[17px]" />
+      <ThemeIcon aria-hidden="true" className="size-[17px]" />
     </button>
   )
 }
@@ -72,7 +76,9 @@ function Install() {
         }}
       >
         <span aria-live="polite">
-          {message || <Icon name="copy" className="size-3.5 text-muted" />}
+          {message || (
+            <Copy aria-hidden="true" className="size-3.5 text-muted" />
+          )}
         </span>
       </button>
     </div>
@@ -93,7 +99,7 @@ function RestartButton({
       onClick={onClick}
       className="hidden size-10 shrink-0 cursor-pointer place-items-center border border-rule bg-paper text-ink hover:border-accent hover:text-accent [@media(scripting:enabled)]:grid"
     >
-      <Icon name="restart" />
+      <Refresh aria-hidden="true" className="size-4" />
     </button>
   )
 }

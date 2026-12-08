@@ -1,6 +1,7 @@
 import { Logo } from "./brand"
 import { ThemeToggle } from "./controls"
-import { GitHubIcon, Icon } from "./icons"
+import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
+import { GithubSolid } from "pixelarticons/react/GithubSolid.js"
 
 const logoClass =
   "shrink-0 [--logo-border:#272a30] [--logo-lettering:var(--brand)] dark:[--logo-border:#7b808b]"
@@ -42,7 +43,10 @@ function Header() {
           href="/docs/"
         >
           Docs
-          <Icon name="arrow" className="hidden size-3.5 min-[420px]:block" />
+          <ArrowRight
+            aria-hidden="true"
+            className="hidden size-3.5 min-[420px]:block"
+          />
         </a>
         <div className="flex items-center gap-2">
           <a
@@ -52,7 +56,7 @@ function Header() {
             title="GitHub repository"
             className="grid size-10 place-items-center border border-rule bg-paper text-ink transition-colors hover:bg-shade"
           >
-            <GitHubIcon />
+            <GithubSolid aria-hidden="true" className="size-4" />
           </a>
           <ThemeToggle />
         </div>
