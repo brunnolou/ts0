@@ -29,12 +29,8 @@ import type {
   StorySnapshot,
   StoryTree,
 } from "../src/story.ts"
-import {
-  entryName,
-  inspectElement,
-  sourceLines,
-} from "../src/story-elements.ts"
-import { declarationAtLine, listDeclarations } from "../src/story-source.ts"
+import { entryName, inspectElement } from "../src/story-elements.ts"
+import { declarationAtLine, listDeclarations, sourceLines } from "@ts0/ai/react"
 import { executeTool } from "../src/story-tools.ts"
 
 type Node = Exclude<StoryTree, string | null>

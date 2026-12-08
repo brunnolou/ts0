@@ -14,6 +14,7 @@
    - `@ts0/dom` (`packages/dom/src/*`) has zero external runtime dependencies (only `import type` from `@ts0/core`), zero top-level browser global reads (SSR/edge-safe), and enforces schema-allowlisted patches and preflighted atomic turns.
    - `@ts0/react` (`packages/react/src/*`) uses `@ts0/core` at runtime only in `compile-view.ts` and React at runtime only in `react-adapter.ts`. It has no top-level browser global reads. The catalog admits returned view trees and serialized seed data. Program-scoped JSX positions are diagnostic metadata only.
    - `@ts0/style` (`packages/style/src/*`) has zero external runtime dependencies and no top-level browser global reads. Input and policy output share the same structural checks. Webref is used only by the development generator.
+   - `@ts0/ai` (`packages/ai/src/*`) is the optional AI SDK and Zod adapter. The sync and async tool entries stay independent of React, and the async entry has no durable imports. The package has no top-level browser global reads.
 4. **Zero dependencies & domain-agnostic core.** `@ts0/core` has zero external runtime dependencies and zero React, DOM, CSS, or UI framework dependencies.
 
 ## Workflow

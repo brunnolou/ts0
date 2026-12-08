@@ -74,7 +74,7 @@ const apps = [
     href: "/story/",
     image: "/story.jpg",
     description:
-      "Prompt an AI to stream an interactive data report, inspect any element’s TSX, and edit copy directly in place.",
+      "Prompt an AI to stream an interactive data report, click any element to inspect its TSX and edit props in place, or let the model make surgical element edits without re-reading the whole file.",
   },
   {
     title: "Malleable Ops Workbench",
@@ -234,10 +234,13 @@ export default function Home() {
               </h3>
               <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted">
                 Prompt-only UI breaks down on small edits. With{" "}
-                <code>jsxCallSites: true</code>, users can trace a rendered
-                component to its definition and usage, edit literal text and
-                props without an LLM, or send an exact element range (
-                <code>jsxElements</code>) for a targeted AI edit.
+                <code>jsxCallSites: true</code>, users trace any rendered
+                element to its definition and usage, edit literal text and props
+                in place, or point the AI at that exact element. Through{" "}
+                <code>@ts0/ai</code>, the model uses the same surgical
+                primitives (<code>edit_element</code>, ranged{" "}
+                <code>read_view</code>, <code>edit_view</code>) — skipping
+                full-file reads and rewrites on focused changes.
               </p>
               <a
                 href="#hybrid-edit"
@@ -339,14 +342,11 @@ export default function Home() {
           <Cross side="right" />
           <h2 className={sectionTitle}>Pick the pieces you need.</h2>
           <p className="mt-4 max-w-[56ch] text-[15px] leading-relaxed text-muted">
-            Start with the interpreter. Add the packages your host needs for
-            views, styles, or interaction.
-          </p>
-          <p className="mt-4 max-w-[56ch] text-[15px] leading-relaxed text-muted">
             Start with <code>@ts0/core</code> for rules and{" "}
-            <code>@ts0/core/source</code> for direct literal editing. Add{" "}
+            <code>@ts0/core/source</code> for direct editing. Add{" "}
             <code>@ts0/react</code>, <code>@ts0/style</code>, or{" "}
-            <code>@ts0/dom</code> when rendering malleable UI.
+            <code>@ts0/dom</code> for malleable UI, and <code>@ts0/ai</code> to
+            hand your model ready-to-use AI SDK tools.
           </p>
           <div className="mt-8 grid items-stretch border border-rule lg:grid-cols-[.9fr_1.1fr]">
             <div className="canvas-dots flex items-center border-b border-rule lg:border-r lg:border-b-0">

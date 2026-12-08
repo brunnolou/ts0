@@ -111,6 +111,49 @@ const updatedPage = usage ? setLiteralProp(usage, "threshold", 20).source : page
 // Pass undefined to remove a prop, or use renameElement / removeElement / replaceElement.`,
   },
   {
+    name: "ai",
+    title: "Give an agent a TypeScript tool",
+    body: "`@ts0/ai` wraps `@ts0/core` as Vercel AI SDK tools without adding AI dependencies to the core runtime. `createTs0Tools()` returns a `run_ts` tool and compact `instructions` derived from the guest subset reference. The host fixes grants and limits once; each model call compiles and executes under that budget and returns bounded JSON or a repairable diagnostic with source coordinates. Use `@ts0/ai/async` for `run_ts_async` with host effects and `abortSignal` forwarding.",
+    code: `import { streamText } from "ai"
+import { createTs0Tools } from "@ts0/ai"
+
+const { tools, instructions } = createTs0Tools({
+  imports: {
+    "app:pricing": {
+      taxRate: (region) => (region === "EU" ? 0.2 : 0.08),
+    },
+  },
+  limits: { maxFuel: 50_000, maxMemory: 32_768 },
+})
+
+const result = streamText({
+  model,
+  system: instructions,
+  prompt: "Compute the taxed total for 3 items at 1200 cents in EU.",
+  tools,
+})`,
+  },
+  {
+    name: "ai-react",
+    title: "Let an agent read and edit a live view",
+    body: "`@ts0/ai/react` turns a catalog-backed view into coding-agent tools: `read_view` (declaration outline by default, ranged/declaration slices, or `full: true`), `edit_element` (the same `@ts0/core/source` JSX primitives as a host inspector, guarded by `expected_tag` and returning `lineDelta`), `edit_view` (`old_string` / `new_string` / `replace_all`), `write_view` (compatible with `streamTsxView` live previews), and `list_components`. Pass a host `document` for server execution, or omit it to share schema-only definitions with client-executed browser tools. Pair with `formatSelectionContext()` when a user clicks an element so the model edits directly without reading the full file.",
+    code: `import { streamText } from "ai"
+import { createTs0ViewTools } from "@ts0/ai/react"
+
+const { tools, instructions } = createTs0ViewTools({
+  catalog,
+  data,
+  document, // { read(), commit(expectedRevision, next) }
+})
+
+const result = streamText({
+  model,
+  system: instructions,
+  messages,
+  tools,
+})`,
+  },
+  {
     name: "dom",
     title: "Scope an element",
     body: "createDomScope() binds the host's driver and patch policy. Attach a named slot with explicit grants. During a turn the guest can measure an allowed slot. The scope validates the full revision before flush() applies it.",

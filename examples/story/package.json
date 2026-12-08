@@ -17,6 +17,7 @@
   "dependencies": {
     "@ai-sdk/openai": "4.0.128",
     "@ai-sdk/react": "4.0.193",
+    "@ts0/ai": "workspace:*",
     "@ts0/core": "workspace:*",
     "@ts0/react": "workspace:*",
     "@ui-sdk/core": "0.1.0-beta.23",

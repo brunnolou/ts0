@@ -5,6 +5,7 @@ const descriptions = {
   core: "Compile and run bounded TypeScript with explicit host capabilities.",
   react: "Stream validated TSX into a catalog of React components.",
   dom: "Grant a guest access to specific elements and atomic updates.",
+  ai: "Drop-in AI SDK tools for running TypeScript and editing ts0 React views.",
   style: "Validate CSS declarations before applying them to a view.",
 }
 

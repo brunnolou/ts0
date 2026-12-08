@@ -6,7 +6,7 @@
 
 Run AI- and user-generated TypeScript and TSX safely inside your app, without `eval`, iframes, or separate VM infrastructure.
 
-`@ts0/core` compiles and runs a deterministic subset of TypeScript in-process, whether you're in Node.js, at the edge, or in a browser under a strict CSP. Pair it with `@ts0/react` to validate and stream views using your own React components, `@ts0/dom` for scoped element measurement and focus, or `@ts0/style` for safe inline CSS.
+`@ts0/core` compiles and runs a deterministic subset of TypeScript in-process, whether you're in Node.js, at the edge, or in a browser under a strict CSP. Pair it with `@ts0/react` to validate and stream views using your own React components, `@ts0/dom` for scoped element measurement and focus, `@ts0/style` for safe inline CSS, or `@ts0/ai` for ready-to-use Vercel AI SDK tools.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/diagram-dark.svg" />
@@ -149,6 +149,16 @@ const updatedPage = usage
 export { updatedPage }
 ```
 
+### AI SDK tools (`@ts0/ai`)
+
+Give any Vercel AI SDK agent bounded TypeScript execution (`run_ts`) or coding-agent tools for editing a live `@ts0/react` view (`read_view`, `edit_element`, `edit_view`, `write_view`, `list_components`).
+
+- **Outline-first reads:** `read_view({})` returns top-level declaration ranges instead of dumping the full file; models read a single `declaration` or line range, reserving `full: true` for whole-file rewrites.
+- **Shared human + AI primitives:** `edit_element` runs the same `@ts0/core/source` edits (`set_prop`, `remove_prop`, `set_text`, `rename`, `replace`, `remove`) used by a host inspector, guarded by `expected_tag` and returning `lineDelta`.
+- **Selection-aware edits:** Pass a clicked element from `view.sourceOf()` through `formatSelectionContext()` so the model sees both the clicked element and its component call site and edits in one tool call with zero file reads.
+
+See the [`@ts0/ai` guide](packages/ai/README.md).
+
 ### TypeScript logic
 
 Compile a scoring rule, filter, or workflow once, check which host functions it calls via `program.imports`, and run it whenever inputs change.
@@ -210,7 +220,7 @@ To see everything working together, try [ts0.app](https://ts0.app/), [Story Stud
 
 ## Packages and bundle size
 
-Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; assembled sizes include them (including React for `@ts0/react`).
+Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. Assembled sizes include dependencies and React where used.
 
 <!-- size-table:start -->
 
@@ -219,9 +229,14 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies; a
 | [`@ts0/core`](packages/core/README.md)                        |           38,061 B |         38,061 B |
 | [`@ts0/core/async (call)`](packages/core/README.md)           |           39,107 B |         39,181 B |
 | [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,310 B |         42,298 B |
-| [`@ts0/react`](packages/react/README.md)                      |           15,418 B |         56,298 B |
+| [`@ts0/react`](packages/react/README.md)                      |           15,489 B |         56,394 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |
+| [`@ts0/ai`](packages/ai/README.md)                            |            1,192 B |         38,924 B |
+| [`@ts0/ai/async`](packages/ai/README.md)                      |            1,325 B |         40,183 B |
+| [`@ts0/ai/react`](packages/ai/README.md)                      |            5,876 B |         47,265 B |
+
+AI adapter measurements exclude the AI SDK and Zod peer dependencies. `@ts0/react` is an optional peer of `@ts0/ai` and is required for `@ts0/ai/react`.
 
 <!-- size-table:end -->
 

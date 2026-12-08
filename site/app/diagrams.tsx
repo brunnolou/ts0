@@ -256,10 +256,10 @@ function PackagePlan() {
       aria-labelledby="package-plan-title package-plan-desc"
       className="h-auto w-full"
     >
-      <title id="package-plan-title">Four ts0 packages</title>
+      <title id="package-plan-title">Five ts0 packages</title>
       <desc id="package-plan-desc">
         Core runs guest source, React streams views, DOM scopes patches, and
-        Style validates CSS.
+        Style validates CSS. AI is an optional adapter for Core and React.
       </desc>
       <Plate x={ox} y={oy} width={244} depth={218} height={8}>
         <path
@@ -293,6 +293,35 @@ function PackagePlan() {
           {Array.from({ length: 6 }, (_, j) => (
             <path key={j} d={`M${9 + j * 4} ${d - 14}v5`} />
           ))}
+          <path
+            d="M317 85l-46 21m91-20 23 30"
+            fill="none"
+            strokeDasharray="3 3"
+            className="stroke-muted"
+          />
+          <Plate x={327} y={31} width={103} depth={67} height={16}>
+            <rect x="4" y="4" width="95" height="59" fill="none" />
+            <text
+              x="51.5"
+              y="29"
+              textAnchor="middle"
+              stroke="none"
+              fill="currentColor"
+              className="font-mono text-[15px] font-bold"
+            >
+              ai
+            </text>
+            <text
+              x="51.5"
+              y="47"
+              textAnchor="middle"
+              stroke="none"
+              fill="currentColor"
+              className="font-mono text-[10px]"
+            >
+              optional
+            </text>
+          </Plate>
         </Plate>
       ))}
     </svg>

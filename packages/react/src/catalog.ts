@@ -1250,6 +1250,22 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     return info
   }
 
+  function componentOf(name: string) {
+    const component = components.get(name)
+    if (!component) {
+      return undefined
+    }
+    const { children, within } = component
+    return {
+      props: propsOf(name)!,
+      ...(within && { within: [...within] }),
+      children: {
+        ...(Number.isFinite(children.max) && { max: children.max }),
+        ...(children.allowed && { allowed: [...children.allowed] }),
+      },
+    }
+  }
+
   function validateTree(
     raw: unknown,
     overrides?: TreeLimits
@@ -1414,6 +1430,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
   const catalog = Object.freeze({
     module,
     imports: Object.freeze(imports),
+    componentOf,
     propsOf,
     validateTree,
   })

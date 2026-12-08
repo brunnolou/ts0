@@ -19,6 +19,7 @@ async function measureSize(build, script, options) {
     name,
     entry = "src/index.ts",
     external = [],
+    assembledExternal = [],
     forbidden = forbiddenCode,
     fixture,
   } = options
@@ -55,6 +56,7 @@ async function measureSize(build, script, options) {
   if (fixture || external.length > 0) {
     const { outputFiles } = await build({
       ...settings,
+      external: assembledExternal,
       ...(fixture
         ? { stdin: { resolveDir: root, contents: fixture(name) } }
         : { entryPoints: [entry] }),

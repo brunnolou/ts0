@@ -11,7 +11,7 @@ import {
   inspectElement,
   rebaseInspection,
 } from "../src/story-elements"
-import { applyElementEdit, listDeclarations } from "../src/story-source"
+import { applyElementEdit, listDeclarations } from "@ts0/ai/react"
 import { executeTool, isWriteTool, proposeToolWrite } from "../src/story-tools"
 
 const source = [
