@@ -607,7 +607,9 @@ the current stream. The adapter renders each accepted tree directly and
 re-evaluates it when the data reference or compile options change. A failed
 revision leaves the accepted view mounted and reports through
 `onSectionError(id, error)`. Rejected seed replacements preserve the last
-admitted seed for the slot in the current stream and catalog. Set `errorFallback` to a React node or
+admitted seed for the slot in the current stream and catalog. Set `placeholder`
+to a React node or `(id) => ReactNode` to render slots awaiting their first
+accepted tree. Set `errorFallback` to a React node or
 `(id, error) => ReactNode` to display errors in slots awaiting their first
 accepted tree. It defaults to `placeholder`.
 

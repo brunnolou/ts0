@@ -485,6 +485,23 @@ type StreamState<C extends CatalogConfig> = {
   readonly error?: RenderErrorInfo
 }
 
+function sectionPlaceholder(
+  id: string,
+  placeholder: SectionStreamProps["placeholder"]
+): ReactNode {
+  return typeof placeholder === "function" ? placeholder(id) : placeholder
+}
+
+function SlotPlaceholder({
+  id,
+  placeholder,
+}: {
+  readonly id: string
+  readonly placeholder: SectionStreamProps["placeholder"]
+}): ReactNode {
+  return sectionPlaceholder(id, placeholder)
+}
+
 function sectionFallback({
   id,
   error,
@@ -494,12 +511,12 @@ function sectionFallback({
   readonly id: string
   readonly error: RenderErrorInfo
   readonly fallback: SectionStreamProps["errorFallback"]
-  readonly placeholder: ReactNode
+  readonly placeholder: SectionStreamProps["placeholder"]
 }): ReactNode {
   return typeof fallback === "function"
     ? fallback(id, error)
     : fallback === undefined
-      ? placeholder
+      ? sectionPlaceholder(id, placeholder)
       : fallback
 }
 
@@ -910,7 +927,13 @@ function SectionStream<C extends CatalogConfig>({
       if (entry !== undefined && "result" in entry) {
         return createElement(
           Suspense,
-          { key: id, fallback: placeholder },
+          {
+            key: id,
+            fallback:
+              typeof placeholder === "function"
+                ? createElement(SlotPlaceholder, { id, placeholder })
+                : placeholder,
+          },
           createElement(SlotView<C>, {
             id,
             snapshot: entry,
@@ -931,7 +954,7 @@ function SectionStream<C extends CatalogConfig>({
         Fragment,
         { key: id },
         error === undefined
-          ? placeholder
+          ? sectionPlaceholder(id, placeholder)
           : sectionFallback({ id, error, fallback: errorFallback, placeholder })
       )
     })

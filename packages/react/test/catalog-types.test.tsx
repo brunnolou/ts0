@@ -149,6 +149,23 @@ it("infers component props and the command union in strict JSX", () => {
       />
     )
   ).toBe("Loading")
+  expect(
+    renderToStaticMarkup(
+      <SectionStream
+        catalog={catalog}
+        slots={["main"]}
+        stream={chunks}
+        components={components}
+        placeholder={(id) => {
+          expectTypeOf(id).toEqualTypeOf<string>()
+          return `Loading ${id}`
+        }}
+        onCommand={(command) => {
+          expectTypeOf(command).toEqualTypeOf<AppCommand>()
+        }}
+      />
+    )
+  ).toBe("Loading main")
 })
 
 it("preserves nullable parser input and output types", () => {

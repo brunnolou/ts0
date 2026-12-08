@@ -591,6 +591,24 @@ describe("TSX sections", () => {
     )
     expect(html).toBe("<i>Waiting</i><i>Waiting</i>")
   })
+
+  it("renders per-slot placeholders during SSR without consuming the stream", () => {
+    const stream = {
+      [Symbol.asyncIterator](): AsyncIterator<string> {
+        throw new Error("SSR must not consume the stream.")
+      },
+    }
+    const html = renderToStaticMarkup(
+      createElement(SectionStream, {
+        stream,
+        catalog,
+        components,
+        slots: ["summary", "detail"],
+        placeholder: (id) => createElement("i", null, `Waiting ${id}`),
+      })
+    )
+    expect(html).toBe("<i>Waiting summary</i><i>Waiting detail</i>")
+  })
 })
 
 it.each(["\r", "\u2028", "\u2029"])(

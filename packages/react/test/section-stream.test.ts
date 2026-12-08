@@ -1713,3 +1713,67 @@ it("detects in-place module mutations and reuses seeds for equal module copies",
     expect(container.textContent).toBe("v2:2")
   })
 })
+
+it("renders per-slot placeholders while waiting, on default error fallback, and on suspense", async () => {
+  const release = deferred<void>()
+  const stream = (async function* () {
+    yield frame("ready", "export const View = () => <Text>ok</Text>")
+    yield frame("broken", "export const View = () => <Text extra={1} />")
+    await release.promise
+    yield frame("suspended", "export const View = () => <Text>late</Text>")
+  })()
+
+  let resumeHost: (() => void) | undefined
+  let hostReady = false
+  const hostPromise = new Promise<void>((resolve) => {
+    resumeHost = () => {
+      hostReady = true
+      resolve()
+    }
+  })
+  const lazyComponents = {
+    Text: ({ children }: { children?: ReactNode }) => {
+      if (children === "late" && !hostReady) {
+        throw hostPromise
+      }
+      return children
+    },
+  }
+  const placeholder = vi.fn((id: string) => `[loading:${id}]`)
+  const onSectionError = vi.fn()
+
+  await withRoot(async (root, container) => {
+    await act(() =>
+      root.render(
+        createElement(SectionStream, {
+          stream,
+          catalog,
+          components: lazyComponents,
+          slots: ["ready", "broken", "suspended", "missing"],
+          placeholder,
+          onSectionError,
+        })
+      )
+    )
+    expect(container.textContent).toBe(
+      "ok[loading:broken][loading:suspended][loading:missing]"
+    )
+
+    placeholder.mockClear()
+    await act(async () => release.resolve())
+    expect(container.textContent).toBe(
+      "ok[loading:broken][loading:suspended][loading:missing]"
+    )
+    // Resolved non-suspending slots do not invoke the placeholder callback.
+    expect(placeholder).not.toHaveBeenCalledWith("ready")
+    expect(placeholder).toHaveBeenCalledWith("suspended")
+
+    placeholder.mockClear()
+    await act(async () => resumeHost?.())
+    expect(container.textContent).toBe(
+      "ok[loading:broken]late[loading:missing]"
+    )
+    expect(placeholder).not.toHaveBeenCalledWith("ready")
+    expect(placeholder).not.toHaveBeenCalledWith("suspended")
+  })
+})

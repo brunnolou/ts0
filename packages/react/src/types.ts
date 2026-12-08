@@ -577,7 +577,7 @@ type SectionStreamProps<C extends CatalogConfig = CatalogConfig> =
           }
         | { readonly view?: never; readonly tree: unknown }
       >
-      readonly placeholder?: ReactNode
+      readonly placeholder?: ReactNode | ((id: string) => ReactNode)
       readonly errorFallback?:
         ReactNode | ((id: string, error: RenderErrorInfo) => ReactNode)
       readonly onSectionError?: (id: string, error: RenderErrorInfo) => void
