@@ -1,0 +1,62 @@
+{
+  "name": "@ts0/ui-sdk",
+  "version": "0.3.0-beta.0",
+  "license": "Apache-2.0",
+  "description": "Catalog-backed UI SDK components and behaviors for ts0 React views.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunnolou/ts0.git",
+    "directory": "packages/ui-sdk"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@ts0/core": "workspace:*",
+    "@ts0/react": "workspace:*"
+  },
+  "peerDependencies": {
+    "@ui-sdk/core": "^0.1.0-beta.23",
+    "@ui-sdk/react": "^0.1.0-beta.23",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "generate:catalog": "node scripts/generate-catalog.mjs",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "size": "node benchmark/size.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts --bundle --packages=external --format=esm --platform=neutral --target=es2022 --outfile=dist/index.js && tsc -p tsconfig.build.json",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
+    "esbuild": "^0.28.2",
+    "jsdom": "30.1.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "catalog:",
+    "vitest": "5.1.2"
+  }
+}

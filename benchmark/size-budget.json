@@ -36,6 +36,10 @@
     "@ts0/ai/react": {
       "incremental": 5876,
       "assembled": 47265
+    },
+    "@ts0/ui-sdk": {
+      "incremental": 23167,
+      "assembled": 69174
     }
   }
 }

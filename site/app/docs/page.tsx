@@ -216,6 +216,17 @@ export default function Docs() {
           </a>
           .
         </p>
+        <p className="mt-3 max-w-[68ch] text-sm leading-relaxed text-muted">
+          Use{" "}
+          <a
+            className="text-accent underline underline-offset-2"
+            href="/ui-sdk/"
+          >
+            <code>@ts0/ui-sdk</code>
+          </a>{" "}
+          for accessible catalog parts and bounded, interactive guest
+          primitives.
+        </p>
         <div className="mt-12 grid grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-[minmax(12rem,.45fr)_minmax(0,1fr)]">
           <nav
             aria-label="API guide"

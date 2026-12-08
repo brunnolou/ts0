@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), "ts0-consumer-"))
 const consumer = join(temp, "consumer")
 const consumerUrl = pathToFileURL(consumer + "/")
-const packages = ["core", "dom", "react", "style", "ai"]
+const packages = ["core", "dom", "react", "style", "ai", "ui-sdk"]
 const skill = "skills/ts0"
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"))
 const writeJson = (path, data) =>
@@ -67,6 +67,11 @@ function pack() {
     if (name === "ai") {
       deepEqual(Object.keys(packed.exports).sort(), [".", "./async", "./react"])
       equal(packed.peerDependenciesMeta["@ts0/react"].optional, true)
+    }
+    if (name === "ui-sdk") {
+      deepEqual(packed.exports, {
+        ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      })
     }
     tarballs[packed.name] = `file:../${filename}`
   }
@@ -122,6 +127,7 @@ function extractSnippets() {
 
 const react = readJson(join(root, "examples/workbench/package.json"))
 const story = readJson(join(root, "examples/story/package.json"))
+const uiSdk = readJson(join(root, "packages/ui-sdk/package.json"))
 const typescript = readJson(
   join(root, "node_modules/typescript/package.json")
 ).version
@@ -137,6 +143,8 @@ try {
       ai: story.dependencies.ai,
       "@types/node": story.devDependencies["@types/node"],
       "@types/json-schema": "7.0.15",
+      "@ui-sdk/core": uiSdk.devDependencies["@ui-sdk/core"],
+      "@ui-sdk/react": uiSdk.devDependencies["@ui-sdk/react"],
       zod: story.dependencies.zod,
       react: react.dependencies.react,
       "react-dom": react.dependencies["react-dom"],
@@ -335,6 +343,14 @@ async function verifyRuntime(outDir) {
   )
   ok(renderToString((await load("react")).element).includes("Approve"))
   equal((await load("react-ssr")).initialEntries.length, 1)
+  const { Preview: UiSdkPreview } = await load("ui-sdk")
+  ok(
+    renderToString(
+      h(UiSdkPreview, {
+        source: "export const View = () => <Button>Save</Button>",
+      })
+    ).includes(">Save</button>")
+  )
   equal((await load("dom")).snapshot.attrs["data-compact"], true)
 
   const driver = createHeadlessDriver()

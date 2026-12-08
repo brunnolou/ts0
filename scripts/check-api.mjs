@@ -8,7 +8,7 @@ const snapshotFile = resolve(import.meta.dirname, "api-snapshot.json")
 
 function publishedEntries() {
   const entries = {}
-  for (const pkg of ["core", "react", "dom", "style", "ai"]) {
+  for (const pkg of ["core", "react", "dom", "style", "ai", "ui-sdk"]) {
     const dir = resolve(import.meta.dirname, "../packages", pkg)
     const manifest = JSON.parse(
       readFileSync(resolve(dir, "package.json"), "utf8")
