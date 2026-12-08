@@ -20,7 +20,7 @@
       "    exportName: z.ZodOptional<z.ZodString>;",
       "    args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;",
       "}, z.core.$strict>;",
-      "z = zod.\"/Users/brunnolou/.t3/worktrees/ts0/t3-eeb5872f-a068e78a4c27ada6/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external\"",
+      "z = zod.z",
       "declare function createTs0Tools(options?: Ts0ToolsOptions): {",
       "    tools: {",
       "        run_ts: RunTool<CallMetrics>;",
@@ -40,7 +40,7 @@
       "};",
       "SourceSpan = @ts0/core.SourceSpan",
       "type RunInput = z.infer<typeof runInput>;",
-      "z = zod.\"/Users/brunnolou/.t3/worktrees/ts0/t3-eeb5872f-a068e78a4c27ada6/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external\"",
+      "z = zod.z",
       "type RunOutput<Budget> = {",
       "    ok: true;",
       "    value: Data;",
@@ -77,7 +77,7 @@
       "    exportName: z.ZodOptional<z.ZodString>;",
       "    args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;",
       "}, z.core.$strict>;",
-      "z = zod.\"/Users/brunnolou/.t3/worktrees/ts0/t3-eeb5872f-a068e78a4c27ada6/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external\"",
+      "z = zod.z",
       "declare function createTs0AsyncTools(options?: Ts0AsyncToolsOptions): {",
       "    tools: {",
       "        run_ts_async: RunTool<TaskMetrics>;",
@@ -97,7 +97,7 @@
       "};",
       "SourceSpan = @ts0/core.SourceSpan",
       "type RunInput = z.infer<typeof runInput>;",
-      "z = zod.\"/Users/brunnolou/.t3/worktrees/ts0/t3-eeb5872f-a068e78a4c27ada6/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external\"",
+      "z = zod.z",
       "type RunOutput<Budget> = {",
       "    ok: true;",
       "    value: Data;",
@@ -471,7 +471,7 @@
       "        inputSchema: z.ZodObject<{}, z.core.$strict>;",
       "    };",
       "};",
-      "z = zod.\"/Users/brunnolou/.t3/worktrees/ts0/t3-eeb5872f-a068e78a4c27ada6/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external\""
+      "z = zod.z"
     ]
   },
   "@ts0/core": {
