@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-const descriptions = {
+const descriptions: Record<string, string> = {
   core: "Compile and run bounded TypeScript with explicit host capabilities.",
   react: "Stream validated TSX into a catalog of React components.",
   dom: "Grant a guest access to specific elements and atomic updates.",
@@ -11,21 +12,30 @@ const descriptions = {
 
 function packageData() {
   const root = resolve(process.cwd(), "..")
-  const table = readFileSync(resolve(root, "README.md"), "utf8")
-    .split("<!-- size-table:start -->")[1]
-    ?.split("<!-- size-table:end -->")[0]
-  return Object.entries(descriptions).map(([name, description]) => {
-    const row = table
-      ?.split("\n")
-      .find((line) => line.includes("[`@ts0/" + name + "`]"))
-    const size = row?.split("|")[2]?.trim()
-    if (!size) {
-      throw new Error("Missing documented size for " + name)
-    }
-    const { version } = JSON.parse(
-      readFileSync(resolve(root, "packages", name, "package.json"), "utf8")
-    ) as { version: string }
-    return { name, description, version, size }
-  })
+  const reports: { pkg: string; name: string; gzBytes: number }[] = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [resolve(root, "benchmark/package-sizes.mjs")],
+      {
+        encoding: "utf8",
+      }
+    )
+  )
+  return reports
+    .filter(({ pkg, name }) => name === `@ts0/${pkg}`)
+    .map(({ pkg: name, gzBytes }) => {
+      const manifest: { version: string; description: string } = JSON.parse(
+        readFileSync(resolve(root, "packages", name, "package.json"), "utf8")
+      )
+      return {
+        name,
+        gzBytes,
+        version: manifest.version,
+        description: descriptions[name] ?? manifest.description,
+        href: Object.hasOwn(descriptions, name)
+          ? `/docs/#${name}`
+          : `https://github.com/brunnolou/ts0/tree/main/packages/${name}`,
+      }
+    })
 }
 export { packageData }

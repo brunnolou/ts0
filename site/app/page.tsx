@@ -350,7 +350,7 @@ export default function Home() {
           </p>
           <div className="mt-8 grid items-stretch border border-rule lg:grid-cols-[.9fr_1.1fr]">
             <div className="canvas-dots flex items-center border-b border-rule lg:border-r lg:border-b-0">
-              <PackagePlan />
+              <PackagePlan packages={packages} />
             </div>
             <div>
               <div className="flex justify-between gap-4 border-b border-rule bg-face px-4 py-2.5 text-[11px] text-muted sm:px-6">
@@ -359,7 +359,7 @@ export default function Home() {
               </div>
               {packages.map((p) => (
                 <a
-                  href={`/docs/#${p.name}`}
+                  href={p.href}
                   key={p.name}
                   className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 border-b border-rule px-4 py-3 last:border-0 hover:bg-face sm:px-6"
                 >
@@ -371,7 +371,9 @@ export default function Home() {
                       {p.version}
                     </span>
                   </div>
-                  <span className="font-mono text-xs">{p.size}</span>
+                  <span className="font-mono text-xs">
+                    {p.gzBytes.toLocaleString("en-US")} B
+                  </span>
                   <p className="col-span-2 text-[13px] leading-snug text-muted">
                     <BrandText>{p.description}</BrandText>
                   </p>
@@ -380,8 +382,9 @@ export default function Home() {
             </div>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">
-            Minified browser ESM targeting ES2022. Incremental sizes exclude
-            dependencies. Versions shown are workspace builds.
+            Block volume represents incremental gzip-9 size. Measurements
+            exclude dependencies and use minified browser ESM targeting ES2022.
+            Versions shown are workspace builds.
           </p>
         </section>
         <section

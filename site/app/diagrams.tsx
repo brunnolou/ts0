@@ -1,4 +1,5 @@
 import { BrandSvgText, BrandText, Logo } from "./brand"
+import { packageTreemap, type BundleSize } from "./package-treemap"
 import type { ReactNode } from "react"
 
 type PlateProps = {
@@ -239,65 +240,76 @@ function ExplodedDiagram() {
   )
 }
 
-// Back pair, center, front pair in the plate's coordinates.
-const packageTiles = [
-  { name: "ai", x: 116, y: 16 },
-  { name: "react", x: 16, y: 116 },
-  { name: "core", x: 116, y: 116 },
-  { name: "dom", x: 116, y: 216 },
-  { name: "style", x: 216, y: 116 },
-]
-
-function PackagePlan() {
-  const originX = 340
-  const originY = 20
-  const baseSize = 320
-  const baseHeight = 8
-  const tileSize = 88
+function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
+  const { width, depth, tiles } = packageTreemap(packages)
+  const rim = 4
+  const slab = 6
+  const padding = 12
+  const top = Math.min(-rim, ...tiles.map((t) => (t.x + t.y) / 2 - t.height))
+  const frame = [
+    -depth - 2 * rim - padding,
+    top - padding,
+    width + depth + 4 * rim + 2 * padding,
+    (width + depth) / 2 + rim + slab - top + 2 * padding,
+  ]
   return (
     <svg
-      viewBox="0 0 680 360"
+      viewBox={frame.join(" ")}
       role="img"
       aria-labelledby="package-plan-title package-plan-desc"
-      className="h-auto w-full"
+      className="block h-auto w-full"
     >
-      <title id="package-plan-title">Five ts0 packages</title>
+      <title id="package-plan-title">ts0 package bundle sizes</title>
       <desc id="package-plan-desc">
-        Core runs guest source, surrounded by React for streaming views, DOM for
-        scoped patches, Style for validated CSS, and AI for AI SDK tools.
+        Each block’s volume represents the incremental gzip-9 bytes of the
+        package’s main entry. Exact sizes are listed alongside the diagram.
       </desc>
       <Plate
-        x={originX}
-        y={originY}
-        width={baseSize}
-        depth={baseSize}
-        height={baseHeight}
+        x={0}
+        y={slab - rim}
+        width={width + 2 * rim}
+        depth={depth + 2 * rim}
+        height={slab}
       />
-      {packageTiles.map(({ name, x, y }) => {
-        const core = name === "core"
-        const height = core ? 40 : 20
-        const tileX = originX + x - y
-        const tileY = originY + (x + y) / 2 - baseHeight
+      {tiles.map(({ name, gzBytes, x, y, width, depth, height }) => {
+        const fontSize = Math.min(
+          20,
+          width / (name.length * 0.7 + 0.6),
+          depth * 0.58
+        )
+        const inset = Math.min(3, width / 10, depth / 10)
         return (
-          <g key={name}>
-            <Plate
-              x={tileX}
-              y={tileY}
-              width={tileSize}
-              depth={tileSize}
-              height={height}
-              tone={core ? "accent" : undefined}
+          <Plate
+            key={name}
+            x={x - y}
+            y={(x + y) / 2}
+            width={width}
+            depth={depth}
+            height={height}
+            tone={name === "core" ? "accent" : undefined}
+          >
+            <title>{`@ts0/${name} · ${gzBytes.toLocaleString("en-US")} B`}</title>
+            <rect
+              x={inset}
+              y={inset}
+              width={width - inset * 2}
+              height={depth - inset * 2}
+              fill="none"
+              strokeWidth="0.8"
             />
             <text
-              x={tileX}
-              y={tileY - height + tileSize / 2}
+              x={width / 2}
+              y={depth / 2}
               textAnchor="middle"
               dominantBaseline="central"
-              className={`text-[28px] font-semibold ${core ? "fill-brand-ink" : "fill-ink"}`}
+              fontSize={fontSize}
+              fill="currentColor"
+              stroke="none"
+              className="font-mono font-bold"
             >
               {name}
             </text>
-          </g>
+          </Plate>
         )
       })}
     </svg>
