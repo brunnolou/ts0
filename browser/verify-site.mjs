@@ -887,6 +887,20 @@ try {
   })
   await systemDark.route("https://ts0.test/**", serveAsset)
   await systemDark.goto("https://ts0.test/")
+  const packagePlan = systemDark.getByRole("img", {
+    name: /package bundle sizes/,
+  })
+  for (const row of await systemDark.locator("#packages a").all()) {
+    const name = (await row.locator("code").innerText()).replace("@ts0/", "")
+    const size = await row.locator(":scope > span").innerText()
+    const block = packagePlan.locator(":scope > g").filter({
+      has: systemDark.getByText(name, { exact: true }),
+    })
+    assert.ok(
+      await block.locator("text").filter({ hasText: size }).isVisible(),
+      `Missing visible size on the ${name} block`
+    )
+  }
   assert.equal(
     await systemDark
       .locator("body")

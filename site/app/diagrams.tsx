@@ -261,8 +261,8 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
     >
       <title id="package-plan-title">ts0 package bundle sizes</title>
       <desc id="package-plan-desc">
-        Each block’s volume represents the incremental gzip-9 bytes of the
-        package’s main entry. Exact sizes are listed alongside the diagram.
+        Each block shows its package name and incremental gzip-9 size in bytes.
+        Its volume is proportional to that size.
       </desc>
       <Plate
         x={0}
@@ -272,12 +272,15 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
         height={slab}
       />
       {tiles.map(({ name, gzBytes, x, y, width, depth, height }) => {
-        const fontSize = Math.min(
-          20,
-          width / (name.length * 0.7 + 0.6),
-          depth * 0.58
-        )
         const inset = Math.min(3, width / 10, depth / 10)
+        const size = `${gzBytes.toLocaleString("en-US")} B`
+        const labelId = `package-plan-label-${name}`
+        const labelScale = Math.min(
+          1,
+          (width - 2 * inset) /
+            (Math.max(22 * name.length, 15 * size.length) * 0.62 + 6),
+          (depth - 2 * inset) / 38
+        )
         return (
           <Plate
             key={name}
@@ -288,7 +291,7 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
             height={height}
             tone={name === "core" ? "accent" : undefined}
           >
-            <title>{`@ts0/${name} · ${gzBytes.toLocaleString("en-US")} B`}</title>
+            <title>{`@ts0/${name} · ${size}`}</title>
             <rect
               x={inset}
               y={inset}
@@ -297,18 +300,35 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
               fill="none"
               strokeWidth="0.8"
             />
-            <text
-              x={width / 2}
-              y={depth / 2}
+            <g
+              transform={`translate(${width / 2} ${depth / 2}) scale(${labelScale})`}
               textAnchor="middle"
               dominantBaseline="central"
-              fontSize={fontSize}
-              fill="currentColor"
               stroke="none"
-              className="font-mono font-bold"
+              className="font-mono"
             >
-              {name}
-            </text>
+              {/* Equal offsets along the two roof axes project straight up. */}
+              <g
+                aria-hidden="true"
+                className={
+                  name === "core"
+                    ? "fill-brand-edge"
+                    : "fill-[color-mix(in_oklab,currentColor_48%,var(--face))]"
+                }
+              >
+                {[0, 0.75, 1.5].map((rise) => (
+                  <use key={rise} href={`#${labelId}`} x={-rise} y={-rise} />
+                ))}
+              </g>
+              <g transform="translate(-2.25 -2.25)" fill="currentColor">
+                <text id={labelId} y="-6" fontSize="22" fontWeight="700">
+                  {name}
+                </text>
+              </g>
+              <text y="12" fontSize="15" fill="currentColor">
+                {size}
+              </text>
+            </g>
           </Plate>
         )
       })}
