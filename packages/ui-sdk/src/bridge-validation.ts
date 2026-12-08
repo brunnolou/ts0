@@ -70,6 +70,7 @@ const apiNames = new Set([
   "event",
   "focusFor",
   "guestItems",
+  "present",
   "readAttrs",
   "displayOrder",
   "get",

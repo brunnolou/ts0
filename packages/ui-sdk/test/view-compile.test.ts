@@ -450,4 +450,16 @@ export function View()`
       }
     }
   )
+
+  it.each(["present", "attrs", "event"])(
+    "rejects guest agent action colliding with reserved internal API member %s",
+    (name) => {
+      const colliding = source
+        .replace("rate: value =>", `${name}: value =>`)
+        .replace('actions: ["rate"]', `actions: ["${name}"]`)
+      expect(() => compileUiSdkView(colliding)).toThrow(
+        new RegExp(`reserved api member ${name}`)
+      )
+    }
+  )
 })
