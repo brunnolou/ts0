@@ -13,6 +13,7 @@ function reorderBehavior(
   context: PrimitiveContext<NativeProps, NativeState, string>,
   spec: ReorderSpec,
   change: (key: string, value: string[], why: Why) => boolean,
+  readState: () => NativeState,
   disabled: (part: NativePart) => boolean,
   accept: (next: string[]) => boolean
 ) {
@@ -25,7 +26,7 @@ function reorderBehavior(
   })
   function canMove(key: string) {
     return (
-      strings(context.store.get()[spec.key], "reorder order").includes(key) &&
+      strings(readState()[spec.key], "reorder order").includes(key) &&
       !disabled({ key, props: context.props(spec.slot, key) ?? { value: key } })
     )
   }
@@ -34,7 +35,7 @@ function reorderBehavior(
     grab: (key: string) => canMove(key) && native.grab(key),
     move: (key: string, index: number) =>
       canMove(key) &&
-      index < strings(context.store.get()[spec.key], "reorder order").length &&
+      index < strings(readState()[spec.key], "reorder order").length &&
       native.move(key, index),
   }
 }

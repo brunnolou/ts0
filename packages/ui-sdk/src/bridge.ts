@@ -184,9 +184,11 @@ function compileGuestPrimitive(
       gridFocus(context, g, (state, cell) =>
         boolean(predicate(g.name, "disabled", state, [cell]), "grid.disabled")
       )
+    let staged: NativeState | undefined
+    const currentState = () => staged ?? context.store.get()
     function accepts(name: string, next: string[]) {
       return boolean(
-        predicate(name, "accept", context.store.get(), [next]),
+        predicate(name, "accept", currentState(), [next]),
         "accept"
       )
     }
@@ -196,10 +198,11 @@ function compileGuestPrimitive(
         context,
         s,
         change,
+        currentState,
         (key) =>
           !s.selectable ||
           boolean(
-            predicate(s.name, "selectable", context.store.get(), [key]),
+            predicate(s.name, "selectable", currentState(), [key]),
             "selectable"
           ),
         (next) => !s.accept || accepts(s.name, next)
@@ -210,10 +213,11 @@ function compileGuestPrimitive(
         context,
         d,
         change,
+        currentState,
         (part) =>
           d.disabled &&
           boolean(
-            predicate(d.name, "disabled", context.store.get(), [
+            predicate(d.name, "disabled", currentState(), [
               partData(d.slot, part),
             ]),
             "reorder.disabled"
@@ -247,14 +251,22 @@ function compileGuestPrimitive(
           typeof result.value === "boolean",
         `${mode} return value`
       )
-      if (
-        result.value === false ||
-        result.value === null ||
-        (effect && !effect())
-      ) {
+      if (result.value === false || result.value === null) {
         return false
       }
       const changed = Object.keys(patch).length > 0
+      if (effect) {
+        staged = changed ? { ...state, ...patch } : state
+        let applied = false
+        try {
+          applied = effect()
+        } finally {
+          staged = undefined
+        }
+        if (!applied) {
+          return false
+        }
+      }
       if (changed) {
         context.store.set(patch)
       }

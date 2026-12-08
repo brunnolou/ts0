@@ -14,12 +14,12 @@ function selectionBehavior(
   context: PrimitiveContext<NativeProps, NativeState, string>,
   spec: SelectionSpec,
   change: (key: string, value: string[], why: Why) => boolean,
+  readState: () => NativeState,
   selectable: (key: string) => boolean,
   accept: (next: string[]) => boolean
 ) {
   let outcome: { accepted: boolean } | undefined
-  const order = () =>
-    strings(context.store.get()[spec.order], "selection order")
+  const order = () => strings(readState()[spec.order], "selection order")
   function set(value: string[], why: Why) {
     const accepted = accept(value) && change(spec.key, value, why)
     if (outcome) {
