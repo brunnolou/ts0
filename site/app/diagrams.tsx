@@ -239,91 +239,67 @@ function ExplodedDiagram() {
   )
 }
 
-const buildings = [
-  { name: "core", x: 12, y: 12, w: 104, d: 90, h: 50 },
-  { name: "react", x: 135, y: 12, w: 96, d: 90, h: 32 },
-  { name: "dom", x: 12, y: 121, w: 104, d: 84, h: 26 },
-  { name: "style", x: 135, y: 121, w: 96, d: 84, h: 18 },
+// Back pair, center, front pair in the plate's coordinates.
+const packageTiles = [
+  { name: "ai", x: 116, y: 16 },
+  { name: "react", x: 16, y: 116 },
+  { name: "core", x: 116, y: 116 },
+  { name: "dom", x: 116, y: 216 },
+  { name: "style", x: 216, y: 116 },
 ]
 
 function PackagePlan() {
-  const ox = 250,
-    oy = 96
+  const originX = 340
+  const originY = 20
+  const baseSize = 320
+  const baseHeight = 8
+  const tileSize = 88
   return (
     <svg
-      viewBox="0 0 540 358"
+      viewBox="0 0 680 360"
       role="img"
       aria-labelledby="package-plan-title package-plan-desc"
       className="h-auto w-full"
     >
       <title id="package-plan-title">Five ts0 packages</title>
       <desc id="package-plan-desc">
-        Core runs guest source, React streams views, DOM scopes patches, and
-        Style validates CSS. AI is an optional adapter for Core and React.
+        Core runs guest source, surrounded by React for streaming views, DOM for
+        scoped patches, Style for validated CSS, and AI for AI SDK tools.
       </desc>
-      <Plate x={ox} y={oy} width={244} depth={218} height={8}>
-        <path
-          d="M0 111h244M125 0v218"
-          className="stroke-muted"
-          fill="none"
-          strokeDasharray="3 3"
-        />
-      </Plate>
-      {buildings.map(({ x, y, w, d, h, name }, i) => (
-        <Plate
-          key={name}
-          x={ox + x - y}
-          y={oy + (x + y) / 2 - 8}
-          width={w}
-          depth={d}
-          height={h}
-          tone={i === 0 ? "accent" : undefined}
-        >
-          <rect x="4" y="4" width={w - 8} height={d - 8} fill="none" />
-          <text
-            x={w / 2}
-            y={d / 2 + 6}
-            textAnchor="middle"
-            stroke="none"
-            fill="currentColor"
-            className="font-mono text-[15px] font-bold"
-          >
-            <BrandSvgText>{name}</BrandSvgText>
-          </text>
-          {Array.from({ length: 6 }, (_, j) => (
-            <path key={j} d={`M${9 + j * 4} ${d - 14}v5`} />
-          ))}
-        </Plate>
-      ))}
-      <path
-        d="M317 85l-46 21m91-20 23 30"
-        fill="none"
-        strokeDasharray="3 3"
-        className="stroke-muted"
+      <Plate
+        x={originX}
+        y={originY}
+        width={baseSize}
+        depth={baseSize}
+        height={baseHeight}
       />
-      <Plate x={327} y={31} width={103} depth={67} height={16}>
-        <rect x="4" y="4" width="95" height="59" fill="none" />
-        <text
-          x="51.5"
-          y="29"
-          textAnchor="middle"
-          stroke="none"
-          fill="currentColor"
-          className="font-mono text-[15px] font-bold"
-        >
-          ai
-        </text>
-        <text
-          x="51.5"
-          y="47"
-          textAnchor="middle"
-          stroke="none"
-          fill="currentColor"
-          className="font-mono text-[10px]"
-        >
-          optional
-        </text>
-      </Plate>
+      {packageTiles.map(({ name, x, y }) => {
+        const core = name === "core"
+        const height = core ? 40 : 20
+        const tileX = originX + x - y
+        const tileY = originY + (x + y) / 2 - baseHeight
+        return (
+          <g key={name}>
+            <Plate
+              x={tileX}
+              y={tileY}
+              width={tileSize}
+              depth={tileSize}
+              height={height}
+              tone={core ? "accent" : undefined}
+            />
+            <text
+              x={tileX}
+              y={tileY - height + tileSize / 2}
+              textAnchor="middle"
+              dominantBaseline="central"
+              className={`text-[28px] font-semibold ${core ? "fill-brand-ink" : "fill-ink"}`}
+            >
+              {name}
+            </text>
+          </g>
+        )
+      })}
     </svg>
   )
 }
