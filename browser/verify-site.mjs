@@ -1620,13 +1620,29 @@ try {
   assert.deepEqual(await order(), initialOrder)
 
   await docs.scrollIntoViewIfNeeded()
+  const listBounds = await queue.boundingBox()
   const from = await docs.boundingBox()
   const to = await tests.boundingBox()
-  assert(from && to)
+  assert(listBounds && from && to)
   await page.mouse.move(from.x + 12, from.y + from.height / 2)
   await page.mouse.down()
   await page.mouse.move(to.x + 12, to.y + 3, { steps: 8 })
+  await page.locator("[data-drag-preview]").waitFor()
+  const midRects = await queue.getByRole("option").evaluateAll((rows) =>
+    rows.map((row) => {
+      const rect = row.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    })
+  )
+  for (const rect of midRects) {
+    assert(
+      rect.top >= listBounds.y - 2 &&
+        rect.bottom <= listBounds.y + listBounds.height + 2,
+      "Dragged row jumped outside the priority queue bounds"
+    )
+  }
   await page.mouse.up()
+  assert.equal(await page.locator("[data-drag-preview]").count(), 0)
   await queueDemo
     .getByText("Order updated · Undo available.", { exact: true })
     .waitFor()

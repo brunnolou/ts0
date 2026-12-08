@@ -13,10 +13,10 @@ import {
   type ReorderReason,
 } from "@ui-sdk/core"
 import { createParts } from "@ui-sdk/react/primitive"
-import { Children, isValidElement, useId, type ReactNode } from "react"
+import { Children, isValidElement, useId, useMemo, type ReactNode } from "react"
 
 type ReorderOptions = {
-  value: readonly string[]
+  value: string[]
   onValueChange: (
     value: string[],
     details: ChangeDetails<ReorderReason>
@@ -28,17 +28,19 @@ const priorityReorderPrimitive = definePrimitive({
   options: { value: "value", onValueChange: "callback" },
   controlled: ["value"],
   state: (options: ReorderOptions) => ({
-    value: [...options.value],
+    value: options.value,
     moving: null as ReorderDraft | null,
     focused: null as string | null,
   }),
-  sync: (options) => ({ value: [...options.value] }),
+  sync: (options) => ({ value: options.value }),
   api: (context) => {
     const change = createChange(context)
     const reorder = createReorder(context, {
       slot: "item",
       key: "value",
       draft: "moving",
+      preview: true,
+      createAutoScroll: false,
       set: (value, details) => change("value", value, details),
     })
     const focus = createRovingFocus(context, { slot: "item", key: "focused" })
@@ -104,13 +106,16 @@ const reorderParts = createParts(priorityReorderPrimitive, {
 function PriorityReorder({
   instructions,
   children,
+  value,
   ...props
-}: ReorderOptions & {
+}: Omit<ReorderOptions, "value"> & {
+  value: readonly string[]
   instructions: string
   children?: ReactNode
   "aria-label": string
 }) {
   const id = useId()
+  const stableValue = useMemo(() => [...value], [value])
   const items = new Map(
     Children.toArray(children).flatMap((child) =>
       isValidElement<{ value: string }>(child)
@@ -125,6 +130,7 @@ function PriorityReorder({
       </p>
       <reorderParts.Root
         {...props}
+        value={stableValue}
         aria-describedby={id}
         className="col-span-full row-start-3 grid gap-1"
       >
@@ -145,7 +151,7 @@ function PriorityItem({
     <reorderParts.Item
       value={value}
       data-value={value}
-      className="group relative flex min-w-0 cursor-grab touch-none items-center gap-2 border border-rule bg-paper px-2 py-2 text-sm select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent aria-selected:border-accent aria-selected:bg-brand/15 aria-selected:ring-1 aria-selected:ring-accent data-dragging:z-10 data-dragging:translate-x-(--drag-x) data-dragging:translate-y-(--drag-y) [&>span:first-of-type]:shrink-0 [&>span:first-of-type]:font-mono [&>span:first-of-type]:text-xs [&>span:first-of-type]:text-muted sm:px-3"
+      className="group relative flex min-w-0 cursor-grab touch-none items-center gap-2 border border-rule bg-paper px-2 py-2 text-sm select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent aria-selected:border-accent aria-selected:bg-brand/15 aria-selected:ring-1 aria-selected:ring-accent data-dragging:border-dashed data-dragging:border-accent data-dragging:bg-brand/10 data-dragging:opacity-55 [&>span:first-of-type]:shrink-0 [&>span:first-of-type]:font-mono [&>span:first-of-type]:text-xs [&>span:first-of-type]:text-muted sm:px-3"
     >
       <i
         aria-hidden="true"

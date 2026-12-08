@@ -177,7 +177,7 @@ const priorityHost = `const priorityReorderPrimitive = definePrimitive({
   api: (context) => {
     const change = createChange(context)
     const reorder = createReorder(context, {
-      slot: "item", key: "value", draft: "moving",
+      slot: "item", key: "value", draft: "moving", preview: true,
       set: (value, details) => change("value", value, details),
     })
     const focus = createRovingFocus(context, {
