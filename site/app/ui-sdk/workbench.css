@@ -45,7 +45,11 @@
 
   .ui-sdk-preview [role="gridcell"],
   .ui-sdk-preview [role="option"] {
-    @apply cursor-pointer border border-rule bg-face px-2 py-2 text-center font-mono text-sm hover:border-accent;
+    @apply cursor-pointer border border-rule bg-face px-2 py-2 text-center font-mono text-sm;
+  }
+
+  .ui-sdk-preview [role="gridcell"] {
+    @apply hover:border-accent;
   }
 
   .ui-sdk-preview [role="gridcell"][aria-disabled="true"] {
@@ -76,6 +80,6 @@
   }
 
   .ui-sdk-preview [role="option"][data-pinned] {
-    @apply cursor-default text-muted;
+    @apply cursor-default opacity-60;
   }
 }
