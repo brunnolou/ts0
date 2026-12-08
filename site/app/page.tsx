@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { BrandText } from "./brand"
 import { Runtime } from "./runtime"
 import { Safety } from "./safety"
@@ -16,6 +18,62 @@ import { PackageHighlights } from "./package-highlights"
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
 const sectionTitle =
   "text-[clamp(2.15rem,4.2vw,4.6rem)] font-normal leading-[1.03] tracking-[-.04em]"
+
+function ClaimNote({
+  children,
+  description,
+  label,
+}: {
+  children?: ReactNode
+  description: string
+  label?: string
+}) {
+  return (
+    <Tooltip toggleable type="description">
+      <TooltipTrigger
+        aria-label={label}
+        className="inline-flex h-6 min-w-6 cursor-help items-center justify-center gap-1 border-0 bg-transparent p-0 text-sm font-medium text-ink hover:bg-transparent hover:text-accent"
+      >
+        {children}
+        <span aria-hidden="true" className="text-accent">
+          *
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-60 rounded-none border border-ink/60 bg-ink px-3 py-2 text-xs leading-relaxed text-paper">
+        {description}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+const zeroClaims = [
+  [
+    "eval",
+    <>
+      Zero <code>eval</code>
+    </>,
+  ],
+  ["iframes", "Zero iframes"],
+  ["dependencies", "Zero core dependencies"],
+  [
+    "escapes",
+    <ClaimNote description="Zero escapes found so far">Zero escapes</ClaimNote>,
+  ],
+  [
+    "leakage",
+    <span className="inline-flex items-center">
+      <a href="#safety" className="text-accent underline underline-offset-4">
+        Zero leakage
+      </a>
+      <ClaimNote
+        label="About Zero leakage"
+        description="No host objects leaked in testing (side channels were outside the review’s scope)"
+      />
+    </span>,
+  ],
+  ["wasm", "Zero WASM"],
+  ["infrastructure", "Zero VM infrastructure"],
+] as const
 
 const features = [
   {
@@ -158,23 +216,17 @@ export default function Home() {
           <div className={`${margin} relative border-x border-rule`}>
             <Cross />
             <Cross side="right" />
-            <ul className="flex flex-wrap gap-x-6 gap-y-2 px-[clamp(1rem,2.4vw,2.8rem)] py-4 text-sm font-medium">
-              {[
-                <>
-                  Zero <code>eval</code>.
-                </>,
-                "Zero iframes.",
-                "Zero core dependencies.",
-                "Zero access to host globals.",
-                "Zero WASM.",
-                "Zero VM infrastructure.",
-              ].map((item, index) => (
-                <li key={index} className="flex items-center gap-2">
+            <ul
+              aria-label="Runtime highlights"
+              className="flex flex-wrap gap-x-6 gap-y-2 px-[clamp(1rem,2.4vw,2.8rem)] py-4 text-sm font-medium"
+            >
+              {zeroClaims.map(([name, item]) => (
+                <li key={name} className="flex items-center gap-2">
                   <span
                     aria-hidden="true"
                     className="size-1.5 shrink-0 bg-accent"
                   />
-                  <span>{item}</span>
+                  {item}
                 </li>
               ))}
             </ul>
