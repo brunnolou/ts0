@@ -881,6 +881,35 @@ try {
     "pnpm add @ts0/core"
   )
 
+  const packageRows = page.locator("#packages a[data-package-for]")
+  const highlightedTile = page.locator("#packages svg [data-highlighted]")
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    for (const row of await packageRows.all()) {
+      const id = await row.getAttribute("data-package-for")
+      const roof = page.locator(`#${id} > polygon:last-of-type`)
+      const fill = () => roof.evaluate((el) => getComputedStyle(el).fill)
+      const inactive = await fill()
+      await row.hover()
+      assert.equal(await highlightedTile.getAttribute("id"), id)
+      assert.notEqual(
+        await fill(),
+        inactive,
+        `Highlight fill in ${colorScheme}`
+      )
+      await page.locator("#packages h2").hover()
+      assert.equal(await highlightedTile.count(), 0)
+      assert.equal(await fill(), inactive)
+    }
+  }
+  await packageRows.nth(1).focus()
+  await page.keyboard.press("Shift+Tab")
+  assert.equal(
+    await highlightedTile.getAttribute("id"),
+    await packageRows.first().getAttribute("data-package-for")
+  )
+  await page.emulateMedia({ colorScheme: null })
+
   const systemDark = await browser.newPage({
     javaScriptEnabled: false,
     colorScheme: "dark",

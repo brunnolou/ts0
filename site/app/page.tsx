@@ -9,6 +9,7 @@ import { exampleData } from "./examples"
 import { syntaxLines } from "./syntax"
 import { Lab } from "./lab"
 import { packageData } from "./packages"
+import { PackageHighlights } from "./package-highlights"
 
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
 const sectionTitle =
@@ -348,7 +349,7 @@ export default function Home() {
             <code>@ts0/dom</code> for malleable UI, and <code>@ts0/ai</code> to
             hand your model ready-to-use AI SDK tools.
           </p>
-          <div className="mt-8 grid items-stretch border border-rule lg:grid-cols-[.9fr_1.1fr]">
+          <PackageHighlights>
             <div className="canvas-dots flex items-center border-b border-rule lg:border-r lg:border-b-0">
               <PackagePlan packages={packages} />
             </div>
@@ -361,6 +362,7 @@ export default function Home() {
                 <a
                   href={p.href}
                   key={p.name}
+                  data-package-for={`package-tile-${p.name}`}
                   className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 border-b border-rule px-4 py-3 last:border-0 hover:bg-face sm:px-6"
                 >
                   <div className="flex flex-wrap items-baseline gap-2">
@@ -380,7 +382,7 @@ export default function Home() {
                 </a>
               ))}
             </div>
-          </div>
+          </PackageHighlights>
           <p className="mt-3 text-xs leading-relaxed text-muted">
             Block volume represents incremental gzip-9 size. Measurements
             exclude dependencies and use minified browser ESM targeting ES2022.

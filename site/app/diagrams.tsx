@@ -8,6 +8,7 @@ type PlateProps = {
   width: number
   depth: number
   height: number
+  id?: string
   tone?: "accent" | "runtime"
   children?: ReactNode
 }
@@ -18,6 +19,7 @@ function Plate({
   width: w,
   depth: d,
   height: h,
+  id,
   tone,
   children,
 }: PlateProps) {
@@ -35,9 +37,10 @@ function Plate({
         : ["fill-shade", "fill-edge", "fill-face"]
   return (
     <g
+      id={id}
       strokeLinejoin="round"
       strokeWidth="1.25"
-      className={tone ? "stroke-accent" : "stroke-ink"}
+      className={`${tone ? "stroke-accent" : "stroke-ink"}${id ? " data-highlighted:package-tile-highlight" : ""}`}
     >
       <polygon
         points={[e, c, corner(w, d), corner(0, d)].join(" ")}
@@ -286,6 +289,7 @@ function PackagePlan({ packages }: { packages: readonly BundleSize[] }) {
         return (
           <Plate
             key={name}
+            id={`package-tile-${name}`}
             x={x - y}
             y={(x + y) / 2}
             width={width}
