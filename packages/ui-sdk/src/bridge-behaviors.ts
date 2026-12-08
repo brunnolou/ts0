@@ -59,6 +59,7 @@ type ReorderSpec = {
   key: string
   disabled: boolean
   accept: boolean
+  preview: boolean
 }
 
 type BehaviorSpecs = {
@@ -187,13 +188,20 @@ function behaviorSpecs(
         accept: callback(o.accept, "selection.accept"),
       }
     } else {
-      const o = fields(options, kind, ["slot", "key", "disabled", "accept"])
+      const o = fields(options, kind, [
+        "slot",
+        "key",
+        "disabled",
+        "accept",
+        "preview",
+      ])
       behaviors.reorder = {
         name,
         slot: slot(o.slot, kind),
         key: listKey(o.key, "reorder.key"),
         disabled: callback(o.disabled, "disabled"),
         accept: callback(o.accept, "reorder.accept"),
+        preview: optionalBoolean(o.preview, false, "reorder.preview"),
       }
     }
   }

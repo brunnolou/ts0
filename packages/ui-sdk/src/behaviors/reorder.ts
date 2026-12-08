@@ -21,6 +21,8 @@ function reorderBehavior(
     slot: spec.slot,
     key: spec.key,
     draft: "reorderDraft",
+    preview: spec.preview,
+    createAutoScroll: false,
     disabled,
     set: (value, why) => accept(value) && change(spec.key, value, why),
   })

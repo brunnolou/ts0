@@ -147,7 +147,7 @@ export const priorities = () => definePrimitive({
   state: options => ({ value: options.value ?? values }),
   api: context => {
     const reorder = createReorder(context, {
-      slot: "item", key: "value",
+      slot: "item", key: "value", preview: true,
       disabled: (state, item) => item.key === "P0",
       accept: (state, next) => next[0] === "P0",
     })
@@ -166,6 +166,7 @@ export const priorities = () => definePrimitive({
       attrs: (state, { key }) => ({
         role: "option",
         "aria-selected": String(state.reorderDraft?.key === key),
+        "data-dragging": state.reorderDraft?.pointer && state.reorderDraft.key === key ? "" : undefined,
         "data-pinned": key === "P0" ? "" : undefined,
         style: css({ "--priority-order": (state.reorderDraft?.order ?? state.value).indexOf(key) }),
       }),

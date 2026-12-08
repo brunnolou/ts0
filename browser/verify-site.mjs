@@ -499,19 +499,49 @@ async function verifyUiSdk(page) {
   assert.deepEqual(await order(), ["P0", "P2", "P1"])
 
   await reset.click()
-  await priority("P1").scrollIntoViewIfNeeded()
-  const first = await priority("P1").boundingBox()
-  const second = await priority("P2").boundingBox()
-  assert(first && second)
-  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(
-    second.x + second.width / 2,
-    second.y + second.height - 2,
-    { steps: 10 }
-  )
-  await page.mouse.up()
-  assert.deepEqual(await order(), ["P0", "P2", "P1"])
+  const queue = preview.getByRole("listbox", { name: "Priority" })
+  const dragPreview = page.locator("[data-drag-preview]")
+  const position = (el) =>
+    el.getBoundingClientRect().top -
+    el.closest('[role="listbox"]').getBoundingClientRect().top
+  for (const [offset, expected] of [
+    [2, ["P0", "P2", "P1"]],
+    [-2, ["P0", "P1", "P2"]],
+  ]) {
+    const moving = priority("P1")
+    await queue.scrollIntoViewIfNeeded()
+    const from = await moving.boundingBox()
+    const neighbor = priority("P2")
+    const target = await neighbor.boundingBox()
+    assert(from && target)
+    const destination = await neighbor.evaluate(position)
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(
+      target.x + target.width / 2,
+      target.y + target.height / 2 + offset,
+      { steps: 10 }
+    )
+    await dragPreview.waitFor()
+    await page.waitForFunction(
+      ({ row, destination }) => {
+        const list = row.closest('[role="listbox"]')
+        return (
+          row.getBoundingClientRect().top - list.getBoundingClientRect().top ===
+          destination
+        )
+      },
+      { row: await moving.elementHandle(), destination }
+    )
+    await page.mouse.up()
+    await dragPreview.waitFor({ state: "detached" })
+    assert.deepEqual(await order(), expected)
+    assert.equal(
+      await moving.evaluate(position),
+      destination,
+      `Drop position at ${offset}`
+    )
+  }
 
   await reset.click()
   await act('move("P1", 2)', true)

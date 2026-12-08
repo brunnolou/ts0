@@ -68,8 +68,11 @@
   }
 
   .ui-sdk-preview [role="option"][aria-selected="true"] {
-    @apply relative z-10 cursor-grabbing;
-    transform: translate(var(--drag-x, 0px), var(--drag-y, 0px));
+    @apply cursor-grabbing;
+  }
+
+  .ui-sdk-preview [role="option"][data-dragging] {
+    @apply border-dashed opacity-55;
   }
 
   .ui-sdk-preview [role="option"][data-pinned] {

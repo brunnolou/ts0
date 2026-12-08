@@ -229,7 +229,7 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. A
 | [`@ts0/core`](packages/core/README.md)                        |           38,061 B |         38,061 B |
 | [`@ts0/core/async (call)`](packages/core/README.md)           |           39,107 B |         39,181 B |
 | [`@ts0/core/async (call + durable)`](packages/core/README.md) |           17,310 B |         42,298 B |
-| [`@ts0/ui-sdk`](packages/ui-sdk/README.md)                    |           23,167 B |         69,174 B |
+| [`@ts0/ui-sdk`](packages/ui-sdk/README.md)                    |           23,205 B |         69,212 B |
 | [`@ts0/react`](packages/react/README.md)                      |           15,489 B |         56,394 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,175 B |          8,175 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,449 B |          5,449 B |

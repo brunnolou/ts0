@@ -3871,6 +3871,7 @@
       "    key: string;",
       "    disabled: boolean;",
       "    accept: boolean;",
+      "    preview: boolean;",
       "};",
       "type RovingSpec = {",
       "    name: string;",
