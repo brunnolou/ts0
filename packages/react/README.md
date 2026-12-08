@@ -569,6 +569,162 @@ section again each time it suspends, at most 64 times per section. A section
 that throws a 65th distinct thenable fails with `SUSPENSION_LIMIT`. Load the
 data before rendering, or have one import return many keys at once.
 
+### On-demand reads without blocking siblings
+
+Throwing a promise suspends the whole `Ts0View` evaluation and is unavailable
+in stateful views or `streamTsxView` preview frames. When a view needs
+independent reads that do not block sibling branches, register one `Request`
+component in the catalog and pass a small shared guest module (`reads`) that
+wraps it in a render-function `<Query>` component.
+
+**Shared guest module (`reads`)**
+
+```tsx
+export function queries(results) {
+  return ({ query, fallback, error, children }) => {
+    const entry = results[query]
+    if (entry === undefined) {
+      return <Request query={query}>{fallback ?? <Skeleton />}</Request>
+    }
+    if (entry === null) {
+      return error ?? "Unavailable"
+    }
+    return children(entry.value)
+  }
+}
+```
+
+**Guest (`View.ts0.tsx`)**
+
+```tsx
+import { queries } from "reads"
+
+export function View(results) {
+  const Query = queries(results)
+  return (
+    <>
+      <Query query="sales">{(sales) => <SalesPanel data={sales} />}</Query>
+      <Query query="alerts" fallback={<AlertsSkeleton />}>
+        {(alerts) => <AlertsPanel data={alerts} />}
+      </Query>
+    </>
+  )
+}
+```
+
+**Host (React + TanStack Query)**
+
+```tsx
+import { createContext, useContext, type ReactNode } from "react"
+import { useQueries, useQuery } from "@tanstack/react-query"
+import {
+  defineCatalog,
+  prop,
+  renderTree,
+  streamTsxView,
+  Ts0View,
+  type CompiledTsxView,
+} from "@ts0/react"
+
+const QUERIES = ["sales", "alerts"] as const
+type QueryKey = (typeof QUERIES)[number]
+
+async function fetchQueryData(query: QueryKey, signal?: AbortSignal) {
+  const response = await fetch(`/api/${query}`, { signal })
+  if (!response.ok) {
+    throw new Error(`Could not load ${query}.`)
+  }
+  return response.json()
+}
+
+const catalogConfig = {
+  components: {
+    Skeleton: {},
+    Request: {
+      children: true,
+      props: { query: prop.enum(QUERIES) },
+    },
+    // ...remaining UI catalog components
+  },
+} as const
+const catalog = defineCatalog(catalogConfig)
+
+const RequestsEnabled = createContext(false)
+
+function Request({
+  query,
+  children,
+}: {
+  query: QueryKey
+  children?: ReactNode
+}) {
+  const enabled = useContext(RequestsEnabled)
+  useQuery({
+    queryKey: [query],
+    queryFn: ({ signal }) => fetchQueryData(query, signal),
+    enabled,
+  })
+  return children
+}
+
+const components = { ...ui, Request }
+
+function LiveView({ view }: { view: CompiledTsxView<typeof catalogConfig> }) {
+  const results = useQueries({
+    queries: QUERIES.map((key) => ({
+      queryKey: [key],
+      queryFn: ({ signal }) => fetchQueryData(key, signal),
+      enabled: false,
+    })),
+    combine: (states) => {
+      const entries: Record<string, { value: unknown } | null> = {}
+      QUERIES.forEach((key, index) => {
+        if (states[index].status === "success") {
+          entries[key] = { value: states[index].data }
+        } else if (states[index].status === "error") {
+          entries[key] = null
+        }
+      })
+      return entries
+    },
+  })
+
+  return (
+    <RequestsEnabled value={true}>
+      <Ts0View view={view} data={results} components={components} />
+    </RequestsEnabled>
+  )
+}
+
+// During streaming: frames render outside RequestsEnabled (0 fetches).
+// Mount <LiveView view={view} /> once the final view event arrives.
+for await (const event of streamTsxView(chunks, {
+  catalog,
+  modules: { reads: readsSource },
+  data: {},
+  pending: "Skeleton",
+})) {
+  if (event.type === "frame") {
+    setPreview(renderTree(event.tree, components))
+  } else if (event.type === "view") {
+    setView(event.view)
+  }
+}
+```
+
+Encode each result entry as `undefined` (pending), `null` (failed), or
+`{ value }` (ready, preserving `0`, `false`, `""`, and `null`). Because
+`<Request>` is an ordinary catalog tag and `useQueries` starts with
+`enabled: false`:
+
+- All missing siblings mount in the same commit and start in parallel without
+  `<Suspense>`.
+- In `streamTsxView`, preview `frame` trees render outside `RequestsEnabled`,
+  so `Request` stays disabled until `<LiveView>` mounts the final `view`.
+- Unlisted query names fail catalog admission before any read starts.
+- Stateful views (`initialState` + `reducer`) keep their state as results
+  settle under the same compiled `view`.
+
 ## Streaming
 
 Supply an iterable or async iterable of text chunks, or a function that takes
