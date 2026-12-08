@@ -9,7 +9,9 @@ import { collectGuestFonts } from "./guest-fonts"
 import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
-import { carryInspections } from "./story-elements"
+import { carryInspections, fileElements } from "./story-elements"
+import { applyElementEdit } from "./story-source"
+import type { ElementEdit } from "./story-source"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
 
@@ -30,8 +32,16 @@ type StoryFiles = {
   readonly source: string
   readonly moduleSources: StoryModules
 }
+type StoryMatchEdit = {
+  old_string: string
+  new_string: string
+  replace_all?: boolean
+  module?: string
+}
 type StoryChange =
-  { source: string } | { find: string; replace: string; module?: string }
+  | { source: string }
+  | StoryMatchEdit
+  | { element: ElementEdit; module?: string }
 type StoryFrame = {
   readonly tree: StoryTree
   readonly css: string
@@ -242,6 +252,13 @@ function storyFailure(code: string, message: string): StoryFailure {
   return { ok: false, error: { code, message, line: null, column: null } }
 }
 
+function unknownStoryModule({ moduleSources }: StoryFiles, module: string) {
+  return storyFailure(
+    "MODULE_NOT_FOUND",
+    `No story module named "${module}". Available modules: ${Object.keys(moduleSources).join(", ") || "none"}.`
+  )
+}
+
 function staleStorySource() {
   return storyFailure(
     "STALE_SOURCE",
@@ -271,9 +288,9 @@ async function createStory(
   }
   let initialTree = savedState === undefined ? snapshot.tree : undefined
   // The files the model last read or wrote. Another change makes them stale.
-  let seen: StoryFiles | undefined = saved?.stale
+  let seen: (StoryFiles & { full: boolean }) | undefined = saved?.stale
     ? undefined
-    : { source, moduleSources: initialModules }
+    : { source, moduleSources: initialModules, full: saved !== undefined }
   const listeners = new Set<() => void>()
   let pending = Promise.resolve()
 
@@ -417,7 +434,9 @@ async function createStory(
               {
                 ...revisionSources(nextSource, moduleSources),
                 state: next.state,
-                ...edit?.assistant,
+                ...(edit?.assistant?.message !== undefined && {
+                  message: edit.assistant.message,
+                }),
               },
             ],
             at + 1
@@ -425,7 +444,11 @@ async function createStory(
           view = nextView
           initialTree = kept ? undefined : next.tree
           if (edit?.assistant) {
-            seen = { source: next.source, moduleSources: next.moduleSources }
+            seen = {
+              source: next.source,
+              moduleSources: next.moduleSources,
+              full: !stale(true),
+            }
           }
           publish({ ...next, changes, history }, edit?.direct)
           return kept ? { ok: true, kept } : { ok: true }
@@ -455,41 +478,83 @@ async function createStory(
         )
   }
 
-  function stale() {
+  function stale(requireFull = false) {
     return (
-      seen?.source !== snapshot.source ||
-      !sameModules(seen.moduleSources, snapshot.moduleSources)
+      seen === undefined ||
+      seen.source !== snapshot.source ||
+      !sameModules(seen.moduleSources, snapshot.moduleSources) ||
+      (requireFull && !seen.full)
     )
   }
 
+  function readForModel(full = true) {
+    seen = {
+      source: snapshot.source,
+      moduleSources: snapshot.moduleSources,
+      full: full || !stale(true),
+    }
+    return snapshot
+  }
+
   function prepareAssistant(change: StoryChange, message?: string) {
-    if (stale()) {
+    if (stale("source" in change)) {
       return staleStorySource()
     }
-    const edit = { assistant: { message } }
+    const assistant = { message }
     if ("source" in change) {
-      return prepareFile(change.source, undefined, edit)
+      return prepareFile(change.source, undefined, { assistant })
     }
-    const { find, replace, module } = change
+    const { module } = change
     const source = sourceAt(snapshot, module)
     if (source === undefined) {
-      return storyFailure(
-        "UNKNOWN_MODULE",
-        `No story module named "${module}".`
-      )
+      return unknownStoryModule(snapshot, module!)
     }
-    const index = source.indexOf(find)
-    if (!find || index < 0 || source.indexOf(find, index + 1) >= 0) {
+    if ("element" in change) {
+      try {
+        const applied = applyElementEdit(
+          source,
+          change.element,
+          fileElements(snapshot, module)
+        )
+        if (!applied.ok) {
+          return storyFailure(applied.code, applied.message)
+        }
+        if (applied.edit.source === source) {
+          return storyFailure(
+            "EDIT_NOOP",
+            "The JSX edit leaves the source unchanged."
+          )
+        }
+        return prepareFile(applied.edit.source, module, {
+          assistant,
+          direct: { module, edit: applied.edit },
+        })
+      } catch (error) {
+        return {
+          ok: false as const,
+          error: describeError(error, snapshot.metrics),
+        }
+      }
+    }
+    const { old_string, new_string, replace_all } = change
+    const index = source.indexOf(old_string)
+    if (
+      !old_string ||
+      old_string === new_string ||
+      index < 0 ||
+      (!replace_all && source.indexOf(old_string, index + 1) >= 0)
+    ) {
       return storyFailure(
         "EDIT_MATCH",
-        "Find must match one exact, nonempty span in the current source."
+        "old_string must match a nonempty span and differ from new_string. Use a unique span or set replace_all."
       )
     }
-    return prepareFile(
-      source.slice(0, index) + replace + source.slice(index + find.length),
-      module,
-      edit
-    )
+    const next = replace_all
+      ? source.split(old_string).join(new_string)
+      : source.slice(0, index) +
+        new_string +
+        source.slice(index + old_string.length)
+    return prepareFile(next, module, { assistant })
   }
 
   function applyAssistant(change: StoryChange, message?: string) {
@@ -680,12 +745,12 @@ async function createStory(
         listeners.delete(listener)
       }
     },
-    // Read the source for the model, which makes it current again.
-    readForModel() {
-      seen = { source: snapshot.source, moduleSources: snapshot.moduleSources }
-      return snapshot
+    readForModel,
+    markSelectionSeen(revision: number) {
+      if (snapshot.revision === revision) {
+        readForModel(false)
+      }
     },
-    // Whether the source changed since the model last read or wrote it.
     stale,
     write,
     writeFile,
@@ -701,8 +766,11 @@ async function createStory(
     writeFromAssistant(nextSource: string, message?: string) {
       return applyAssistant({ source: nextSource }, message)
     },
-    edit(find: string, replace: string, message?: string, module?: string) {
-      return applyAssistant({ find, replace, module }, message)
+    edit(input: StoryMatchEdit, message?: string) {
+      return applyAssistant(input, message)
+    },
+    editElement(element: ElementEdit, message?: string, module?: string) {
+      return applyAssistant({ element, module }, message)
     },
     propose(change: StoryChange, message: string) {
       return enqueue<StoryProposal | StoryFailure>(async () => {
@@ -748,6 +816,7 @@ export {
   sourceAt,
   staleStorySource,
   storyFailure,
+  unknownStoryModule,
 }
 export type {
   Story,

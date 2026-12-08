@@ -120,14 +120,14 @@ describe("guest SVG", () => {
     const story = await createStory()
     expect(
       await executeTool(story, "edit_story", {
-        find: "// Sections, in reading order.",
-        replace: slopeChart,
+        old_string: "// Sections, in reading order.",
+        new_string: slopeChart,
       })
     ).toMatchObject({ ok: true })
     expect(
       await executeTool(story, "edit_story", {
-        find: "        </Stat>\n      </div>",
-        replace:
+        old_string: "        </Stat>\n      </div>",
+        new_string:
           '        </Stat>\n      </div>\n      <SlopeChart rows={zones.map((zone) => ({ zone, first: first[zone], last: last[zone] }))} from="first" to="last" />',
       })
     ).toMatchObject({ ok: true })

@@ -39,24 +39,56 @@ const guestStateGuidance = [
 ]
 
 const sourceText = z.string().max(100_000)
+const sourceLine = z.number().int().positive()
+const moduleSpecifier = z.string().optional()
 const toolDefinitions = {
   read_story: {
     description:
-      "Read the current accepted TSX source and any shared guest modules.",
-    inputSchema: z.strictObject({}),
+      "Read numbered lines of accepted TSX and its render budget. Pass declaration or offset/limit for a focused read, and module to read a shared guest module. Pass {} for all files before replacing the entry source.",
+    inputSchema: z.strictObject({
+      offset: sourceLine.optional(),
+      limit: sourceLine.optional(),
+      declaration: z.string().min(1).optional(),
+      module: moduleSpecifier,
+    }),
   },
   write_story: {
     description:
-      "Replace the TSX source. The preview renders it while you write, so follow the streaming order. An accepted write keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
+      "Replace View.ts0.tsx after a full read_story({}). The preview renders it while you write, so follow the streaming order. Accepted edits keep compatible interaction state.",
     inputSchema: z.strictObject({ source: sourceText }),
   },
   edit_story: {
     description:
-      "Replace one exact, unique span in View.ts0.tsx or a shared guest module. Pass the exact module specifier to edit a module. An accepted edit keeps compatible interaction state. On INVALID_CLASS, fix the proposal and retry. On STALE_SOURCE, read_story and adapt the change to the current source.",
+      "Replace an exact span in View.ts0.tsx or a shared guest module. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
     inputSchema: z.strictObject({
-      find: sourceText.min(1),
-      replace: sourceText,
-      module: z.string().optional(),
+      old_string: sourceText.min(1),
+      new_string: sourceText,
+      replace_all: z.boolean().optional(),
+      module: moduleSpecifier,
+    }),
+  },
+  edit_element: {
+    description:
+      "Edit an element at its opening tag's line and column. Column is required when the line has multiple opening tags. Pass the module specifier for a shared module. Use set_prop with prop and value, remove_prop with prop, set_text with text, rename with tag, replace with jsx, or remove with no additional fields.",
+    inputSchema: z.strictObject({
+      line: sourceLine,
+      column: sourceLine.optional(),
+      module: moduleSpecifier,
+      action: z.enum([
+        "set_prop",
+        "remove_prop",
+        "set_text",
+        "rename",
+        "replace",
+        "remove",
+      ]),
+      prop: sourceText.optional(),
+      value: z
+        .union([sourceText, z.number(), z.boolean(), z.null()])
+        .optional(),
+      text: sourceText.optional(),
+      tag: sourceText.optional(),
+      jsx: sourceText.optional(),
     }),
   },
   list_datasets: {

@@ -9,6 +9,7 @@ import { components } from "../src/components"
 import { datasets } from "../src/datasets"
 import { createStory, seedSource } from "../src/story"
 import type { StoryTree } from "../src/story"
+import { inspectElement } from "../src/story-elements"
 import { createStoryPreview, streamedWrite } from "../src/story-preview"
 import { executeTool } from "../src/story-tools"
 
@@ -123,6 +124,7 @@ describe("streamed report previews", () => {
     expect(published).not.toHaveBeenCalled()
     expect(dispatch).not.toHaveBeenCalled()
 
+    story.readForModel()
     expect(
       await executeTool(story, "write_story", { source: next })
     ).toMatchObject({ ok: true })
@@ -158,6 +160,7 @@ describe("streamed report previews", () => {
       error: { code: "INVALID_CLASS" },
     })
     expect(story.read()).toBe(accepted)
+    story.readForModel()
     const proposal = await story.propose({ source: next }, "Change the font")
     expect(proposal).toMatchObject({ ok: true, frame: { fonts: ["display"] } })
     if (proposal.ok) {
@@ -173,6 +176,7 @@ describe("streamed report previews", () => {
     const next = seedSource.replace("<h1 ", '<h1 data-x="1" ')
     await stream(preview, next)
     expect(preview.read()?.frame).toBeDefined()
+    story.readForModel()
     expect(
       await executeTool(story, "write_story", { source: next })
     ).toMatchObject({ ok: false })
@@ -264,23 +268,33 @@ describe("streamed report previews", () => {
 
 describe("selected element context", () => {
   it("attaches the selected source line and its component to the next message", async () => {
-    const { source, tree, sourceOf } = (await createStory()).read()
-    const table = findAll(tree, "DataTable")[0]
-    const selection = storySelection(source, sourceOf(table)!.line)
-    expect(selection).toEqual({
-      line: sourceOf(table)!.line,
-      text: "<DataTable",
+    const snapshot = (await createStory()).read()
+    const table = findAll(snapshot.tree, "DataTable")[0]
+    const point = snapshot.sourceOf(table)!
+    const { targets } = inspectElement(snapshot, point)!
+    const selection = storySelection(
+      snapshot,
+      targets.at(-1)!,
+      snapshot.revision
+    )
+    expect(selection).toMatchObject({
+      line: point.line,
       declaration: "DistrictLookup",
+      revision: snapshot.revision,
     })
+    expect(selection.text).toMatch(/^<DataTable/)
     const parts = userParts("Sort by canopy.", null, selection)
     expect(parts).toEqual([
       { type: "text", text: "Sort by canopy." },
       {
         type: "text",
-        text: `The user selected an element in the report. Line ${selection.line} in DistrictLookup of the current source creates it:\n<DataTable`,
+        text: expect.stringContaining(
+          `Selected <DataTable> at line ${point.line}, column ${point.column} in DistrictLookup.`
+        ),
       },
     ])
-    expect(source.split("\n")[selection.line - 1].trim()).toBe(selection.text)
+    expect(selection.context).toContain(`
+${point.line}| <DataTable`)
     expect(userParts("Sort by canopy.")).toEqual([parts[0]])
   })
 })

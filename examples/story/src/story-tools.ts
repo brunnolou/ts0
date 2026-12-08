@@ -2,8 +2,10 @@ import type { z } from "zod"
 import { listComponents } from "./catalog"
 import { describeDataset, listDatasets } from "./datasets"
 import { classRules } from "./guest-class-rules"
-import { storyFailure } from "./story"
+import { sourceAt, storyFailure, unknownStoryModule } from "./story"
 import type { Story, StoryChange, StoryResult } from "./story"
+import { sourceLines } from "./story-elements"
+import { numberLines, parseElementEdit, readSourceSlice } from "./story-source"
 import {
   guestComponentGuidance,
   guestStateGuidance,
@@ -23,10 +25,12 @@ function reportEdit(outcome: StoryResult) {
   }
 }
 
-type WriteTool = "edit_story" | "write_story"
+type WriteTool = "edit_story" | "edit_element" | "write_story"
 
 function isWriteTool(name: string): name is WriteTool {
-  return name === "edit_story" || name === "write_story"
+  return (
+    name === "edit_story" || name === "edit_element" || name === "write_story"
+  )
 }
 
 function runWrite<T>(
@@ -34,6 +38,17 @@ function runWrite<T>(
   input: unknown,
   apply: (data: StoryChange) => T
 ) {
+  if (name === "edit_element") {
+    const parsed = toolDefinitions[name].inputSchema.safeParse(input)
+    if (!parsed.success) {
+      return storyFailure("INVALID_TOOL_INPUT", parsed.error.message)
+    }
+    const { module, ...elementInput } = parsed.data
+    const result = parseElementEdit(elementInput)
+    return result.ok
+      ? apply({ element: result.edit, module })
+      : storyFailure(result.code, result.message)
+  }
   const parsed = toolDefinitions[name].inputSchema.safeParse(input)
   return parsed.success
     ? apply(parsed.data)
@@ -65,23 +80,47 @@ function executeTool(
   }
   switch (name) {
     case "read_story":
-      return run(toolDefinitions[name].inputSchema, () => {
-        const { source, metrics, modules, moduleSources } = story.readForModel()
+      return run(toolDefinitions[name].inputSchema, ({ module, ...input }) => {
+        const snapshot = story.read()
+        const source = sourceAt(snapshot, module)
+        if (source === undefined) {
+          return unknownStoryModule(snapshot, module!)
+        }
+        const { modules, moduleSources, metrics } = snapshot
+        const slice = readSourceSlice(source, input)
+        if (!slice.ok) {
+          return storyFailure(slice.code, slice.message)
+        }
+        const { ok, full, ...lines } = slice
+        const fullRead = full && module === undefined
+        story.readForModel(fullRead)
         return {
-          source,
+          ...lines,
           budget: metrics,
-          ...(modules.length > 0 && { modules: moduleSources }),
+          ...(modules.length > 0 && { availableModules: modules }),
+          ...(fullRead &&
+            modules.length > 0 && {
+              modules: Object.fromEntries(
+                modules.map((name) => [
+                  name,
+                  numberLines(sourceLines(moduleSources[name])),
+                ])
+              ),
+            }),
         }
       })
     case "write_story":
     case "edit_story":
-      return runWrite(name, input, async (data) =>
-        reportEdit(
-          await ("source" in data
-            ? story.writeFromAssistant(data.source, message)
-            : story.edit(data.find, data.replace, message, data.module))
-        )
-      )
+    case "edit_element":
+      return runWrite(name, input, async (data) => {
+        const result =
+          "source" in data
+            ? await story.writeFromAssistant(data.source, message)
+            : "element" in data
+              ? await story.editElement(data.element, message, data.module)
+              : await story.edit(data, message)
+        return reportEdit(result)
+      })
     case "list_datasets":
       return run(toolDefinitions[name].inputSchema, listDatasets)
     case "describe_dataset":

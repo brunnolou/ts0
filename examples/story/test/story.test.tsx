@@ -116,8 +116,8 @@ describe("Story Studio", () => {
     const heading = '<h3 className="text-[17px] [font-weight:650]">'
     expect(
       await executeTool(story, "edit_story", {
-        find: heading,
-        replace: '<h3 className="text-[19px] [font-weight:650]">',
+        old_string: heading,
+        new_string: '<h3 className="text-[19px] [font-weight:650]">',
       })
     ).toMatchObject({ ok: true })
     const { source, tree, changes, sourceOf } = story.read()
@@ -141,8 +141,8 @@ describe("Story Studio", () => {
     expect(find(story.read().tree, "Button")).toBeDefined()
     expect(
       await executeTool(story, "edit_story", {
-        find: "function Toggle(",
-        replace:
+        old_string: "function Toggle(",
+        new_string:
           'function Button({ children }) {\n  return <strong className="text-xs">{children}</strong>\n}\n\nfunction Toggle(',
       })
     ).toMatchObject({ ok: true })
@@ -158,6 +158,7 @@ describe("Story Studio", () => {
 
   it("accepts valid replacements and rejects invalid ones without changing the story", async () => {
     const story = await createStory()
+    story.readForModel()
     const next =
       "export const View = ({ datasets }) => <h1>An evening in the city · {datasets.milestones.length}</h1>"
     expect(await executeTool(story, "write_story", { source: next })).toEqual({
@@ -165,19 +166,26 @@ describe("Story Studio", () => {
       message: "Accepted. Interaction state was reset.",
     })
     expect(await executeTool(story, "read_story", {})).toEqual({
-      source: next,
+      content: `1| ${next}`,
+      startLine: 1,
+      endLine: 1,
+      totalLines: 1,
+      declarations: ["View:1-1"],
       budget: story.read().metrics,
     })
     expect(
       await executeTool(story, "edit_story", {
-        find: "An evening",
-        replace: "A summer",
+        old_string: "An evening",
+        new_string: "A summer",
       })
     ).toEqual({ ok: true, message: "Accepted. Interaction state was reset." })
     const accepted = story.read()
     expect(accepted.source).toContain("A summer")
     expect(
-      await executeTool(story, "edit_story", { find: "h1>An", replace: "" })
+      await executeTool(story, "edit_story", {
+        old_string: "h1>An",
+        new_string: "",
+      })
     ).toMatchObject({ ok: false, error: { code: "EDIT_MATCH" } })
     expect(
       await executeTool(story, "write_story", {
@@ -194,8 +202,8 @@ describe("Story Studio", () => {
     })
     expect(
       await executeTool(story, "edit_story", {
-        find: "<h1>",
-        replace: "<h1 className={42}>",
+        old_string: "<h1>",
+        new_string: "<h1 className={42}>",
       })
     ).toMatchObject({ ok: false })
     expect(
@@ -218,6 +226,7 @@ describe("Story Studio", () => {
       ...seed.state,
       zones: ["Harbor"],
     })
+    story.readForModel()
     const source = seed.source
       .replace("When the city can’t cool down", "A report after dusk")
       .replace("</h1>", "</h1><p>New introduction.</p>")
@@ -253,11 +262,12 @@ describe("Story Studio", () => {
       const line = section("Line chart")
       const scatter = section("Scatter chart")
       const source = `export const View = () => <article><header><h1>Hero</h1></header>${scatter}${line}${section("Summary")}</article>`
+      story.readForModel()
       expect(await story.writeFromAssistant(source)).toEqual({ ok: true })
       expect(
         await executeTool(story, "edit_story", {
-          find: scatter + line,
-          replace: line + scatter,
+          old_string: scatter + line,
+          new_string: line + scatter,
         })
       ).toMatchObject({ ok: true })
       const { tree, changes } = story.read()
@@ -282,6 +292,7 @@ describe("Story Studio", () => {
     const stable =
       "<section>First</section><section>Second</section><section>Third</section>"
     const moved = "<section>Moved</section>"
+    story.readForModel()
     expect(
       await story.writeFromAssistant(
         `export const View = () => <article>${stable}${moved}</article>`
@@ -289,8 +300,8 @@ describe("Story Studio", () => {
     ).toEqual({ ok: true })
     expect(
       await executeTool(story, "edit_story", {
-        find: stable + moved,
-        replace: moved + stable,
+        old_string: stable + moved,
+        new_string: moved + stable,
       })
     ).toMatchObject({ ok: true })
     const { tree, changes } = story.read()
@@ -314,8 +325,8 @@ describe("Story Studio", () => {
     const story = await createStory()
     const end = "      <Method />\n    </article>\n  )\n}\n"
     const result = await executeTool(story, "edit_story", {
-      find: end,
-      replace: `      <CoolingSites latest={latest} />
+      old_string: end,
+      new_string: `      <CoolingSites latest={latest} />
 ${end}
 function CoolingSites({ latest }) {
   return (
@@ -374,6 +385,7 @@ function CoolingSites({ latest }) {
     async (code, source) => {
       const story = await createStory()
       const accepted = story.read()
+      story.readForModel()
       const { peakMemory, maxMemory, fuelUsed, maxFuel } = accepted.metrics
       const memory = [peakMemory, maxMemory]
         .map((n) => n.toLocaleString("en-US"))

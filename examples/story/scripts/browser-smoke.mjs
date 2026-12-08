@@ -705,18 +705,25 @@ async function mockChat(page) {
 
 async function exerciseChat(page) {
   await mockChat(page)
-  await page.addInitScript(() => {
+  const figureLine = seedSource
+    .split("\n")
+    .findIndex((line) =>
+      line.includes('title="Average hot nights per district"')
+    )
+  await page.addInitScript((figureLine) => {
     window.respondToChat = (send, finish, request) => {
-      if (request === 2 || request === 4) {
+      if (request === 2 || request === 5) {
         send({ type: "start-step" })
         if (request === 2) {
           send({
             type: "tool-input-available",
             toolCallId: "edit",
-            toolName: "edit_story",
+            toolName: "edit_element",
             input: {
-              find: "Average hot nights per district",
-              replace: "Hot nights by district",
+              line: figureLine,
+              action: "set_prop",
+              prop: "title",
+              value: "Hot nights by district",
             },
           })
         } else {
@@ -732,6 +739,18 @@ async function exerciseChat(page) {
             input: { source },
           })
         }
+        send({ type: "finish-step" })
+        finish()
+        return
+      }
+      if (request === 4) {
+        send({ type: "start-step" })
+        send({
+          type: "tool-input-available",
+          toolCallId: "read-before-rewrite",
+          toolName: "read_story",
+          input: {},
+        })
         send({ type: "finish-step" })
         finish()
         return
@@ -781,8 +800,8 @@ async function exerciseChat(page) {
           toolCallId: "invalid-edit",
           toolName: "edit_story",
           input: {
-            find: 'className="max-w-[740px]',
-            replace: 'className="space-y-5 max-w-[740px]',
+            old_string: 'className="max-w-[740px]',
+            new_string: 'className="space-y-5 max-w-[740px]',
           },
         })
       window.finishChat = () => {
@@ -796,7 +815,7 @@ async function exerciseChat(page) {
         finish()
       }
     }
-  })
+  }, figureLine)
   await page.goto(url)
   const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
   await page
@@ -910,7 +929,7 @@ async function exerciseChat(page) {
   await apply.click()
   await changedFigure.getByText("Hot nights by district").waitFor()
   assert.equal(await chart.evaluate((node) => node.isConnected), true)
-  const tool = page.getByRole("button", { name: "edit_story Done" })
+  const tool = page.getByRole("button", { name: "edit_element Done" })
   await tool.press("Enter")
   await page.getByText("Tool finished.", { exact: true }).waitFor()
   assert.equal(await tool.getAttribute("aria-expanded"), "true")
@@ -976,8 +995,8 @@ async function exerciseStaleReview(page) {
       switch (request) {
         case 1:
           tool("retitle", "edit_story", {
-            find: "When the city can’t cool down",
-            replace: "Cooling the city",
+            old_string: "When the city can’t cool down",
+            new_string: "Cooling the city",
           })
           break
         case 3:
@@ -989,8 +1008,8 @@ async function exerciseStaleReview(page) {
               title: "Example source",
             })
             tool("old-proposal", "edit_story", {
-              find: "Average hot nights per district",
-              replace: "Outdated proposal",
+              old_string: "Average hot nights per district",
+              new_string: "Outdated proposal",
             })
             send({ type: "finish-step" })
             finish()
@@ -1000,14 +1019,16 @@ async function exerciseStaleReview(page) {
           tool("reread", "read_story", {})
           break
         case 5: {
-          const { source } = window.chatRequests[4].messages
+          const { content } = window.chatRequests[4].messages
             .at(-1)
             .parts.find(({ toolCallId }) => toolCallId === "reread").output
           tool("updated-proposal", "write_story", {
-            source: source.replace(
-              "Average hot nights per district",
-              "District night temperatures"
-            ),
+            source: content
+              .replace(/^\d+\| /gm, "")
+              .replace(
+                "Average hot nights per district",
+                "District night temperatures"
+              ),
           })
           break
         }
@@ -1085,7 +1106,19 @@ async function exerciseStreaming(page) {
   await mockChat(page)
   await page.addInitScript((source) => {
     window.respondToChat = (send, finish, request) => {
-      if (request % 2 === 0) {
+      if (request === 1) {
+        send({ type: "start-step" })
+        send({
+          type: "tool-input-available",
+          toolCallId: "read-before-stream",
+          toolName: "read_story",
+          input: {},
+        })
+        send({ type: "finish-step" })
+        finish()
+        return
+      }
+      if (request % 2 === 1) {
         send({ type: "start-step" })
         send({ type: "text-start", id: "done" })
         send({ type: "text-delta", id: "done", delta: "Done." })
@@ -1097,7 +1130,7 @@ async function exerciseStreaming(page) {
       // The first write streams on demand. The second one is rejected.
       const toolCallId = `write-${request}`
       const write =
-        request === 1
+        request === 2
           ? source
           : source.replace("<h1 ", '<h1 data-rejected="1" ')
       const json = JSON.stringify({ source: write })
@@ -1123,7 +1156,7 @@ async function exerciseStreaming(page) {
         })
         finish()
       }
-      if (request > 1) {
+      if (request > 2) {
         window.finishWrite()
       }
     }
@@ -1222,18 +1255,20 @@ async function exerciseStreaming(page) {
   await prompt.press("Enter")
   await chip.waitFor({ state: "detached" })
   const parts = await page.evaluate(() =>
-    window.chatRequests[2].messages.at(-1).parts.map(({ text }) => text)
+    window.chatRequests[3].messages.at(-1).parts.map(({ text }) => text)
   )
   assert.equal(parts[0], "Sort by canopy.")
-  assert.ok(parts[1].endsWith("\n" + snippet))
   assert.match(
     parts[1],
-    /Line \d+ in DistrictLookup of View\.ts0\.tsx, offsets \d+\.\.\d+/
+    /^Selected <DataTable> at line \d+, column \d+ in DistrictLookup\./
   )
-  await page
-    .locator(".message-user .message-context")
-    .getByText("DistrictLookup", { exact: false })
-    .waitFor()
+  const [selected, related] = parts[1].split("\nRelated ", 2)
+  const numbered = selected.split("\n").filter((line) => /^\d+\| /.test(line))
+  assert.equal(numbered.join("\n").replace(/^\d+\| /gm, ""), snippet)
+  assert.match(related, /^usage <DistrictLookup> at line \d+, column \d+/)
+  const context = page.locator(".message-user .message-context")
+  await context.waitFor()
+  assert.equal(await context.textContent(), parts[1].split("\n")[0])
 
   // A rejected write brings back the last accepted report.
   await page.getByRole("button", { name: "write_story Rejected" }).waitFor()
