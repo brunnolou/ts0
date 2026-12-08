@@ -66,8 +66,8 @@ function Studio({
   const [picked, setPicked] = useState<{
     position: JsxElementSpan
     revision: number
-    layer?: number
-    site?: string
+    layer: number
+    site: string
     selectionDismissed?: boolean
   }>()
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -96,7 +96,7 @@ function Studio({
       visibleDraft?.frame,
     ]
   )
-  const activeLayer = picked?.layer ?? inspection?.active
+  const activeLayer = picked?.layer
   const active =
     activeLayer === undefined ? undefined : inspection?.targets[activeLayer]
   const selection = useMemo(() => {
@@ -133,6 +133,7 @@ function Studio({
             site: picked.site,
             origin: picked.position,
             active: active.position,
+            layer: picked.layer,
           }
         : undefined,
     [inspection, active, picked, revision]
@@ -192,7 +193,6 @@ function Studio({
           ...current,
           position: origin,
           revision: next.revision,
-          layer: current.layer ?? inspection?.active,
         }
       )
     })
@@ -233,16 +233,9 @@ function Studio({
       ? {
           selected: selectedHighlight,
           onHover: (position) => setHovered(position && { position, revision }),
-          onPick: (position, site) => {
+          onPick: (position, site, layer) => {
             setHovered(undefined)
-            setPicked((current) =>
-              current?.position === position &&
-              current.revision === revision &&
-              current.site === site &&
-              activeLayer === inspection?.active
-                ? current
-                : { position, revision, site }
-            )
+            setPicked({ position, revision, site, layer })
           },
           onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),
           onEditingChange: setEditingText,

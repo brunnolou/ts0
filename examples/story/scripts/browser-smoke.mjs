@@ -234,8 +234,14 @@ async function exercise(page) {
   const active = pane.locator(".source-line[data-active]")
   await pane.waitFor()
   await slider.focus()
-  await page.getByRole("heading", { name: "The hours after sunset" }).click()
+  const sunset = page.getByRole("heading", { name: "The hours after sunset" })
   const chip = page.locator(".chat-selection")
+  await sunset.click()
+  await chip
+    .locator("code")
+    .filter({ hasText: /^<AfterSunset\b/ })
+    .waitFor()
+  await sunset.click()
   await chip
     .locator("code")
     .filter({ hasText: /^<Section\b/ })
@@ -259,7 +265,7 @@ async function exercise(page) {
   const headingDef = element.getByRole("button", {
     name: /^Element definition\s*<h2>$/,
   })
-  await headingDef.click()
+  await sunset.click()
   assert.equal(await headingDef.getAttribute("aria-pressed"), "true")
   assert.equal(await page.locator("[data-story-inspected]").count(), 1)
   assert.ok((await page.locator("[data-story-instance]").count()) >= 2)
@@ -287,6 +293,13 @@ async function exercise(page) {
   const charts = await page.locator(".chart .recharts-surface").elementHandles()
   assert.equal(charts.length, 3)
   await heading.dblclick()
+  assert.equal(await heading.getAttribute("contenteditable"), "plaintext-only")
+  assert.equal(
+    await element
+      .getByRole("button", { name: /^Element definition\s*<h1>$/ })
+      .getAttribute("aria-pressed"),
+    "true"
+  )
   await page.keyboard.insertText(title)
   await page.keyboard.press("Enter")
   await page.getByRole("heading", { name: title, exact: true }).waitFor()
@@ -295,6 +308,9 @@ async function exercise(page) {
   }
   assert.equal(await heading.getAttribute("contenteditable"), null)
   assert.ok((await savedSource(page)).includes(title))
+  await heading.dblclick()
+  assert.equal(await heading.getAttribute("contenteditable"), "plaintext-only")
+  await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByRole("heading", { name: original, exact: true }).waitFor()
   await heading.dblclick()
@@ -307,7 +323,10 @@ async function exercise(page) {
   assert.match(await active.first().textContent(), /<figcaption /)
   await sparkline.locator("circle").hover()
   assert.match(await active.first().textContent(), /<circle/)
-  await zone("Harbor", true).click()
+  await zone("Harbor", true).click({ position: { x: 2, y: 8 } })
+  await element
+    .getByRole("button", { name: /^Element definition\s*<Switch>$/ })
+    .click()
   assert.match(await active.first().textContent(), /<Switch/)
   await zone("Harbor", true).waitFor()
   await undo.hover()
@@ -317,6 +336,9 @@ async function exercise(page) {
   await slider.press("End")
   assert.equal(await slider.inputValue(), canopy)
   await table.locator("tbody td").first().click()
+  await element
+    .getByRole("button", { name: /^Element definition\s*<DataTable>$/ })
+    .click()
   assert.match(await active.first().textContent(), /<DataTable/)
   assert.ok(
     await pane.locator(".source-input").evaluate((node) => {
@@ -380,6 +402,9 @@ async function exercise(page) {
   await chartIn(
     page.getByRole("heading", { name: /^Hot nights in \d{4}$/ })
   ).click()
+  await element
+    .getByRole("button", { name: /^Element definition\s*<BarChart>$/ })
+    .click()
   const fields = (name) => element.getByRole("combobox", { name, exact: true })
   assert.deepEqual(await optionValues(fields("x")), ["zone", "nights"])
   assert.deepEqual(await optionValues(fields("y")), ["nights"])
@@ -397,6 +422,9 @@ async function exercise(page) {
   await chartIn(
     page.getByRole("heading", { name: "Canopy and hot nights in 2024" })
   ).click()
+  await element
+    .getByRole("button", { name: /^Element definition\s*<ScatterChart>$/ })
+    .click()
   assert.deepEqual(await optionValues(fields("x")), [
     "district",
     "canopy",
@@ -463,7 +491,8 @@ async function exerciseHybridInspector(page) {
   await page.goto(url)
   const inspect = page.getByRole("button", { name: "Inspect", exact: true })
   await inspect.click()
-  await page.getByRole("heading", { name: "First", exact: true }).click()
+  const firstHeading = page.getByRole("heading", { name: "First", exact: true })
+  await firstHeading.click()
   const panel = page.getByRole("region", { name: "Selected element" })
   const chip = page.locator(".chat-selection")
   const clearChip = chip.getByRole("button", {
@@ -473,11 +502,30 @@ async function exerciseHybridInspector(page) {
   const definition = trail.getByRole("button", {
     name: /^Shared component\s*<h2>$/,
   })
+  const headingUsage = trail.getByRole("button", {
+    name: /^Shared component\s*<Heading>$/,
+  })
+  const cardUsage = trail.getByRole("button", { name: /^Page usage\s*<Card>$/ })
+  const sourcePane = page.getByRole("region", { name: "Story source" })
+  const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
+  assert.equal(await cardUsage.getAttribute("aria-pressed"), "true")
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  await firstHeading.click()
+  assert.equal(await headingUsage.getAttribute("aria-pressed"), "true")
+  assert.equal(await activeFile.textContent(), "lib:card")
+  await firstHeading.click()
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  assert.equal(await activeFile.textContent(), "lib:heading")
+  await firstHeading.click()
+  assert.equal(await definition.getAttribute("aria-pressed"), "true")
+  await page.getByRole("heading", { name: "Second", exact: true }).click()
+  assert.equal(await cardUsage.getAttribute("aria-pressed"), "true")
+  assert.equal(await activeFile.textContent(), "View.ts0.tsx")
+  await firstHeading.click()
+  await definition.click()
   assert.equal(await definition.getAttribute("aria-pressed"), "true")
   assert.equal(await page.locator("[data-story-inspected]").count(), 1)
   assert.equal(await page.locator("[data-story-instance]").count(), 1)
-  const sourcePane = page.getByRole("region", { name: "Story source" })
-  const activeFile = sourcePane.locator('[role="tab"][aria-selected="true"]')
   assert.equal(await activeFile.textContent(), "lib:heading")
   await chip.getByText("lib:heading:1 in Heading", { exact: true }).waitFor()
   assert.equal(
@@ -488,9 +536,6 @@ async function exerciseHybridInspector(page) {
   await chip.waitFor({ state: "detached" })
   await definition.click()
   assert.equal(await chip.count(), 0)
-  const headingUsage = trail.getByRole("button", {
-    name: /^Shared component\s*<Heading>$/,
-  })
   await headingUsage.click()
   await chip.getByText("lib:card:2 in Card", { exact: true }).waitFor()
   assert.equal(
@@ -503,7 +548,7 @@ async function exerciseHybridInspector(page) {
   )
   assert.equal(await activeFile.textContent(), "lib:card")
   await panel.getByText("title={…}", { exact: true }).waitFor()
-  await trail.getByRole("button", { name: /^Page usage\s*<Card>$/ }).click()
+  await cardUsage.click()
   await chip.getByText("Line 2 in View", { exact: true }).waitFor()
   assert.equal(
     await chip.locator("code").textContent(),
@@ -1052,7 +1097,8 @@ async function exerciseStaleReview(page) {
   await prompt.fill("Retitle the chart with web research.")
   await prompt.press("Enter")
   await page.waitForFunction(() => typeof window.proposeChange === "function")
-  await page.locator("h1[data-story-line]").dblclick()
+  const heading = page.locator("h1[data-story-line]")
+  await heading.dblclick()
   await page.keyboard.insertText("My new headline")
   await page.evaluate(() => window.proposeChange())
   await page
@@ -1258,6 +1304,10 @@ async function exerciseStreaming(page) {
   await inspect.click()
   const table = page.getByRole("table", { name: "District observations" })
   await table.locator("tbody td").first().click()
+  await page
+    .getByRole("navigation", { name: "Element provenance" })
+    .getByRole("button", { name: /^Element definition\s*<DataTable>$/ })
+    .click()
   const chip = page.locator(".chat-selection")
   await chip.getByText(/^Line \d+ in DistrictLookup$/).waitFor()
   assert.equal(

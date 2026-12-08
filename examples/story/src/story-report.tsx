@@ -30,11 +30,12 @@ type Inspector = {
     readonly site?: string
     readonly origin: JsxElementSpan
     readonly active?: SourceSpan
+    readonly layer: number
   }
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
   onHover: (position: JsxElementSpan | undefined) => void
-  onPick: (position: JsxElementSpan, site?: string) => void
+  onPick: (position: JsxElementSpan, site: string, layer: number) => void
 }
 
 function sameSpan(a: SourceSpan, b: SourceSpan) {
@@ -335,37 +336,43 @@ function useStoryReport(
       onEditingChange?.(false)
     }
   }
+  function selectedLayer(site: string) {
+    return selectedSite === sites.get(site) ? selected?.layer : undefined
+  }
   const inspection = inspecting && {
     "data-inspecting": "",
     onMouseOver: (event: MouseEvent) =>
       inspector.onHover(hoverElement(markedElement(event))),
     onMouseLeave: () => inspector.onHover(hoverElement(null)),
     onDoubleClickCapture: (event: MouseEvent) => {
-      const element = markedElement(event)
+      const target = markedElement(event)
+      const site = target?.dataset.storySite
       const position =
-        element && sites.get(element.dataset.storySite ?? "")?.position
+        site === undefined ? undefined : sites.get(site)?.position
       if (
-        position &&
-        element instanceof HTMLElement &&
-        !element.childElementCount &&
-        element.textContent &&
-        !editing.current
+        site === undefined ||
+        !position ||
+        !(target instanceof HTMLElement) ||
+        target.childElementCount ||
+        !target.textContent ||
+        editing.current ||
+        literalText(elementAt(snapshot, position))?.value !== target.textContent
       ) {
-        if (
-          literalText(elementAt(snapshot, position))?.value !==
-          element.textContent
-        ) {
-          return
-        }
-        event.preventDefault()
-        editing.current = startTextEdit(
-          element,
-          position,
-          revision,
-          inspector.onEdit
-        )
-        inspector.onEditingChange(true)
+        return
       }
+      event.preventDefault()
+      event.stopPropagation()
+      const definitionLayer = position.callSites?.length ?? 0
+      if (selectedLayer(site) !== definitionLayer) {
+        inspector.onPick(position, site, definitionLayer)
+      }
+      editing.current = startTextEdit(
+        target,
+        position,
+        revision,
+        inspector.onEdit
+      )
+      inspector.onEditingChange(true)
     },
     onBlurCapture: (event: FocusEvent) => {
       const edit = editing.current
@@ -419,8 +426,13 @@ function useStoryReport(
       }
       const target = markedElement(event)
       const position = hoverElement(target)
-      if (position) {
-        inspector.onPick(position, target?.dataset.storySite)
+      const site = target?.dataset.storySite
+      if (!position || site === undefined) {
+        return
+      }
+      const layer = (selectedLayer(site) ?? -1) + 1
+      if (layer <= (position.callSites?.length ?? 0)) {
+        inspector.onPick(position, site, layer)
       }
     },
   }
