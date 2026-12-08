@@ -31,6 +31,7 @@ function memoryStorage() {
 describe("state across accepted edits", () => {
   it("reports a class error in the active state before proposing a reset", async () => {
     const story = await createStory(stateful("{ a: 1 }"))
+    story.readForModel()
     await set(story, { a: 7 })
     const original = story.read()
     const source = stateful(
@@ -46,6 +47,7 @@ describe("state across accepted edits", () => {
 
   it("commits the exact admitted proposal with the active interaction state", async () => {
     const story = await createStory(stateful("{ a: 1 }"))
+    story.readForModel()
     await set(story, { a: 7 })
     const original = story.read()
     const proposal = await story.propose(
@@ -70,6 +72,7 @@ describe("state across accepted edits", () => {
 
   it("rejects a proposal when a later source change wins the commit queue", async () => {
     const story = await createStory(stateful("{ a: 1 }"))
+    story.readForModel()
     const proposal = await story.propose(
       { source: stateful("{ a: 2 }") },
       "reviewed"
@@ -102,8 +105,8 @@ describe("state across accepted edits", () => {
     const before = story.read().state
     expect(
       await executeTool(story, "edit_story", {
-        find: "When the city can’t cool down",
-        replace: "A report after dusk",
+        old_string: "When the city can’t cool down",
+        new_string: "A report after dusk",
       })
     ).toEqual({
       ok: true,
@@ -185,6 +188,7 @@ describe("state across accepted edits", () => {
 
   it("adds new keys, drops removed keys and resets a key whose type changed", async () => {
     const story = await createStory(stateful('{ a: 1, b: "x", c: [1] }'))
+    story.readForModel()
     await set(story, { a: 5, b: "y", c: [2, 3] })
     await story.writeFromAssistant(stateful('{ a: 0, c: "list", d: true }'))
     expect(story.read().state).toEqual({ a: 5, c: "list", d: true })
@@ -192,6 +196,7 @@ describe("state across accepted edits", () => {
 
   it("falls back to the new initial state when the merged state fails to render", async () => {
     const story = await createStory(stateful("{ items: [1, 2] }"))
+    story.readForModel()
     await set(story, { items: [3] })
     const next = stateful(
       '{ items: [{ name: "a" }] }',
@@ -218,6 +223,7 @@ describe("revision history", () => {
     const first = stateful("{ a: 1 }")
     const second = stateful("{ a: 1, b: 2 }")
     const story = await createStory(first)
+    story.readForModel()
     await set(story, { a: 7 })
     await story.writeFromAssistant(second, "message-1")
     await set(story, { b: 9 })
@@ -283,8 +289,8 @@ describe("revision history", () => {
     const story = await createStory()
     executeTool(story, "read_story", {})
     await executeTool(story, "edit_story", {
-      find: "When the city can’t cool down",
-      replace: "A report after dusk",
+      old_string: "When the city can’t cool down",
+      new_string: "A report after dusk",
     })
     await story.undo()
     const stale = {
@@ -293,8 +299,8 @@ describe("revision history", () => {
     }
     expect(
       await executeTool(story, "edit_story", {
-        find: "Data desk",
-        replace: "News desk",
+        old_string: "Data desk",
+        new_string: "News desk",
       })
     ).toMatchObject(stale)
     expect(
@@ -306,8 +312,8 @@ describe("revision history", () => {
     executeTool(story, "read_story", {})
     expect(
       await executeTool(story, "edit_story", {
-        find: "Data desk",
-        replace: "News desk",
+        old_string: "Data desk",
+        new_string: "News desk",
       })
     ).toMatchObject({ ok: true })
     await story.reset()
@@ -316,6 +322,7 @@ describe("revision history", () => {
 
   it("caps the history by count and by bytes, dropping the oldest first", async () => {
     const story = await createStory(stateful("{ n: 0 }"))
+    story.readForModel()
     for (let n = 1; n <= maxRevisions + 5; n++) {
       await story.writeFromAssistant(stateful(`{ n: ${n} }`), `message-${n}`)
     }
@@ -346,6 +353,7 @@ describe("revision history", () => {
     // The view leaves the grown text out, so only the history limits it.
     const source = stateful("{ a: 1 }", "<p>Ready</p>")
     const story = await createStory(source)
+    story.readForModel()
     // Eight revisions of 65,000 bytes leave less room than one grown state.
     const padding = "x".repeat(65_000 - source.length - 4)
     for (let n = 0; n < 8; n++) {
@@ -370,6 +378,7 @@ describe("saved and shared stories", () => {
   it("round-trips the history, position and staleness through storage", async () => {
     const storage = memoryStorage()
     const story = await createStory(stateful("{ a: 1 }"))
+    story.readForModel()
     await story.writeFromAssistant(stateful("{ a: 1, b: 2 }"), "message-1")
     await set(story, { b: 5 })
     await story.undo()
@@ -402,6 +411,7 @@ describe("saved and shared stories", () => {
 
   it("shares only the current revision", async () => {
     const story = await createStory()
+    story.readForModel()
     await story.writeFromAssistant(
       story.read().source.replace("Data desk", "News desk"),
       "message-1"

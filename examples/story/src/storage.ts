@@ -59,7 +59,7 @@ function persist(
   storage: StoragePort | undefined,
   story: Story,
   messages: UIMessage[],
-  stale = story.stale()
+  stale = story.stale(true)
 ) {
   const { revisions, at } = story.read().history
   try {

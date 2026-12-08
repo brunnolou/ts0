@@ -100,9 +100,10 @@ keeps the previous preview and displays the diagnostic.
 
 ## Chat tools
 
-- `read_story` reads the accepted TSX source and its render budget.
-- `write_story(source)` replaces the source after compile and render validation and keeps compatible interaction state.
-- `edit_story(find, replace)` replaces one exact, unique match with the same validation and state rule.
+- `read_story({})` returns the entry's top-level declaration outline, available module names, and the render budget. Pass `full: true` to read the full numbered entry source and shared modules. Pass `declaration` or `offset` and `limit` for a focused read. Pass `module` to read a shared file by its specifier.
+- `edit_element({ line, column?, expected_tag, module?, action, ... })` edits a JSX element at its opening tag. It can set or remove a literal prop, replace a single literal text child, rename a tag, replace the element with JSX, or remove it. Supply the current tag name and include the column when several elements start on the same line. The result gives the file’s line count change and the updated element’s line range when it remains in the source.
+- `edit_story({ old_string, new_string, replace_all?, module? })` replaces one exact match by default, or every match when `replace_all` is true. Copy source without the line-number prefixes.
+- `write_story({ source })` replaces the entry source after `read_story({ full: true })`. All three edit tools use the same validation and keep compatible interaction state.
 - `list_datasets` and `describe_dataset(name)` report fields, types, units, row counts, and sample rows.
 - `list_components` generates a usage line per host primitive from the view catalog, with notes on composing them in guest components.
 
@@ -149,11 +150,11 @@ The history keeps the 50 newest versions and at most 512 KiB of UTF-8 source
 and state, and drops the oldest first. The current version is never dropped.
 A share link carries only the current version.
 
-The model has no undo tool. If the source changed since the model last read or
-wrote it, because of an undo, redo, restore or reset, `write_story` and
-`edit_story` return `STALE_SOURCE` and change nothing. The model then reads the
-source again and adapts the proposed change to preserve newer edits. Reload
-remembers whether the model's view is stale.
+If the accepted files differ from the model's last read or write, the edit
+tools return `STALE_SOURCE`. Sending a current selection or reading a source
+slice gives the model enough context for targeted edits. Replacing the entry
+source requires a full read of the accepted files. Reload preserves freshness
+only when the model had that full context.
 
 ## Streaming writes
 
@@ -183,7 +184,7 @@ The seed follows the order that gives early frames: types, the
 component tag draws a placeholder, but a call to a missing function fails the
 frame, so helpers come before their callers. The prompt asks the model to write
 in this order and to split a large view into named section components.
-`edit_story` replaces one span. Its preview appears when the full proposal
+For `edit_story` and `edit_element`, the preview appears after the proposal
 passes validation and needs review.
 
 Classes are checked for the state being rendered. A class used only after a
@@ -231,11 +232,10 @@ respond while Inspect is on. The host reads positions with `view.sourceOf`.
 
 A clicked element also appears as a chip above the chat input, with its line
 number and the declaration that contains it, such as `Line 572 in
-DistrictLookup`. The next message carries that line and its text as a second
-text part, so the assistant can make a precise `edit_story` edit. The
-assistant already reads the whole source, so the context adds no new data.
-Remove the chip to send a message without it. Sending clears it, and so does
-any accepted change to the source.
+DistrictLookup`. The next message includes the element's editing capabilities
+and numbered JSX. When there is both a usage and a definition, it includes
+both so the assistant can target one instance or the shared component.
+Remove the chip to send a message without this context. Sending clears it.
 
 ## Share a report
 

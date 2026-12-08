@@ -9,3 +9,4 @@ pnpm-lock.yaml
 /site/next-env.d.ts
 /.agents/skills/
 /spikes/llm-eval/results/
+/examples/story/output/

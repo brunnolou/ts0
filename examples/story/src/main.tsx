@@ -17,7 +17,7 @@ import { storySelection } from "./chat-selection"
 import { ElementInspector } from "./element-inspector"
 import { ShareStory } from "./share-story"
 import { SourceView } from "./source-view"
-import { errorText, sourceAt } from "./story"
+import { errorText } from "./story"
 import type { Story, StoryError, StoryDirectResult, StoryResult } from "./story"
 import { changedSourceLines } from "./story-changes"
 import { elementAt, inspectElement, rebaseInspection } from "./story-elements"
@@ -100,15 +100,14 @@ function Studio({
   const active =
     activeLayer === undefined ? undefined : inspection?.targets[activeLayer]
   const selection = useMemo(() => {
-    if (!active || picked?.selectionDismissed) {
+    if (!inspection || !active || picked?.selectionDismissed) {
       return undefined
     }
-    const { module, line } = active.position
-    const source = sourceAt(snapshot, module)
-    if (source !== undefined) {
-      return storySelection(source, line, active.element, module)
-    }
-  }, [active, picked?.selectionDismissed, snapshot])
+    const related = active.usage
+      ? inspection.targets.at(-1)
+      : inspection.targets.find((target) => target.usage)
+    return storySelection(snapshot, active, revision, related)
+  }, [active, inspection, picked?.selectionDismissed, revision, snapshot])
   const follow = useMemo(
     () =>
       active && {

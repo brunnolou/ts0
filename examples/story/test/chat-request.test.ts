@@ -49,8 +49,8 @@ it("keeps the newest source and the stale diagnostic within the hosted limit", (
     type: "tool-read_story" as const,
     state: "output-available" as const,
     toolCallId,
-    input: {},
-    output: { source },
+    input: { full: true },
+    output: { content: source },
   })
   const older = read("older", "à".repeat(45_000))
   const current = read("current", "é".repeat(45_000))
@@ -90,4 +90,149 @@ it("keeps the newest source and the stale diagnostic within the hosted limit", (
     hostedChatBodyBytes
   )
   expect(assistant.parts[0]).toBe(older)
+})
+
+it("preserves distinct source slices and full reads during compaction", () => {
+  const read = (
+    toolCallId: string,
+    input: Record<string, unknown>,
+    output: Record<string, unknown>
+  ) => ({
+    type: "tool-read_story" as const,
+    state: "output-available" as const,
+    toolCallId,
+    input,
+    output,
+  })
+  const full = read(
+    "full",
+    { full: true },
+    { content: "à".repeat(35_000), startLine: 1, endLine: 100 }
+  )
+  const modOld = read(
+    "mod-old",
+    { module: "lib:figure", offset: 1, limit: 10 },
+    { content: "é".repeat(45_000), startLine: 1, endLine: 10 }
+  )
+  const modFull = read(
+    "mod-full",
+    { module: "lib:figure" },
+    { content: "ç".repeat(35_000), startLine: 1, endLine: 20 }
+  )
+  const slice = read(
+    "slice",
+    { offset: 1, limit: 100 },
+    { content: "õ".repeat(35_000), startLine: 1, endLine: 100 }
+  )
+  const outline = read(
+    "outline",
+    {},
+    { outline: true, declarations: ["View:1-100"] }
+  )
+  const user: UIMessage = {
+    id: "user",
+    role: "user",
+    parts: [{ type: "text", text: "Update the figure." }],
+  }
+  const assistant: UIMessage = {
+    id: "assistant",
+    role: "assistant",
+    parts: [full, modOld, modFull, slice, outline],
+  }
+  // modFull supersedes modOld, while full, modFull, and slice are distinct and kept.
+  const request = chatRequest([user, assistant], hostedChatBodyBytes)
+  expect(request.messages).toEqual([
+    user,
+    {
+      ...assistant,
+      parts: [
+        full,
+        {
+          ...modOld,
+          output: { message: "Superseded by a newer read_story result." },
+        },
+        modFull,
+        slice,
+        outline,
+      ],
+    },
+  ])
+  // When distinct slices still exceed the limit, fail explicitly rather than dropping them.
+  expect(() =>
+    chatRequest(
+      [
+        user,
+        {
+          id: "oversize",
+          role: "assistant",
+          parts: [
+            read(
+              "a",
+              { declaration: "View" },
+              { content: "à".repeat(70_000), startLine: 1, endLine: 20 }
+            ),
+            read(
+              "b",
+              { declaration: "Figure" },
+              { content: "é".repeat(70_000), startLine: 30, endLine: 60 }
+            ),
+          ],
+        },
+      ],
+      hostedChatBodyBytes
+    )
+  ).toThrow("This turn is too large to send.")
+})
+
+it("compacts rejected source only when read compaction leaves the retry oversized", async () => {
+  const full = {
+    type: "tool-read_story" as const,
+    state: "output-available" as const,
+    toolCallId: "full",
+    input: { full: true },
+    output: { content: "à".repeat(90_000) },
+  }
+  const rejected = {
+    type: "tool-write_story" as const,
+    state: "output-available" as const,
+    toolCallId: "reject",
+    input: { source: "é".repeat(60_000) },
+    output: {
+      ok: false,
+      error: { code: "INVALID_CLASS", line: 12, column: 8 },
+    },
+  }
+  const accepted = {
+    ...rejected,
+    toolCallId: "accept",
+    input: { source: "next source" },
+    output: { ok: true },
+  }
+  const user: UIMessage = {
+    id: "user",
+    role: "user",
+    parts: [{ type: "text", text: "Rewrite the story." }],
+  }
+  const assistant: UIMessage = {
+    id: "assistant",
+    role: "assistant",
+    parts: [full, rejected, accepted],
+  }
+  const request = chatRequest([user, assistant], hostedChatBodyBytes)
+  expect(request.messages).toEqual([
+    user,
+    {
+      ...assistant,
+      parts: [
+        full,
+        { ...rejected, input: { source: "[Rejected source omitted]" } },
+        accepted,
+      ],
+    },
+  ])
+  expect(Buffer.byteLength(JSON.stringify(request))).toBeLessThan(
+    hostedChatBodyBytes
+  )
+  expect(await validateConversation(request.messages)).not.toBeNull()
+  expect(assistant.parts[1]).toBe(rejected)
 })

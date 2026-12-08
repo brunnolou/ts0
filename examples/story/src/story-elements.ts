@@ -16,21 +16,25 @@ function sourceLines(source: string) {
   return source.split(/\r\n|[\r\n\u2028\u2029]/)
 }
 
-function elementAt(snapshot: StoryFiles, point: SourceSpan) {
+function fileElements(snapshot: StoryFiles, module?: string) {
   const files =
     inspections.get(snapshot) ??
     new Map<string | undefined, readonly JsxElement[]>()
-  let elements = files.get(point.module)
+  let elements = files.get(module)
   if (!elements) {
-    const source = sourceAt(snapshot, point.module)
+    const source = sourceAt(snapshot, module)
     if (source === undefined) {
       return
     }
     elements = jsxElements(source, { jsx: true })
-    files.set(point.module, elements)
+    files.set(module, elements)
     inspections.set(snapshot, files)
   }
-  return elements.find(
+  return elements
+}
+
+function elementAt(snapshot: StoryFiles, point: SourceSpan) {
+  return fileElements(snapshot, point.module)?.find(
     ({ line, column }) => line === point.line && column === point.column
   )
 }
@@ -129,6 +133,7 @@ function inspectionRole(target: InspectionTarget) {
 export {
   elementAt,
   entryName,
+  fileElements,
   inspectElement,
   inspectionRole,
   literalText,

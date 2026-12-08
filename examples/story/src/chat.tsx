@@ -323,7 +323,7 @@ function Messages({
           ) {
             return (
               <p className="message-context" key={index}>
-                {part.text}
+                {part.text.split("\n", 1)[0]}
               </p>
             )
           }
@@ -531,7 +531,7 @@ function Chat({
 
   useEffect(() => {
     if (staleReview) {
-      void settleReview(staleStorySource)
+      void settleReview(() => staleStorySource())
     }
   }, [staleReview, settleReview])
 
@@ -617,7 +617,7 @@ function Chat({
           storage,
           story,
           persisted.current,
-          turnRunning.current || story.stale()
+          turnRunning.current || story.stale(true)
         )
       ),
     [story, storage]
@@ -636,6 +636,9 @@ function Chat({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (canSend) {
+      if (selection) {
+        story.markSelectionSeen(selection.revision)
+      }
       void sendMessage({
         parts: userParts(
           text.trim() || "Describe this image.",

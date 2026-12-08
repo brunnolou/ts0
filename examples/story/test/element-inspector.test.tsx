@@ -438,11 +438,9 @@ describe("Story Studio element inspection", () => {
     const snapshot = story.read()
     const target = trace(story, "p").targets.at(-1)!
     expect(target.position.line).toBe(2)
-    expect(storySelection(snapshot.source, target.position.line)).toEqual({
-      line: 2,
-      declaration: "Blurb",
-      text: "return <p>Copy</p>",
-    })
+    const selection = storySelection(snapshot, target, snapshot.revision)
+    expect(selection).toMatchObject({ line: 2, declaration: "Blurb" })
+    expect(selection.context).toContain("2| <p>Copy</p>")
     const html = renderToStaticMarkup(
       <SourceView
         snapshot={snapshot}
@@ -479,21 +477,15 @@ describe("Story Studio element inspection", () => {
       { key: "visible", kind: "literal", value: true },
     ])
 
-    const source = sourceAt(story.read(), leaf.position.module)!
-    const selection = storySelection(
-      source,
-      leaf.position.line,
-      leaf.element,
-      leaf.position.module
-    )
+    const picked = story.read()
+    const selection = storySelection(picked, leaf, picked.revision, page)
     expect(selection.text).toBe('<h2 className="font-serif">{title}</h2>')
     expect(userParts("Change this heading.", null, selection)[1]).toMatchObject(
       {
-        text: expect.stringContaining(
-          `lib:heading:1 in Heading, offsets ${leaf.element.start}..${leaf.element.end}`
-        ),
+        text: expect.stringContaining(`in Heading (module "lib:heading").`),
       }
     )
+    expect(selection.context).toContain("Enclosing usage <Card>")
 
     await apply(story, page, () =>
       setLiteralProp(page.element, "title", "Page edit")
@@ -578,17 +570,17 @@ describe("Story Studio element inspection", () => {
     const story = await createModularStory()
     const leaf = trace(story, "h2").targets[2]
     await apply(story, leaf, () => renameElement(leaf.element, "h1"))
-    const args = { module: "lib:heading", find: "<h1", replace: "<h1" }
+    const args = { module: "lib:heading", old_string: "<h1", new_string: "<h1" }
     expect(await executeTool(story, "edit_story", args)).toMatchObject({
       error: { code: "STALE_SOURCE" },
     })
-    expect(executeTool(story, "read_story", {})).toMatchObject({
+    expect(executeTool(story, "read_story", { full: true })).toMatchObject({
       modules: { "lib:heading": expect.stringContaining("<h1") },
     })
     const edited = {
       ...args,
-      find: "{title}</h1>",
-      replace: "Shared copy</h1>",
+      old_string: "{title}</h1>",
+      new_string: "Shared copy</h1>",
     }
     expect(await executeTool(story, "edit_story", edited)).toMatchObject({
       ok: true,

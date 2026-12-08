@@ -171,7 +171,7 @@ describe("guest state admission", () => {
       seen: ["first", "second", "third"],
     })
     await expect(
-      story.edit("<p>", "<p className={42}>")
+      story.edit({ old_string: "<p>", new_string: "<p className={42}>" })
     ).resolves.toMatchObject({
       ok: false,
       error: { code: "INVALID_PROP" },
@@ -180,7 +180,10 @@ describe("guest state admission", () => {
     await story.dispatch(revision, { type: "still current" })
     expect(story.read().state.count).toBe(8)
 
-    const edit = story.edit("datasets.milestones.length", "2")
+    const edit = story.edit({
+      old_string: "datasets.milestones.length",
+      new_string: "2",
+    })
     const stale = story.dispatch(revision, { type: "stale" })
     await expect(edit).resolves.toEqual({ ok: true, kept: true })
     await expect(stale).resolves.toBeUndefined()
@@ -274,7 +277,7 @@ it("restores saved state, then fresh state from saved source, then the seed", as
     version: 6,
     history: [{ source: counter, state: { count: 5, seen: ["saved"] } }],
     at: 0,
-    stale: false,
+    stale: true,
   })
   const restored = await restore(storage)
   expect(restored.story.read()).toMatchObject({
