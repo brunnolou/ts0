@@ -569,6 +569,112 @@ section again each time it suspends, at most 64 times per section. A section
 that throws a 65th distinct thenable fails with `SUSPENSION_LIMIT`. Load the
 data before rendering, or have one import return many keys at once.
 
+### On-demand reads without blocking siblings
+
+Throwing a promise suspends the whole `Ts0View` evaluation and is unavailable
+in stateful views or `streamTsxView` preview frames. When a view needs
+independent reads that do not block sibling branches, register one `Request`
+component in the catalog and pass a small shared guest module (`reads`) that
+wraps it in a render-function `<Query>` component.
+
+**Shared guest module (`reads`)**
+
+```tsx
+export function queries(results) {
+  return ({ query, fallback, error, children }) => {
+    const entry = results[query]
+    if (entry === undefined) {
+      return <Request query={query}>{fallback ?? <Skeleton />}</Request>
+    }
+    if (entry === null) {
+      return error ?? "Unavailable"
+    }
+    return children(entry.value)
+  }
+}
+```
+
+**Guest (`View.ts0.tsx`)**
+
+```tsx
+import { queries } from "reads"
+
+export function View(results) {
+  const Query = queries(results)
+  return (
+    <>
+      <Query query="sales">{(sales) => <SalesPanel data={sales} />}</Query>
+      <Query query="alerts" fallback={<AlertsSkeleton />}>
+        {(alerts) => <AlertsPanel data={alerts} />}
+      </Query>
+    </>
+  )
+}
+```
+
+**Host (React)**
+
+```tsx
+import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import {
+  defineCatalog,
+  prop,
+  renderTree,
+  streamTsxView,
+  Ts0View,
+  type CompiledTsxView,
+} from "@ts0/react"
+
+const catalogConfig = {
+  components: {
+    Skeleton: {},
+    Request: {
+      children: true,
+      props: { query: prop.enum(["sales", "alerts"]) },
+    },
+    // ...remaining UI catalog components
+  },
+} as const
+const catalog = defineCatalog(catalogConfig)
+
+function Request({
+  query,
+  children,
+}: {
+  query: "sales" | "alerts"
+  children?: ReactNode
+}) {
+  useEffect(() => {
+    cache.ensure(query)
+  }, [query])
+  return <>{children}</>
+}
+
+const active = { ...ui, Request }
+const passive = {
+  ...ui,
+  Request: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}
+
+function LiveView({ view }: { view: CompiledTsxView<typeof catalogConfig> }) {
+  const data = useSyncExternalStore(cache.subscribe, cache.getSnapshot)
+  return <Ts0View view={view} data={data} components={active} />
+}
+```
+
+Encode each cache entry as `undefined` (pending), `null` (failed), or
+`{ value }` (ready, preserving `0`, `false`, `""`, and `null`). Cap distinct
+and in-flight keys in the host cache, cache terminal failures, and ignore
+completions after unmount. Because `<Request>` is an ordinary catalog tag:
+
+- All missing siblings mount in the same commit and start in parallel without
+  `<Suspense>`.
+- In `streamTsxView`, render preview `frame` trees with `passive` (zero host
+  reads while tokens stream) and mount `<LiveView>` on the final `view`.
+- Unlisted query names fail catalog admission before any read starts.
+- Stateful views (`initialState` + `reducer`) keep their state as snapshots
+  arrive under the same compiled `view`.
+
 ## Streaming
 
 Supply an iterable or async iterable of text chunks, or a function that takes
