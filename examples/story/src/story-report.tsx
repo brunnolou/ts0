@@ -30,11 +30,12 @@ type Inspector = {
     readonly site?: string
     readonly origin: JsxElementSpan
     readonly active?: SourceSpan
+    readonly layer: number
   }
   onEdit: (edit: TextEdit) => void
   onEditingChange: (editing: boolean) => void
   onHover: (position: JsxElementSpan | undefined) => void
-  onPick: (position: JsxElementSpan, site: string, sameSite: boolean) => void
+  onPick: (position: JsxElementSpan, site: string, layer: number) => void
 }
 
 function sameSpan(a: SourceSpan, b: SourceSpan) {
@@ -335,11 +336,44 @@ function useStoryReport(
       onEditingChange?.(false)
     }
   }
+  function selectedLayer(site: string) {
+    return selectedSite === sites.get(site) ? selected?.layer : undefined
+  }
   const inspection = inspecting && {
     "data-inspecting": "",
     onMouseOver: (event: MouseEvent) =>
       inspector.onHover(hoverElement(markedElement(event))),
     onMouseLeave: () => inspector.onHover(hoverElement(null)),
+    onDoubleClickCapture: (event: MouseEvent) => {
+      const target = markedElement(event)
+      const site = target?.dataset.storySite
+      const position =
+        site === undefined ? undefined : sites.get(site)?.position
+      if (
+        site === undefined ||
+        !position ||
+        !(target instanceof HTMLElement) ||
+        target.childElementCount ||
+        !target.textContent ||
+        editing.current ||
+        literalText(elementAt(snapshot, position))?.value !== target.textContent
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const definitionLayer = position.callSites?.length ?? 0
+      if (selectedLayer(site) !== definitionLayer) {
+        inspector.onPick(position, site, definitionLayer)
+      }
+      editing.current = startTextEdit(
+        target,
+        position,
+        revision,
+        inspector.onEdit
+      )
+      inspector.onEditingChange(true)
+    },
     onBlurCapture: (event: FocusEvent) => {
       const edit = editing.current
       if (event.target === edit?.element) {
@@ -396,29 +430,10 @@ function useStoryReport(
       if (!position || site === undefined) {
         return
       }
-      const sameSite = selectedSite === sites.get(site)
-      // The second click can edit text once the definition is already selected.
-      if (
-        event.detail === 2 &&
-        sameSite &&
-        selected?.active &&
-        sameSpan(selected.active, position) &&
-        target instanceof HTMLElement &&
-        !target.childElementCount &&
-        target.textContent &&
-        !editing.current &&
-        literalText(elementAt(snapshot, position))?.value === target.textContent
-      ) {
-        editing.current = startTextEdit(
-          target,
-          position,
-          revision,
-          inspector.onEdit
-        )
-        inspector.onEditingChange(true)
-        return
+      const layer = (selectedLayer(site) ?? -1) + 1
+      if (layer <= (position.callSites?.length ?? 0)) {
+        inspector.onPick(position, site, layer)
       }
-      inspector.onPick(position, site, sameSite)
     },
   }
 

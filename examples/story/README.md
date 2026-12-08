@@ -229,9 +229,9 @@ Select **Inspect** to open the source in the Studio sidebar. Hover an element to
 highlight the line of TSX that created it. Click to select its outermost call.
 Click the same element again to move one level deeper. The source follows the
 selected level across files. The provenance buttons also select a level directly.
-Once the definition is selected, double-click literal text to edit it in the
-preview. Report controls are inactive while Inspect is on. The host reads
-positions with `view.sourceOf`.
+Double-click literal text to edit it in the preview and open its definition.
+Report controls are inactive while Inspect is on. The host reads positions
+with `view.sourceOf`.
 
 A clicked element also appears as a chip above the chat input, with its line
 number and the declaration that contains it, such as `Line 572 in

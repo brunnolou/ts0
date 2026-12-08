@@ -293,14 +293,13 @@ async function exercise(page) {
   const charts = await page.locator(".chart .recharts-surface").elementHandles()
   assert.equal(charts.length, 3)
   await heading.dblclick()
-  assert.equal(await heading.getAttribute("contenteditable"), null)
+  assert.equal(await heading.getAttribute("contenteditable"), "plaintext-only")
   assert.equal(
     await element
       .getByRole("button", { name: /^Element definition\s*<h1>$/ })
       .getAttribute("aria-pressed"),
     "true"
   )
-  await heading.dblclick()
   await page.keyboard.insertText(title)
   await page.keyboard.press("Enter")
   await page.getByRole("heading", { name: title, exact: true }).waitFor()
@@ -314,8 +313,6 @@ async function exercise(page) {
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByRole("heading", { name: original, exact: true }).waitFor()
-  await heading.click()
-  await heading.click()
   await heading.dblclick()
   await page.keyboard.insertText(title)
   await page.keyboard.press("Escape")
@@ -1101,8 +1098,6 @@ async function exerciseStaleReview(page) {
   await prompt.press("Enter")
   await page.waitForFunction(() => typeof window.proposeChange === "function")
   const heading = page.locator("h1[data-story-line]")
-  await heading.click()
-  await heading.click()
   await heading.dblclick()
   await page.keyboard.insertText("My new headline")
   await page.evaluate(() => window.proposeChange())

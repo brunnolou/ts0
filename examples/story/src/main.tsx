@@ -133,6 +133,7 @@ function Studio({
             site: picked.site,
             origin: picked.position,
             active: active.position,
+            layer: picked.layer,
           }
         : undefined,
     [inspection, active, picked, revision]
@@ -232,19 +233,9 @@ function Studio({
       ? {
           selected: selectedHighlight,
           onHover: (position) => setHovered(position && { position, revision }),
-          onPick: (position, site, sameSite) => {
+          onPick: (position, site, layer) => {
             setHovered(undefined)
-            const lastLayer = position.callSites?.length ?? 0
-            setPicked((current) => {
-              const layer =
-                sameSite && current?.revision === revision
-                  ? current.layer + 1
-                  : 0
-              if (layer > lastLayer) {
-                return current
-              }
-              return { position, revision, site, layer }
-            })
+            setPicked({ position, revision, site, layer })
           },
           onEdit: (edit) => void applyDirect(edit, () => story.editText(edit)),
           onEditingChange: setEditingText,
