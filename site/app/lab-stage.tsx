@@ -104,6 +104,7 @@ const duration = (ms: number) =>
 
 type Run = {
   source: string
+  fromEditor: boolean
   signal: AbortSignal
   line: (line: number) => void
   reportIssue: (message: string) => void
@@ -127,7 +128,7 @@ function Stage({
 }: {
   example: LabExample
   run: (ctx: Run) => Promise<void>
-  reset?: () => void
+  reset?: (fromEditor: boolean) => void
   // The source offset the latest frame compiled through. A stage with it
   // follows the arriving tail and dims the part no frame has compiled yet.
   settled?: number
@@ -138,7 +139,7 @@ function Stage({
 }) {
   const stage = useRef<HTMLDivElement>(null)
   const [source, setSource] = useState(example.source)
-  const [replay, setReplay] = useState<{ manual: boolean } | null>(null)
+  const [replay, setReplay] = useState<{ fromEditor: boolean } | null>(null)
   const [promptLength, setPromptLength] = useState(0)
   const [text, setText] = useState<string | null>(null)
   const [current, line] = useState(0)
@@ -148,11 +149,12 @@ function Stage({
   const streaming = example.id === "react" || example.id === "view"
   const edited = source !== example.source
   const play = useEffectEvent(async (signal: AbortSignal) => {
+    const fromEditor = replay?.fromEditor ?? false
     const instant =
-      replay?.manual ||
+      fromEditor ||
       edited ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
-    reset?.()
+    reset?.(fromEditor)
     setPromptLength(instant ? example.prompt.length : 0)
     setText(streaming && !instant ? "" : source)
     line(0)
@@ -231,6 +233,7 @@ function Stage({
       signal.throwIfAborted()
       await run({
         source,
+        fromEditor,
         signal,
         line: (at) => {
           if (!edited) {
@@ -299,7 +302,7 @@ function Stage({
         </div>{" "}
         <RestartButton
           label="Restart example"
-          onClick={() => setReplay({ manual: false })}
+          onClick={() => setReplay({ fromEditor: false })}
         />
       </div>
       <div className="grid items-stretch @min-[46rem]/example:grid-cols-[1.03fr_1fr]">
@@ -317,7 +320,7 @@ function Stage({
                     text: text ?? source,
                     hidden: text === null,
                     compiledThrough:
-                      settled === undefined || replay?.manual
+                      settled === undefined || replay?.fromEditor
                         ? undefined
                         : settledCount,
                   }
@@ -331,7 +334,7 @@ function Stage({
             onRun={(next) => {
               setSource(next)
               setText(next)
-              setReplay({ manual: true })
+              setReplay({ fromEditor: true })
             }}
             header={
               <>
@@ -389,29 +392,40 @@ function Stage({
       </div>
       <div className="grid min-w-0 gap-3 border-t border-rule bg-face px-4 py-3 sm:px-6">
         {footer}
-        <div
-          className={`flex items-baseline gap-x-4 gap-y-1 text-xs text-muted ${footer ? "min-h-8 overflow-x-auto whitespace-nowrap" : "flex-wrap"}`}
-          title="Browser time per operation. The clock pauses during mock model and host work."
-        >
-          <span className="font-medium text-ink">
-            <BrandText>ts0 timings</BrandText>
-          </span>
-          {measurements.length ? (
-            <dl
-              aria-label="Operation timings"
-              className={`flex gap-x-4 gap-y-1 ${footer ? "" : "flex-wrap"}`}
+        <div className="relative min-w-0">
+          <div
+            className={`flex items-baseline gap-x-4 gap-y-1 text-xs text-muted ${footer ? "min-h-8 overflow-x-auto whitespace-nowrap" : "flex-wrap"} ${issue ? "invisible" : ""}`}
+            title="Browser time per operation. The clock pauses during mock model and host work."
+          >
+            <span className="font-medium text-ink">
+              <BrandText>ts0 timings</BrandText>
+            </span>
+            {measurements.length ? (
+              <dl
+                aria-label="Operation timings"
+                className={`flex gap-x-4 gap-y-1 ${footer ? "" : "flex-wrap"}`}
+              >
+                {measurements.map(([label, ms]) => (
+                  <div key={label} className="flex items-baseline gap-1.5">
+                    <dt>{label}</dt>
+                    <dd className="font-mono tabular-nums text-ink">
+                      {duration(ms)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <span>–</span>
+            )}
+          </div>
+          {issue && (
+            <p
+              role="alert"
+              tabIndex={0}
+              className="absolute inset-0 overflow-auto text-xs"
             >
-              {measurements.map(([label, ms]) => (
-                <div key={label} className="flex items-baseline gap-1.5">
-                  <dt>{label}</dt>
-                  <dd className="font-mono tabular-nums text-ink">
-                    {duration(ms)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <span>–</span>
+              <BrandText>{issue}</BrandText>
+            </p>
           )}
         </div>
       </div>
@@ -434,11 +448,6 @@ function Stage({
               The page supplies the mock <code>app:shipping</code> carrier.
             </>
           )}
-        </p>
-      ) : null}
-      {issue ? (
-        <p role="alert" className="border-t border-rule px-4 py-3 text-sm">
-          <BrandText>{issue}</BrandText>
         </p>
       ) : null}
     </div>

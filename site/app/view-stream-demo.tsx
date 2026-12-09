@@ -174,7 +174,14 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
     }
   }, [preview])
 
-  async function run({ source, signal, chunks, host, timedEvents }: Run) {
+  async function run({
+    source,
+    fromEditor,
+    signal,
+    chunks,
+    host,
+    timedEvents,
+  }: Run) {
     setTotal(tokenize(source + "\n").length)
     const [{ defineCatalog, prop, renderTree, streamTsxView }, sourceTools] =
       await Promise.all([import("@ts0/react"), import("@ts0/core/source")])
@@ -249,7 +256,7 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
         if (event.type === "error") {
           throw new Error(event.error.message)
         }
-        if (event.type === "frame" || event.type === "view") {
+        if (event.type === "view" || (event.type === "frame" && !fromEditor)) {
           const offset =
             event.type === "view"
               ? source.length
@@ -273,11 +280,13 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
       example={example}
       run={run}
       settled={settled}
-      reset={() => {
+      reset={(fromEditor) => {
         live.current.committing = null
-        setPreview(null)
-        setSettled(0)
-        setStats(idle)
+        if (!fromEditor) {
+          setPreview(null)
+          setSettled(0)
+          setStats(idle)
+        }
       }}
       footer={
         <>

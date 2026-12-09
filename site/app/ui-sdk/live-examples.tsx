@@ -97,15 +97,16 @@ function ExampleSession({
   const preview = useRef<HTMLDivElement>(null)
   const inspect = useRef<HTMLDetailsElement>(null)
   const action = useRef<AbortController | null>(null)
+  const initialSource = useRef(source)
 
   useEffect(() => {
     try {
-      setCompiled(compileUiSdkView(source, { ui, limits }))
+      setCompiled(compileUiSdkView(initialSource.current, { ui, limits }))
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
     }
     return () => action.current?.abort()
-  }, [source, revision])
+  }, [])
 
   const measure = useCallback(() => {
     setCalls(compiled?.primitives[example.part]?.metrics.calls)
@@ -188,11 +189,24 @@ function ExampleSession({
     }
   }
 
-  function reset() {
+  function runSource(nextSource: string) {
+    let next: CompiledUiSdkView
+    try {
+      next = compileUiSdkView(nextSource, { ui, limits })
+      if (next.view.initialState) {
+        next.view.render(undefined, next.view.initialState())
+      } else {
+        next.view.render()
+      }
+    } catch (error) {
+      setIssue(error instanceof Error ? error.message : String(error))
+      return false
+    }
+
     action.current?.abort()
     action.current = null
     setBusy(false)
-    setCompiled(undefined)
+    setCompiled(next)
     setIssue("")
     setCalls(undefined)
     setFocusMoves(0)
@@ -200,6 +214,8 @@ function ExampleSession({
     setResult(undefined)
     setSnapshot([])
     setRevision((value) => value + 1)
+    onSourceChange(nextSource)
+    return true
   }
 
   return (
@@ -217,10 +233,7 @@ function ExampleSession({
                       original={example.source}
                       lines={source === example.source ? lines[id] : undefined}
                       viewportClassName="h-68 sm:h-84"
-                      onRun={(next) => {
-                        reset()
-                        onSourceChange(next)
-                      }}
+                      onRun={runSource}
                       header={
                         <>
                           <span className="flex items-center gap-2 font-mono text-xs">
@@ -273,25 +286,31 @@ function ExampleSession({
                           }
                         }}
                       >
-                        {issue ? (
-                          <p role="alert" className="text-sm">
-                            <BrandText>{issue}</BrandText>
-                          </p>
-                        ) : compiled ? (
+                        {compiled ? (
                           <Ts0View
                             key={revision}
                             {...compiled}
                             onError={(error) => setIssue(error.message)}
                           />
-                        ) : (
+                        ) : !issue ? (
                           <p className="text-sm text-muted">
                             Starting preview…
                           </p>
+                        ) : null}
+                      </div>
+                      <div className="relative border-t border-rule px-4 py-2.5 text-xs leading-relaxed text-muted">
+                        <p className={issue ? "invisible" : undefined}>
+                          {example.hint}
+                        </p>
+                        {issue && (
+                          <p
+                            role="alert"
+                            className="absolute inset-0 overflow-auto px-4 py-2.5"
+                          >
+                            <BrandText>{issue}</BrandText>
+                          </p>
                         )}
                       </div>
-                      <p className="border-t border-rule px-4 py-2.5 text-xs leading-relaxed text-muted">
-                        {example.hint}
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -308,7 +327,11 @@ function ExampleSession({
                       <Metric label="Rating" value={ratingState} />
                     )}
                   </dl>
-                  <button type="button" className={control} onClick={reset}>
+                  <button
+                    type="button"
+                    className={control}
+                    onClick={() => runSource(source)}
+                  >
                     <Refresh aria-hidden="true" className="size-3.5" /> Reset
                   </button>
                 </div>

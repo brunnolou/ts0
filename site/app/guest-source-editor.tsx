@@ -3,6 +3,8 @@
 import { Button } from "@ui-sdk/react/button"
 import { Textarea } from "@ui-sdk/react/textarea"
 import {
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -41,8 +43,10 @@ function GuestSourceEditor({
   onRun: (source: string) => boolean | void
 }) {
   const [draft, setDraft] = useState<{ base: string; text: string }>()
+  const [composing, setComposing] = useState(false)
   const editor = useRef<HTMLTextAreaElement>(null)
   const paint = useRef<HTMLDivElement>(null)
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
   const draftText = draft?.base === source ? draft.text : undefined
   const value = draftText ?? source
   const ranges = useMemo(
@@ -54,6 +58,22 @@ function GuestSourceEditor({
   const visible = (streaming?.text ?? value).split("\n")
   const rows = value.split("\n")
   const restingLines = original.split("\n").length
+
+  function runSource() {
+    clearTimeout(pending.current)
+    if (onRun(value) !== false) {
+      setDraft(undefined)
+    }
+  }
+
+  const runAfterPause = useEffectEvent(runSource)
+  useEffect(() => {
+    if (draftText === undefined || draftText === source || composing) {
+      return
+    }
+    pending.current = setTimeout(runAfterPause, 500)
+    return () => clearTimeout(pending.current)
+  }, [draftText, source, composing])
 
   function syncScroll(input: HTMLTextAreaElement) {
     if (paint.current) {
@@ -98,9 +118,7 @@ function GuestSourceEditor({
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
-        if (onRun(value) !== false) {
-          setDraft(undefined)
-        }
+        runSource()
       }}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-2 sm:px-6">
@@ -125,7 +143,7 @@ function GuestSourceEditor({
             type="submit"
             aria-label={`Run code · ${file}`}
             aria-keyshortcuts="Control+Enter Meta+Enter"
-            title="Run code (Ctrl/⌘ + Enter)"
+            title="Run now (Ctrl/⌘ + Enter)"
             className={editorButton}
           >
             Run
@@ -189,6 +207,11 @@ function GuestSourceEditor({
           value={value}
           onValueChange={(text) => setDraft({ base: source, text })}
           onScroll={(event) => syncScroll(event.currentTarget)}
+          onCompositionStart={() => {
+            clearTimeout(pending.current)
+            setComposing(true)
+          }}
+          onCompositionEnd={() => setComposing(false)}
           onKeyDown={(event) => {
             if (
               event.key === "Escape" &&

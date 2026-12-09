@@ -68,7 +68,15 @@ function SortDemo({ example }: { example: LabExample }) {
     setOrdered(next)
   }
   return (
-    <Stage example={example} run={run} reset={() => setOrdered(accounts)}>
+    <Stage
+      example={example}
+      run={run}
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setOrdered(accounts)
+        }
+      }}
+    >
       <div className={panel}>
         <h5 className={panelHeading}>Account queue</h5>
         <table
@@ -191,8 +199,10 @@ function AwaitDemo({ example }: { example: LabExample }) {
           </dl>
         </div>
       }
-      reset={() => {
-        setPrice(null)
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setPrice(null)
+        }
         setLocked(true)
         setWaiting(false)
       }}
@@ -379,6 +389,8 @@ function DurableDemo({ example }: { example: LabExample }) {
       ts0("Create run", () => createRun(task, "deploy", ["R42"], identity))
     )
     const receipts: Journal["receipts"] = []
+    setPayload(null)
+    setComment("")
     setJournal({ manifest, receipts: [] })
     // Persisting a record is the host's work, like a database write.
     const append: Append = ({ runId, expectedPosition, record }) =>
@@ -443,12 +455,14 @@ function DurableDemo({ example }: { example: LabExample }) {
       example={example}
       run={run}
       footer={<ExecutionJournal journal={journal} payload={payload} />}
-      reset={() => {
-        setStatus("Starting workflow")
-        setPayload(null)
-        setJournal(null)
-        setComment("")
+      reset={(fromEditor) => {
         setAwaiting(false)
+        if (!fromEditor) {
+          setStatus("Starting workflow")
+          setPayload(null)
+          setJournal(null)
+          setComment("")
+        }
       }}
     >
       <div className={panel}>

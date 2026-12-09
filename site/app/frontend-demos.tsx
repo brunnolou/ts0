@@ -67,7 +67,7 @@ const registry = {
 function DashboardDemo({ example }: { example: LabExample }) {
   const [views, setViews] = useState<Record<string, ReactNode>>({})
   const [loading, setLoading] = useState(false)
-  async function run({ signal, chunks, timedEvents }: Run) {
+  async function run({ fromEditor, signal, chunks, timedEvents }: Run) {
     try {
       const { defineCatalog, streamTsxSections, renderTree, prop } =
         await import("@ts0/react")
@@ -87,6 +87,9 @@ function DashboardDemo({ example }: { example: LabExample }) {
         data,
         signal,
       })
+      const nextViews: Record<string, ReactNode> | undefined = fromEditor
+        ? {}
+        : undefined
       for await (const event of timedEvents(sections, (event) => {
         if (event.type === "layout") {
           return undefined
@@ -102,8 +105,18 @@ function DashboardDemo({ example }: { example: LabExample }) {
         }
         if (event.type === "section") {
           const widget = renderTree(event.tree, components)
-          setViews((prior) => ({ ...prior, [event.id]: widget }))
+          if (nextViews) {
+            nextViews[event.id] = widget
+          } else {
+            setViews((prior) => ({ ...prior, [event.id]: widget }))
+          }
         }
+      }
+      if (nextViews && !signal.aborted) {
+        if (Object.keys(nextViews).length === 0) {
+          throw new Error("Write a fenced TSX section to preview a widget.")
+        }
+        setViews(nextViews)
       }
     } finally {
       if (!signal.aborted) {
@@ -115,9 +128,11 @@ function DashboardDemo({ example }: { example: LabExample }) {
     <Stage
       example={example}
       run={run}
-      reset={() => {
-        setViews({})
-        setLoading(true)
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setViews({})
+          setLoading(true)
+        }
       }}
     >
       <span role="status" className="sr-only">
@@ -159,7 +174,7 @@ const pickerData = { regions }
 
 function PickerDemo({ example }: { example: LabExample }) {
   const [picker, setPicker] = useState<ReactNode>(null)
-  async function run({ source, signal, reportIssue, ts0 }: Run) {
+  async function run({ source, fromEditor, signal, reportIssue, ts0 }: Run) {
     const [{ compileTsxView, defineCatalog, prop, Ts0View }, sdk] =
       await Promise.all([import("@ts0/react"), import("@ui-sdk/react/select")])
     signal.throwIfAborted()
@@ -196,6 +211,13 @@ function PickerDemo({ example }: { example: LabExample }) {
     // Ts0View runs the reducer and render inside React, so only the compile is
     // timed here.
     const view = ts0("Compile", () => compileTsxView(source, { catalog }))
+    if (fromEditor) {
+      if (view.initialState) {
+        view.render(pickerData, view.initialState(pickerData))
+      } else {
+        view.render(pickerData)
+      }
+    }
     setPicker(
       <Ts0View
         view={view}
@@ -206,7 +228,15 @@ function PickerDemo({ example }: { example: LabExample }) {
     )
   }
   return (
-    <Stage example={example} run={run} reset={() => setPicker(null)}>
+    <Stage
+      example={example}
+      run={run}
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setPicker(null)
+        }
+      }}
+    >
       <div className={panel}>
         <h5 className={panelHeading}>Region picker</h5>
         <div className="grid min-h-24 gap-2 p-4 text-sm">{picker}</div>
@@ -292,14 +322,17 @@ function DomDemo({ example }: { example: LabExample }) {
         reportIssue(error instanceof Error ? error.message : String(error))
       }
     }
+    setSelected(null)
     setJump(() => nextFailure)
   }
 
-  function reset() {
+  function reset(fromEditor: boolean) {
     setJump(null)
-    setSelected(null)
-    if (list.current) {
-      list.current.scrollTop = 0
+    if (!fromEditor) {
+      setSelected(null)
+      if (list.current) {
+        list.current.scrollTop = 0
+      }
     }
   }
 

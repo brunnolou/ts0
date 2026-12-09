@@ -783,7 +783,6 @@ async function verifyGuestEditing(page) {
     const next = update(source)
     assert.notEqual(source, next)
     await textbox.fill(next)
-    await scope.getByRole("button", { name: /^Run code/ }).click()
   }
 
   await page.goto("https://ts0.test/")
@@ -834,20 +833,21 @@ async function verifyGuestEditing(page) {
   })
   await code.press("Escape")
   assert.equal(await code.inputValue(), initialSource)
+  const queue = sort.getByRole("table", { name: "Account queue" })
+  await queue.getByRole("row").nth(1).getByText("Orbit Studio").waitFor()
+  const initialQueue = await queue.getByRole("row").allTextContents()
   await code.fill("export const prioritize =")
-  await code.press("ControlOrMeta+Enter")
   await sort.getByRole("alert").waitFor()
   assert.equal(await code.inputValue(), "export const prioritize =")
+  assert.deepEqual(await queue.getByRole("row").allTextContents(), initialQueue)
+  assert.deepEqual(await readLayout(), layout)
   await code.fill("export const prioritize = (rows) => rows.slice(0, 1)")
-  await sort.getByRole("button", { name: /^Run code/ }).click()
-  const queue = sort.getByRole("table", { name: "Account queue" })
   await queue.getByText("Orbit Studio").waitFor({ state: "hidden" })
   assert.equal(await queue.getByRole("row").count(), 2)
   await code.fill("unused draft")
   await code.press("Escape")
   assert((await code.inputValue()).includes("rows.slice"))
   await sort.getByRole("button", { name: /^Restore original/ }).click()
-  await sort.getByRole("button", { name: /^Run code/ }).click()
   await queue.getByText("Orbit Studio").waitFor()
 
   const report = page.locator("#view")
@@ -872,16 +872,19 @@ async function verifyGuestEditing(page) {
   await picker.getByRole("combobox").getByText("Pick a region").waitFor()
 
   const dom = page.locator("#dom")
+  const nextFailure = dom.getByRole("button", { name: "Next failure" })
+  const selectedTest = dom.locator('li[aria-current="true"]')
+  await nextFailure.scrollIntoViewIfNeeded()
+  await nextFailure.click()
+  await selectedTest.getByText("Apply store credit").waitFor()
   await run(
     dom,
     () =>
       'export const nextFailure = () => ({ state: "Refund an order", effects: [] })'
   )
-  await dom.getByRole("button", { name: "Next failure" }).click()
-  await dom
-    .locator('li[aria-current="true"]')
-    .getByText("Refund an order")
-    .waitFor()
+  await selectedTest.waitFor({ state: "detached" })
+  await nextFailure.click()
+  await selectedTest.getByText("Refund an order").waitFor()
 
   const quote = page.locator("#await")
   await run(quote, () => "export async function quote(order) { return 999 }")
@@ -907,6 +910,16 @@ async function verifyGuestEditing(page) {
 
   await page.goto("https://ts0.test/ui-sdk/")
   const tabs = page.getByRole("tablist", { name: "Live examples" })
+  const ratingPreview = page.locator('[data-ui-sdk-preview="rating"]')
+  const save = ratingPreview.getByRole("button", {
+    name: "Save review",
+    exact: true,
+  })
+  await save.waitFor()
+  await editor(page.getByRole("tabpanel")).fill("export const View =")
+  await page.getByRole("tabpanel").getByRole("alert").waitFor()
+  assert(await save.isVisible())
+  await editor(page.getByRole("tabpanel")).press("Escape")
   for (const [tab, file, from, to] of [
     [/Star Rating/, "rating", "Save review", "Submit review"],
     [/2D Seat Picker/, "seats", '"Seats"', '"Guest seats"'],
