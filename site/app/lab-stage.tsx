@@ -11,6 +11,7 @@ import {
 import type { LabExample } from "./examples"
 import { RestartButton } from "./controls"
 import { Highlight } from "./highlight"
+import { guestDiagnostic, type GuestDiagnostic } from "./guest-diagnostic"
 import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Code } from "pixelarticons/react/Code.js"
 
@@ -107,7 +108,7 @@ type Run = {
   fromEditor: boolean
   signal: AbortSignal
   line: (line: number) => void
-  reportIssue: (message: string) => void
+  reportIssue: (error?: unknown) => void
   // With a rate in tokens per second, the source arrives token by token.
   // Waiting for a chunk is host time.
   chunks: (rate?: () => number) => AsyncGenerator<string>
@@ -143,7 +144,7 @@ function Stage({
   const [promptLength, setPromptLength] = useState(0)
   const [text, setText] = useState<string | null>(null)
   const [current, line] = useState(0)
-  const [issue, setIssue] = useState("")
+  const [issue, setIssue] = useState<GuestDiagnostic>()
   const [timings, setTimings] = useState<Record<string, number>>({})
   const durable = example.id === "durable"
   const streaming = example.id === "react" || example.id === "view"
@@ -158,16 +159,18 @@ function Stage({
     setPromptLength(instant ? example.prompt.length : 0)
     setText(streaming && !instant ? "" : source)
     line(0)
-    setIssue("")
+    setIssue(undefined)
     setTimings({})
     const timing = stopwatch((label, ms) => {
       if (!signal.aborted) {
         setTimings((prior) => ({ ...prior, [label]: ms }))
       }
     })
-    function reportIssue(message: string) {
+    function reportIssue(error?: unknown) {
       if (!signal.aborted) {
-        setIssue(message)
+        setIssue(
+          error === undefined ? undefined : guestDiagnostic(source, error)
+        )
       }
     }
     async function* chunks(rate?: () => number) {
@@ -248,7 +251,7 @@ function Stage({
       line(0)
     } catch (error) {
       if (!signal.aborted) {
-        reportIssue(error instanceof Error ? error.message : String(error))
+        reportIssue(error)
         line(0)
       }
     }
@@ -314,6 +317,7 @@ function Stage({
             lines={edited ? undefined : example.sourceLines}
             markdown={example.id === "react"}
             activeLine={current}
+            diagnostic={issue}
             stream={
               streaming
                 ? {
@@ -425,7 +429,7 @@ function Stage({
               tabIndex={0}
               className={`absolute inset-0 overflow-auto text-xs ${guestDiagnosticColor}`}
             >
-              <BrandText>{issue}</BrandText>
+              <BrandText>{issue.message}</BrandText>
             </p>
           )}
         </div>

@@ -472,6 +472,7 @@ export const View = (_, state) => <div className="ok">{state}</div>`
     expect((await stream.next()).value).toEqual({
       type: "section-error",
       id: "main",
+      documentSpan: { line: 4, column: 5 },
       error: {
         code: "INVALID_PROP",
         category: "catalog",

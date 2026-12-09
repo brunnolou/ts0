@@ -101,7 +101,7 @@ function DashboardDemo({ example }: { example: LabExample }) {
       })) {
         signal.throwIfAborted()
         if (event.type === "section-error") {
-          throw new Error(event.error.message)
+          throw { ...event.error, span: event.documentSpan }
         }
         if (event.type === "section") {
           const widget = renderTree(event.tree, components)
@@ -223,7 +223,7 @@ function PickerDemo({ example }: { example: LabExample }) {
         view={view}
         data={pickerData}
         components={components}
-        onError={(error) => reportIssue(error.message)}
+        onError={reportIssue}
       />
     )
   }
@@ -317,9 +317,9 @@ function DomDemo({ example }: { example: LabExample }) {
         )
         scope.flush(revision)
         setSelected(revision.state)
-        reportIssue("")
+        reportIssue()
       } catch (error) {
-        reportIssue(error instanceof Error ? error.message : String(error))
+        reportIssue(error)
       }
     }
     setSelected(null)

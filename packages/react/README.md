@@ -744,7 +744,8 @@ export const View = data => <Text>Total {data.count}</Text>
 
 `parseTsxSections` yields each raw source once its closing fence arrives and
 rejects on errors. `streamTsxSections` emits the layout first and then emits
-completed sections or `section-error` events. A producer failure ends the
+completed sections or `section-error` events. When an error points into the
+Markdown stream, `documentSpan` gives its position in that stream. A producer failure ends the
 stream with one `section-error` whose `id` is the empty string and cancels
 pending evaluations. Invalid framing configuration rejects before the layout
 is emitted. The default source limit is 65,536 bytes per section and can be

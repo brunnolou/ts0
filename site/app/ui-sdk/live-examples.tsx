@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { BrandText } from "../brand"
 import { Highlight } from "../highlight"
 import { GuestSourceEditor, guestDiagnosticColor } from "../guest-source-editor"
+import { guestDiagnostic, type GuestDiagnostic } from "../guest-diagnostic"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
@@ -87,7 +88,7 @@ function ExampleSession({
   const example = examples[id]
   const [revision, setRevision] = useState(0)
   const [compiled, setCompiled] = useState<CompiledUiSdkView>()
-  const [issue, setIssue] = useState("")
+  const [issue, setIssue] = useState<GuestDiagnostic>()
   const [calls, setCalls] = useState<number>()
   const [ratingState, setRatingState] = useState("—")
   const [focusMoves, setFocusMoves] = useState(0)
@@ -101,12 +102,18 @@ function ExampleSession({
 
   useEffect(() => {
     try {
-      setCompiled(compileUiSdkView(initialSource.current, { ui, limits }))
+      setCompiled(
+        compileUiSdkView(initialSource.current, {
+          ui,
+          limits,
+          moduleName: example.file,
+        })
+      )
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : String(error))
+      setIssue(guestDiagnostic(initialSource.current, error))
     }
     return () => action.current?.abort()
-  }, [])
+  }, [example.file])
 
   const measure = useCallback(() => {
     setCalls(compiled?.primitives[example.part]?.metrics.calls)
@@ -192,14 +199,18 @@ function ExampleSession({
   function runSource(nextSource: string) {
     let next: CompiledUiSdkView
     try {
-      next = compileUiSdkView(nextSource, { ui, limits })
+      next = compileUiSdkView(nextSource, {
+        ui,
+        limits,
+        moduleName: example.file,
+      })
       if (next.view.initialState) {
         next.view.render(undefined, next.view.initialState())
       } else {
         next.view.render()
       }
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : String(error))
+      setIssue(guestDiagnostic(nextSource, error))
       return false
     }
 
@@ -207,7 +218,7 @@ function ExampleSession({
     action.current = null
     setBusy(false)
     setCompiled(next)
-    setIssue("")
+    setIssue(undefined)
     setCalls(undefined)
     setFocusMoves(0)
     setRatingState("—")
@@ -232,6 +243,7 @@ function ExampleSession({
                       source={source}
                       original={example.source}
                       lines={source === example.source ? lines[id] : undefined}
+                      diagnostic={issue}
                       viewportClassName="h-68 sm:h-84"
                       onRun={runSource}
                       header={
@@ -290,7 +302,9 @@ function ExampleSession({
                           <Ts0View
                             key={revision}
                             {...compiled}
-                            onError={(error) => setIssue(error.message)}
+                            onError={(error) =>
+                              setIssue(guestDiagnostic(source, error))
+                            }
                           />
                         ) : !issue ? (
                           <p className="text-sm text-muted">
@@ -307,7 +321,7 @@ function ExampleSession({
                             role="alert"
                             className={`absolute inset-0 overflow-auto px-4 py-2.5 ${guestDiagnosticColor}`}
                           >
-                            <BrandText>{issue}</BrandText>
+                            <BrandText>{issue.message}</BrandText>
                           </p>
                         )}
                       </div>

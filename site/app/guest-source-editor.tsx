@@ -11,9 +11,35 @@ import {
   type ReactNode,
 } from "react"
 import { colors, HighlightLine, type ColorRange } from "./highlight"
+import type { GuestDiagnostic } from "./guest-diagnostic"
 import { guestSyntaxLines } from "./syntax"
 
 const guestDiagnosticColor = `${colors.class} [--sh-class:#8b4234] dark:[--sh-class:initial]`
+
+function DiagnosticUnderline({
+  text,
+  column,
+}: {
+  text: string
+  column: number
+}) {
+  const at = column - 1
+  if (!Number.isInteger(at) || at < 0 || at > text.length) {
+    return null
+  }
+  const token = text.slice(at).match(/^[\w$]+|^./u)?.[0]
+  return (
+    <span className="absolute start-0 top-0 whitespace-pre text-transparent">
+      {text.slice(0, at)}
+      <span
+        data-guest-error
+        className="underline decoration-[#ff7474] decoration-wavy underline-offset-2 [text-decoration-skip-ink:none]"
+      >
+        {token?.trim() ? token : "\u00a0"}
+      </span>
+    </span>
+  )
+}
 
 function GuestSourceEditor({
   file,
@@ -26,6 +52,7 @@ function GuestSourceEditor({
   stream,
   activeLine,
   inspected,
+  diagnostic,
   onRun,
 }: {
   file: string
@@ -38,6 +65,7 @@ function GuestSourceEditor({
   stream?: { text: string; compiledThrough?: number; hidden: boolean }
   activeLine?: number
   inspected?: { line: number; endLine: number }
+  diagnostic?: GuestDiagnostic
   onRun: (source: string) => boolean | void
 }) {
   const [draft, setDraft] = useState<{ base: string; text: string }>()
@@ -56,6 +84,8 @@ function GuestSourceEditor({
   const visible = (streaming?.text ?? value).split("\n")
   const rows = value.split("\n")
   const restingLines = original.split("\n").length
+  const span = diagnostic?.source === value ? diagnostic.span : undefined
+  const position = span?.module && span.module !== file ? undefined : span
 
   function runSource() {
     clearTimeout(pending.current)
@@ -162,14 +192,22 @@ function GuestSourceEditor({
                       line
                     )}
                   </span>
-                  <code
-                    className={`whitespace-pre [font:inherit] ${compiledThrough !== undefined && !compiled ? "opacity-55" : ""} ${streaming?.hidden ? "[@media(scripting:enabled)_and_(prefers-reduced-motion:no-preference)]:invisible" : ""}`}
-                  >
-                    <HighlightLine
-                      text={visible[index] ?? ""}
-                      ranges={ranges[index] ?? []}
-                    />
-                  </code>
+                  <span className="relative whitespace-pre">
+                    <code
+                      className={`[font:inherit] ${compiledThrough !== undefined && !compiled ? "opacity-55" : ""} ${streaming?.hidden ? "[@media(scripting:enabled)_and_(prefers-reduced-motion:no-preference)]:invisible" : ""}`}
+                    >
+                      <HighlightLine
+                        text={visible[index] ?? ""}
+                        ranges={ranges[index] ?? []}
+                      />
+                    </code>
+                    {position?.line === line && (
+                      <DiagnosticUnderline
+                        text={visible[index] ?? ""}
+                        column={position.column}
+                      />
+                    )}
+                  </span>
                 </li>
               )
             })}

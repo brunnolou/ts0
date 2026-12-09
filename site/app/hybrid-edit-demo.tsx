@@ -34,6 +34,7 @@ import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
 import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
+import { guestDiagnostic, type GuestDiagnostic } from "./guest-diagnostic"
 import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Link } from "pixelarticons/react/Link.js"
 import { control, duration, panel } from "./lab-stage"
@@ -167,10 +168,7 @@ function fileOf(position: SourceSpan): File {
 
 function compilePreview(
   sources: Record<File, string>,
-  elements = {
-    page: jsxElements(sources.page, { jsx: true }),
-    [sectionModule]: jsxElements(sources[sectionModule], { jsx: true }),
-  }
+  elements?: Record<File, readonly JsxElement[]>
 ) {
   const view = compileTsxView(sources.page, {
     catalog,
@@ -215,7 +213,10 @@ function compilePreview(
 
   return {
     sources,
-    elements,
+    elements: elements ?? {
+      page: jsxElements(sources.page, { jsx: true }),
+      [sectionModule]: jsxElements(sources[sectionModule], { jsx: true }),
+    },
     sites,
     preview: markTree(tree, renderTree(tree, components)),
   }
@@ -504,7 +505,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     ms: number
     instances: number
   } | null>(null)
-  const [issue, setIssue] = useState("")
+  const [issue, setIssue] = useState<GuestDiagnostic & { file?: File }>()
   const preview = useRef<HTMLDivElement>(null)
   const hovered = useRef<HTMLElement | null>(null)
   const lastActivatedSite = useRef<string | null>(null)
@@ -629,25 +630,31 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         ms: performance.now() - start,
         instances,
       })
-      setIssue("")
+      setIssue(undefined)
     } catch {
       setIssue(
-        "Couldn’t apply this edit. Try a different value or reset the example."
+        guestDiagnostic(
+          revision.sources[active.file],
+          "Couldn’t apply this edit. Try a different value or reset the example."
+        )
       )
     }
   }
 
   function runSource(file: File, source: string) {
+    const sources = { ...revision.sources, [file]: source }
     try {
-      const next = compilePreview({ ...revision.sources, [file]: source })
+      const next = compilePreview(sources)
       setRevision(next)
       setInspection(initialInspection(next))
       lastActivatedSite.current = null
       setChange(null)
-      setIssue("")
+      setIssue(undefined)
       return true
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : String(error))
+      const diagnostic = guestDiagnostic(source, error)
+      const target = diagnostic.span ? fileOf(diagnostic.span) : file
+      setIssue({ ...diagnostic, file: target, source: sources[target] })
       return false
     }
   }
@@ -661,7 +668,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     select(initialInspection(next))
     setInspect(true)
     setChange(null)
-    setIssue("")
+    setIssue(undefined)
   }
 
   return (
@@ -697,6 +704,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
                 file={fileName(id)}
                 source={revision.sources[id]}
                 original={id === "page" ? example.source : sectionModuleSource}
+                diagnostic={issue?.file === id ? issue : undefined}
                 inspected={
                   sourceHighlight?.file === id
                     ? sourceHighlight.element
@@ -813,7 +821,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6"
       >
         {issue ? (
-          <span className={guestDiagnosticColor}>{issue}</span>
+          <span className={guestDiagnosticColor}>{issue.message}</span>
         ) : change ? (
           <>
             Updated <code>{`<${change.element.name}>`}</code> in{" "}

@@ -838,10 +838,21 @@ async function verifyGuestEditing(page) {
   const initialQueue = await queue.getByRole("row").allTextContents()
   await code.fill("export const prioritize =")
   await sort.getByRole("alert").waitFor()
+  const sortUnderline = sort.locator(
+    '[data-source-line="1"] [data-guest-error]'
+  )
+  await sortUnderline.waitFor()
+  assert.equal(
+    await sortUnderline.evaluate(
+      (el) => getComputedStyle(el).textDecorationStyle
+    ),
+    "wavy"
+  )
   assert.equal(await code.inputValue(), "export const prioritize =")
   assert.deepEqual(await queue.getByRole("row").allTextContents(), initialQueue)
   assert.deepEqual(await readLayout(), layout)
   await code.fill("export const prioritize = (rows) => rows.slice(0, 1)")
+  await sortUnderline.waitFor({ state: "detached" })
   await queue.getByText("Orbit Studio").waitFor({ state: "hidden" })
   assert.equal(await queue.getByRole("row").count(), 2)
   await code.fill("unused draft")
@@ -853,13 +864,30 @@ async function verifyGuestEditing(page) {
 
   const report = page.locator("#view")
   await run(report, (source) =>
-    source.replace("title={d.title}", 'title="Edited store report"')
+    source.replace("title={d.title}", "title={missingTitle}")
+  )
+  await report
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingTitle$/ })
+    .waitFor()
+  await run(report, (source) =>
+    source.replace("title={missingTitle}", 'title="Edited store report"')
   )
   await report.getByRole("heading", { name: "Edited store report" }).waitFor()
 
   const dashboard = page.locator("#react")
   await run(dashboard, (source) =>
-    source.replace("count={d.orders}", "count={42}")
+    source.replace("points={d.trend}", "points={missingTrend}")
+  )
+  await dashboard
+    .locator('[data-source-line="7"]')
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingTrend$/ })
+    .waitFor()
+  await run(dashboard, (source) =>
+    source
+      .replace("points={missingTrend}", "points={d.trend}")
+      .replace("count={d.orders}", "count={42}")
   )
   await dashboard
     .getByRole("group", { name: "Operations dashboard" })
@@ -934,7 +962,19 @@ async function verifyGuestEditing(page) {
   await run(hybrid, (source) => source.replace("Field notes", "Edited notes"))
   await preview.getByRole("article", { name: "Edited notes" }).waitFor()
   await hybrid.getByRole("tab", { name: /lib:section/ }).click()
-  await run(hybrid, (source) => source.replace(">Pinned<", ">Featured<"))
+  await run(hybrid, (source) =>
+    source.replace("{title}</Heading>", "{missingHeading}</Heading>")
+  )
+  await hybrid
+    .getByRole("tabpanel")
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingHeading$/ })
+    .waitFor()
+  await run(hybrid, (source) =>
+    source
+      .replace("{missingHeading}</Heading>", "{title}</Heading>")
+      .replace(">Pinned<", ">Featured<")
+  )
   await preview.getByText("Featured", { exact: true }).waitFor()
 
   await page.goto("https://ts0.test/ui-sdk/")
@@ -947,8 +987,11 @@ async function verifyGuestEditing(page) {
   await save.waitFor()
   await editor(page.getByRole("tabpanel")).fill("export const View =")
   await page.getByRole("tabpanel").getByRole("alert").waitFor()
+  const uiUnderline = page.getByRole("tabpanel").locator("[data-guest-error]")
+  await uiUnderline.waitFor()
   assert(await save.isVisible())
   await editor(page.getByRole("tabpanel")).press("Escape")
+  await uiUnderline.waitFor({ state: "detached" })
   for (const [tab, file, from, to] of [
     [/Star Rating/, "rating", "Save review", "Submit review"],
     [/2D Seat Picker/, "seats", '"Seats"', '"Guest seats"'],

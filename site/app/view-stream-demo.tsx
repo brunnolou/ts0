@@ -254,7 +254,7 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
       })) {
         signal.throwIfAborted()
         if (event.type === "error") {
-          throw new Error(event.error.message)
+          throw event.error
         }
         if (event.type === "view" || (event.type === "frame" && !fromEditor)) {
           const offset =

@@ -423,6 +423,9 @@ function DurableDemo({ example }: { example: LabExample }) {
     }
     const first = await activate("First activation")
     signal.throwIfAborted()
+    if (first.status === "failed") {
+      throw first.error
+    }
     if (first.status === "done" && typeof first.value === "string") {
       setStatus(first.value)
       return
@@ -449,6 +452,9 @@ function DurableDemo({ example }: { example: LabExample }) {
     setPayload(vote)
     const final = await activate("Resume")
     signal.throwIfAborted()
+    if (final.status === "failed") {
+      throw final.error
+    }
     if (final.status !== "done" || typeof final.value !== "string") {
       throw new Error("Release did not complete")
     }

@@ -32,6 +32,7 @@ type Frame = {
   readonly parts: string[]
   bytes: number
 }
+type LocatedSection = TsxSection & { readonly headerLine: number }
 
 const HEADER = /^[ \t]*```[ \t]*(?:tsx|jsx)/i
 const CLOSE = /^[ \t]*```[ \t]*$/
@@ -189,7 +190,7 @@ async function* readSections(
   maxBytes: number,
   signal?: AbortSignal,
   missing = new Set<string>()
-): AsyncGenerator<TsxSection | TsxSectionError> {
+): AsyncGenerator<LocatedSection | TsxSectionError> {
   let current: Frame | undefined
   let proseFence = 0
   let line = 0
@@ -249,7 +250,11 @@ async function* readSections(
       }
     } else if (!overflow && CLOSE.test(marker)) {
       if (current !== undefined) {
-        yield { id: current.id, source: current.parts.join("") }
+        yield {
+          id: current.id,
+          source: current.parts.join(""),
+          headerLine: current.line,
+        }
         current = undefined
       }
     } else if (current !== undefined) {
@@ -303,7 +308,7 @@ async function* parseTsxSections(
       if (section instanceof TsxSectionError) {
         throw section
       }
-      yield section
+      yield { id: section.id, source: section.source }
     }
   } catch (error) {
     throw error === invalidChunk ? invalidChunkError() : error
@@ -318,10 +323,17 @@ function formatStreamError(error: unknown): RenderErrorInfo {
 
 type EvaluatedSection<T, Failure = RenderErrorInfo> =
   | { readonly id: string; readonly value: T }
-  | { readonly id: string; readonly error: Failure }
+  | {
+      readonly id: string
+      readonly error: Failure
+      readonly headerLine?: number
+    }
 
 type StreamUpdate<T> =
-  | { type: "read"; result: IteratorResult<TsxSection | TsxSectionError, void> }
+  | {
+      type: "read"
+      result: IteratorResult<LocatedSection | TsxSectionError, void>
+    }
   | { type: "producer-error"; error: unknown }
   | { type: "evaluated"; result: EvaluatedSection<T, unknown> }
 
@@ -364,7 +376,7 @@ async function* evaluateSections<T>(
     wake?.()
   }
 
-  function start(section: TsxSection) {
+  function start(section: LocatedSection) {
     const { id } = section
     const revision = new AbortController()
     pending.set(id, revision)
@@ -374,7 +386,8 @@ async function* evaluateSections<T>(
         enqueue({ type: "evaluated", result })
       }
     }
-    const fail = (error: unknown) => finish({ id, error })
+    const fail = (error: unknown) =>
+      finish({ id, error, headerLine: section.headerLine })
     try {
       const output = evaluate(section, revision.signal)
       if (output instanceof Promise) {
@@ -387,7 +400,9 @@ async function* evaluateSections<T>(
     }
   }
 
-  function receive(result: IteratorResult<TsxSection | TsxSectionError, void>) {
+  function receive(
+    result: IteratorResult<LocatedSection | TsxSectionError, void>
+  ) {
     if (!result.done) {
       const { id } = result.value
       pending.get(id)?.abort()
@@ -411,7 +426,7 @@ async function* evaluateSections<T>(
       if (update?.type === "evaluated") {
         const { result } = update
         yield "error" in result
-          ? { id: result.id, error: formatRenderError(result.error) }
+          ? { ...result, error: formatRenderError(result.error) }
           : result
       } else if (update?.type === "producer-error") {
         throw update.error
@@ -493,7 +508,18 @@ async function* streamTsxSections<C extends CatalogConfig>(
     }
     const { id } = result
     if ("error" in result) {
-      yield { type: "section-error", id, error: result.error }
+      const { error, headerLine } = result
+      const span = error.span
+      const documentSpan =
+        span && span.module === undefined
+          ? { line: span.line + (headerLine ?? 0), column: span.column }
+          : undefined
+      yield {
+        type: "section-error",
+        id,
+        error,
+        ...(documentSpan && { documentSpan }),
+      }
     } else {
       accepted.set(id, result.value)
       yield { type: "section", id, ...result.value.output }
