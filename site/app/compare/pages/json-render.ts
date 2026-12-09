@@ -210,24 +210,29 @@ const jsonRender: ComparisonPage = {
         "Say your app tracks incidents, and users ask the model for a list of the open ones. Each view hides closed incidents, puts the highest severity first and displays elapsed minutes and an open count. json-render uses built-in repeat filtering and calls host code for sorting, elapsed minutes and the count. A2UI binds a row template to the app’s filtered and sorted data.",
       alternative: {
         label: "json-render · generated spec",
+        kind: "guest",
         source: fromSpike("incidents.json"),
       },
       ts0: {
         label: "ts0 · generated TSX",
+        kind: "guest",
         source: incidentSource,
         check: check("incidents"),
       },
       supportingCode: [
         {
           label: "json-render · app logic for the filtered list",
+          kind: "host",
           source: fromSpike("incident-extensions.mjs"),
         },
         {
           label: "A2UI · generated messages",
+          kind: "guest",
           source: readRepositoryFile("spikes/a2ui/filtered-list.json").trim(),
         },
         {
           label: "A2UI · app logic for the filtered list",
+          kind: "host",
           source: readRepositoryFile(
             "spikes/a2ui/filtered-list-logic.mjs"
           ).trim(),
@@ -240,26 +245,31 @@ const jsonRender: ComparisonPage = {
         "Say users ask the model for a control that sets when incidents escalate. Each view raises the threshold by one or two depending on escalation mode, caps it at five, and supports toggling and resetting. json-render uses built-in setState for toggle and reset. A2UI emits events the app handles locally.",
       alternative: {
         label: "json-render · generated spec",
+        kind: "guest",
         source: fromSpike("threshold.json"),
       },
       ts0: {
         label: "ts0 · generated TSX and reducer",
+        kind: "guest",
         source: fromSpike("threshold.tsx.txt"),
         check: check("threshold"),
       },
       supportingCode: [
         {
           label: "json-render · app action to raise the threshold",
+          kind: "host",
           source: fromSpike("threshold-extension.mjs"),
         },
         {
           label: "A2UI · generated messages",
+          kind: "guest",
           source: readRepositoryFile(
             "spikes/a2ui/stateful-control.json"
           ).trim(),
         },
         {
           label: "A2UI · app actions to update the threshold",
+          kind: "host",
           source: readRepositoryFile(
             "spikes/a2ui/stateful-control-logic.mjs"
           ).trim(),
@@ -290,6 +300,7 @@ const jsonRender: ComparisonPage = {
     snippets: [
       {
         label: "Render a model-written view of your tasks",
+        kind: "host",
         source: readRepositoryFile(
           "site/app/compare/pages/json-render-how-to.tsx"
         ).trim(),

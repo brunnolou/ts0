@@ -93,6 +93,8 @@ button:not(:disabled) {
   --header: 72px;
   --frame-gap: clamp(12px, 2vw, 24px);
   --rail-inset: 20px;
+  --studio-mark-size: 40px;
+  --chat-divider-width: 1px;
   min-height: 100dvh;
   background: var(--shell-paper);
 }
@@ -116,27 +118,63 @@ button:not(:disabled) {
 
 .studio-mark {
   @apply shrink-0;
+  inline-size: var(--studio-mark-size);
 }
 
-.mobile-toggle {
+.mobile-toggle,
+.chat-reopen-button {
   display: none;
 }
 
+@media (width > 760px) {
+  .studio:has(.studio-chat-panel[data-collapsed]) .workspace-toolbar {
+    padding-inline-start: calc(var(--rail-inset) - var(--chat-divider-width));
+  }
+
+  .studio:has(.studio-chat-panel[data-collapsed]) .chat-reopen-button {
+    display: inline-flex;
+    inline-size: var(--studio-mark-size);
+  }
+}
+
+.studio-layout,
+.workspace-body {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
+}
+
 .studio-layout {
-  @apply grid items-start;
-  grid-template-columns: clamp(16rem, 24vw, 20rem) minmax(0, 1fr);
   min-height: calc(100dvh - var(--header));
 }
 
-.story-workspace {
+.studio-panel {
   min-width: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.studio-chat-panel[data-collapsed] {
+  overflow: clip;
+}
+
+.studio-layout > .studio-resize-handle {
+  inline-size: var(--chat-divider-width);
+}
+
+.studio-resize-handle:is([data-hovering], [data-dragging], :focus-visible) {
+  background: var(--accent);
+}
+
+.story-workspace {
+  container: story-workspace / inline-size;
 }
 
 .assistant {
   @apply sticky flex min-h-0 flex-col;
   top: var(--header);
   height: calc(100dvh - var(--header));
-  border-inline-end: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink);
 }
@@ -417,25 +455,48 @@ button:not(:disabled) {
   border: 1px solid var(--rule);
 }
 
-.tool-call [data-slot="collapsible-trigger"],
+.tool-call-row,
 .tool-call p {
   font-size: inherit;
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
 
-.tool-call [data-slot="collapsible-trigger"] {
-  @apply flex min-h-0 w-full;
+.tool-call-row {
+  @apply flex min-h-0 w-full items-center gap-2 font-medium;
+  color: var(--ink);
 }
 
-.tool-call [data-slot="collapsible-trigger"] span {
+.tool-call-row span {
   margin-inline-start: auto;
+  color: var(--muted);
+}
+
+.tool-call-check {
+  @apply size-4 shrink-0;
   color: var(--muted);
 }
 
 .tool-call p {
   border-top: 1px solid var(--rule);
   white-space: pre-line;
+}
+
+.tool-parameters {
+  @apply grid gap-1 px-2 py-1.5;
+  border-top: 1px solid var(--rule);
+}
+
+.tool-parameters figcaption {
+  color: var(--muted);
+}
+
+.tool-parameters pre {
+  @apply max-h-48 min-w-0 overflow-auto p-2 whitespace-pre-wrap;
+  background: var(--desk);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .workspace-toolbar {
@@ -449,6 +510,10 @@ button:not(:disabled) {
 
 .workspace-toolbar [data-slot="tabs-tab"] {
   border-radius: 0;
+}
+
+.workspace-navigation {
+  @apply flex min-w-0 items-center gap-2;
 }
 
 .workspace-actions {
@@ -469,29 +534,24 @@ button:not(:disabled) {
   color: var(--accent);
 }
 
-.workspace-actions > button {
-  @apply py-1 font-semibold;
+.studio-icon-button {
+  @apply size-8 shrink-0 justify-center p-0;
+  border-color: transparent;
+  background: transparent;
   color: var(--ink);
 }
 
-.workspace-actions > button:hover {
+.studio-icon-button:where(:hover:not(:disabled)) {
+  background: var(--desk);
   color: var(--accent);
 }
 
-.workspace-actions .reset-button,
-.history-actions button {
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 0;
+.studio-icon-button > svg {
+  @apply size-5;
 }
 
 .history-actions {
-  @apply flex gap-3;
-}
-
-.history-actions button {
-  @apply py-1 font-semibold;
-  color: var(--ink);
+  @apply flex gap-0.5;
 }
 
 .history-actions button:disabled {
@@ -531,7 +591,7 @@ button.message-version {
   display: none;
 }
 
-.story-share-actions {
+.story-dialog-actions {
   @apply flex flex-wrap items-center justify-end gap-2;
 }
 
@@ -552,14 +612,11 @@ button.message-version {
 }
 
 .workspace-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   min-height: calc(100dvh - var(--header) - var(--toolbar-height, 42px));
 }
 
 .workspace-canvas {
   @apply canvas-dots;
-  min-width: 0;
 }
 
 .workspace-canvas .source-panel[data-slot="tabs-panel"] {
@@ -860,11 +917,11 @@ button.message-version {
 }
 
 .source-error {
-  @apply flex items-center justify-between gap-2 px-3 py-2 text-xs;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  background: var(--accent-wash);
-  color: var(--accent);
+  @apply absolute inset-x-0 bottom-0 z-10 flex items-start justify-between gap-2 overflow-auto px-3 py-2 text-xs;
+  max-height: 50%;
+  border-top: 1px solid color-mix(in oklab, currentColor 28%, transparent);
+  background: light-dark(var(--ink), var(--paper));
+  color: var(--sh-class, #ffbeab);
 }
 
 .source-error span {
@@ -877,9 +934,19 @@ button.message-version {
   min-height: 24px;
   height: auto;
   padding: 2px 8px;
-  border: 1px solid var(--rule);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
   font-size: 11px;
   flex-shrink: 0;
+}
+
+.source-error button:hover {
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+
+.source-error button:focus-visible {
+  outline-color: currentColor;
 }
 
 .source-body {
@@ -970,6 +1037,18 @@ button.message-version {
   user-select: none;
 }
 
+.source-reveal-line {
+  position: relative;
+  z-index: 1;
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.source-reveal-line:hover {
+  background: var(--accent-wash);
+}
+
 .source-line[data-changed] .source-number {
   box-shadow: inset -3px 0 var(--accent);
 }
@@ -1026,12 +1105,6 @@ button.message-version {
   color: var(--tok-sign);
 }
 
-@media (width > 760px) {
-  .workspace-body[data-inspecting] {
-    grid-template-columns: minmax(0, 1fr) clamp(16rem, 26vw, 24rem);
-  }
-}
-
 .workspace-inspector {
   display: flex;
   flex-direction: column;
@@ -1039,7 +1112,6 @@ button.message-version {
   top: calc(var(--header) + var(--toolbar-height, 42px));
   align-self: start;
   height: calc(100dvh - var(--header) - var(--toolbar-height, 42px));
-  border-inline-start: 1px solid var(--shell-rule);
   background: var(--shell-paper);
   color: var(--shell-ink);
 }
@@ -1235,6 +1307,10 @@ button.message-version {
   cursor: crosshair;
 }
 
+.story-preview [data-story-site] {
+  scroll-margin-top: calc(var(--header) + var(--toolbar-height, 42px) + 12px);
+}
+
 .workspace-canvas [data-story-inspected] {
   outline: 2px solid var(--shell-accent);
   outline-offset: 2px;
@@ -1259,6 +1335,7 @@ button.message-version {
 }
 
 .workspace-actions .inspect-button[aria-pressed="true"] {
+  background: var(--accent-wash);
   color: var(--accent);
 }
 
@@ -1272,16 +1349,11 @@ button.message-version {
 }
 
 @media (max-width: 760px) {
-  .studio-layout {
-    display: flow-root;
-  }
-  .assistant {
-    border-inline-end: 0;
-  }
   .mobile-toggle {
     display: block;
   }
-  .studio[data-mobile-panel="story"] .assistant {
+  .studio[data-mobile-panel="story"] .studio-chat-panel,
+  .studio-resize-handle {
     display: none;
   }
   .studio[data-mobile-panel="chat"] .story-workspace {
@@ -1300,31 +1372,31 @@ button.message-version {
   }
 }
 
-@media (max-width: 500px), (760px < width <= 920px) {
-  .studio {
-    --toolbar-height: 60px;
-  }
+@media (max-width: 500px), (width > 760px) {
+  @container story-workspace (width <= 660px) {
+    .workspace-tabs {
+      --toolbar-height: 60px;
+    }
 
-  .workspace-toolbar {
-    @apply grid grid-cols-[minmax(0,1fr)_repeat(3,auto)] gap-x-2 gap-y-0 py-1;
-  }
+    .workspace-toolbar {
+      @apply grid grid-cols-[minmax(0,1fr)_repeat(4,auto)] gap-x-2 gap-y-0 py-1;
+    }
 
-  .workspace-actions {
-    display: contents;
-  }
+    .workspace-actions {
+      display: contents;
+    }
 
-  .render-status {
-    @apply order-last col-span-full justify-start text-[11px];
-  }
-}
-
-@media (760px < width <= 920px) {
-  .workspace-toolbar {
-    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+    .render-status {
+      @apply order-last col-span-full justify-start text-[11px];
+    }
   }
 }
 
 @media (max-width: 500px) {
+  .workspace-toolbar {
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  }
+
   .scrolly {
     display: block;
   }
@@ -1349,7 +1421,7 @@ button.message-version {
 }
 
 @media (max-width: 360px) {
-  .studio {
+  .workspace-tabs {
     --toolbar-height: 42px;
   }
 

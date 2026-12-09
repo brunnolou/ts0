@@ -380,7 +380,7 @@ export function View() {
     expect(currentCallSpan()).toBeUndefined()
   })
 
-  it("suggests imported JSX components without changing bare identifier errors", () => {
+  it("suggests close imported JSX components without changing bare identifier errors", () => {
     const options = {
       jsx: true,
       imports: { ui: { Widget: () => null, Label: () => null } },
@@ -399,7 +399,7 @@ export function View() {
     expect(() =>
       compile(source + "export const View = () => <Unknown.Part />", options)
     ).toThrow(
-      /Unknown component <Unknown\.Part>.(?=.*<WidgetLabel>)(?=.*<Widget>)/
+      "Unknown component <Unknown.Part>. Declare it as a component or import it."
     )
     expect(() =>
       compile(source + "export const View = () => Widgte", options)

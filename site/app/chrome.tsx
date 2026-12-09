@@ -16,7 +16,7 @@ function Header() {
       >
         <Logo className={logoClass} />
         <span className="hidden text-[15px] font-medium tracking-tight lg:inline">
-          TypeScript runtime
+          Embeddable TypeScript runtime
         </span>
       </a>
       <nav

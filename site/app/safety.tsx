@@ -1,6 +1,7 @@
 import { BrandText } from "./brand"
-import { CountUp } from "./count-up"
+import { AnimatedNumber } from "./animated-number"
 import { SafetyDiagram } from "./diagrams"
+import { MetricGrid } from "./metric-grid"
 import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 
 const repoDocs = "https://github.com/brunnolou/ts0/blob/main/docs/"
@@ -15,25 +16,22 @@ const blocked = [
 
 const checks = [
   {
-    value: 360,
+    value: <AnimatedNumber value={360} />,
     unit: "cases",
-    duration: 850,
     title: "Attack corpus",
     description:
       "310 guest escape attempts and 50 hostile host inputs run on every test pass, verifying that host prototypes stay untouched.",
   },
   {
-    value: 25_000,
+    value: <AnimatedNumber value={25_000} duration={950} />,
     unit: "generated programs",
-    duration: 950,
     title: "Seeded fuzzing",
     description:
       "The December 7 review found no host escapes. The default test suite generates 2,800 programs per run.",
   },
   {
-    value: 3,
+    value: <AnimatedNumber value={3} duration={500} />,
     unit: "browsers + CSP",
-    duration: 500,
     title: "Cross-engine verification",
     description: (
       <>
@@ -55,7 +53,9 @@ function Safety() {
       className="border-y border-rule"
     >
       <div className="mx-(--shell-gutter) border-x border-rule">
-        <header className={`${inset} pt-[clamp(2.8rem,5vw,5rem)] pb-8`}>
+        <header
+          className={`${inset} border-b border-rule pt-[clamp(2.8rem,5vw,5rem)] pb-8`}
+        >
           <h2
             id="safety-title"
             className="text-[clamp(2.15rem,4.2vw,4.6rem)] font-normal leading-none tracking-[-.04em]"
@@ -68,28 +68,7 @@ function Safety() {
             host decides every value, function and UI component it can reach.
           </p>
         </header>
-        <ul className="grid divide-y divide-rule border-t border-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          {checks.map(({ value, unit, duration, title, description }) => (
-            <li key={title} className={`${inset} min-w-0 py-7`}>
-              <p className="font-pixel flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <CountUp
-                  value={value}
-                  duration={duration}
-                  className="text-[clamp(2.5rem,3.8vw,3.5rem)] leading-none tracking-tight text-accent"
-                />
-                <span className="text-xs leading-none text-muted sm:text-sm">
-                  {unit}
-                </span>
-              </p>
-              <h3 className="mt-3 text-base font-medium tracking-tight">
-                {title}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                {description}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <MetricGrid metrics={checks} />
         <div className="grid border-t border-rule lg:grid-cols-[1fr_1.08fr]">
           <div className={`${inset} py-[clamp(1.5rem,3vw,3.8rem)]`}>
             <dl className="max-w-[52ch] divide-y divide-rule border-b border-rule text-sm">

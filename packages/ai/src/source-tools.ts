@@ -100,6 +100,15 @@ function numberLines(lines: readonly string[], startLine = 1) {
   return lines.map((line, index) => `${startLine + index}| ${line}`).join("\n")
 }
 
+// A rejected write changes nothing, so the model must still make its change.
+function rejectedWrite<T extends { ok: false }>(failure: T) {
+  return {
+    ...failure,
+    retry:
+      "Nothing was applied. Fix the reported error, then retry the intended change.",
+  }
+}
+
 function diagnostic(code: string, message: string): SourceDiagnostic {
   return { ok: false, code, message }
 }
@@ -474,6 +483,7 @@ export {
   ownModule,
   parseElementEdit,
   readSourceSlice,
+  rejectedWrite,
   replaceSourceSpan,
   sourceLines,
 }

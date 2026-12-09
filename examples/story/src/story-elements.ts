@@ -7,6 +7,7 @@ import { sourceAt } from "./story"
 import type { StoryFiles } from "./story"
 
 const entryName = "View.ts0.tsx"
+type SourceLine = Pick<SourceSpan, "line" | "module">
 const inspections = new WeakMap<
   StoryFiles,
   Map<string | undefined, readonly JsxElement[]>
@@ -51,10 +52,15 @@ function carryInspections(
   }
 }
 
+function inspectionSpans(origin: JsxElementSpan) {
+  return [...(origin.callSites ?? [])].reverse().concat(origin)
+}
+
 function inspectElement(snapshot: StoryFiles, origin: JsxElementSpan) {
-  const callers = origin.callSites ?? []
+  const spans = inspectionSpans(origin)
+  const definitionLayer = spans.length - 1
   const targets = []
-  for (const position of [...callers].reverse().concat(origin)) {
+  for (const position of spans) {
     const element = elementAt(snapshot, position)
     if (!element) {
       return
@@ -62,14 +68,14 @@ function inspectElement(snapshot: StoryFiles, origin: JsxElementSpan) {
     targets.push({
       element,
       position,
-      usage: targets.length < callers.length,
+      usage: targets.length < definitionLayer,
       text: literalText(element),
       literalProps: element.attributes.filter(
         (attr) => attr.kind === "literal"
       ),
     })
   }
-  const definition = targets[callers.length]!
+  const definition = targets[definitionLayer]!
   const nearest = targets.at(-2)
   const active =
     !definition.text &&
@@ -125,7 +131,8 @@ export {
   fileElements,
   inspectElement,
   inspectionRole,
+  inspectionSpans,
   rebaseInspection,
   carryInspections,
 }
-export type { InspectionTarget }
+export type { InspectionTarget, SourceLine }

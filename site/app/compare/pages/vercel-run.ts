@@ -60,9 +60,10 @@ const react = {
 const fromSpike = (file: string) =>
   readRepositoryFile(`spikes/vercel-run/${file}`).trim()
 
-function verified(label: string, file: string): VerifiedSnippet {
+function verifiedHost(label: string, file: string): VerifiedSnippet {
   return {
     label,
+    kind: "host",
     source: fromSpike(file),
     check: checkWithNode("spikes/vercel-run/verify-snippet.mjs", file),
   }
@@ -229,22 +230,26 @@ const vercelRun: ComparisonPage = {
       title: "Let agent code call your app’s functions",
       description:
         "The same example as the benchmark: the agent adds up a customer’s open orders with the shop’s two functions. The shop and its function names belong to the example, not to ts0 or Run. Both hosts check each ID before calling the shop. ts0 passes the customer ID as an argument to the compiled program. Run supplies it through a host function. The agent’s code stays the same for every customer.",
-      ts0: verified("ts0 · Host code", "order-ts0.ts"),
+      ts0: verifiedHost("ts0 · Host code", "order-ts0.ts"),
       alternative: {
         label: "Run · Host code",
+        kind: "host",
         source: fromSpike("order-run.ts"),
       },
       supportingCode: [
         {
           label: "ts0 · What the agent writes",
+          kind: "guest",
           source: fromSpike("order-ts0.ts.txt"),
         },
         {
           label: "Run · What the agent writes",
+          kind: "guest",
           source: fromSpike("order-run.js.txt"),
         },
         {
           label: "Both hosts · The example shop and ID check",
+          kind: "host",
           source: fromSpike("shop.ts"),
         },
       ],
@@ -253,18 +258,21 @@ const vercelRun: ComparisonPage = {
       title: "Pause for approval and resume",
       description:
         "The same shop’s agent refunds an order only after a manager approves. It reads the order total once, then waits for the decision. The ts0 host saves the journal and an approval request keyed by the paused call. On resume, ts0 appends to the journal only if the saved position still matches. The Run host stores a signed token and the interruption ID.",
-      ts0: verified("ts0 · Host code", "approval-ts0.ts"),
+      ts0: verifiedHost("ts0 · Host code", "approval-ts0.ts"),
       alternative: {
         label: "Run · Host code",
+        kind: "host",
         source: fromSpike("approval-run.ts"),
       },
       supportingCode: [
         {
           label: "ts0 · What the agent writes",
+          kind: "guest",
           source: fromSpike("approval-ts0.ts.txt"),
         },
         {
           label: "Run · What the agent writes",
+          kind: "guest",
           source: fromSpike("approval-run.js.txt"),
         },
       ],
@@ -292,8 +300,8 @@ const vercelRun: ComparisonPage = {
       "Say an agent handles refunds for your online shop. First, run the code it writes with only the shop functions you grant. Then, for refunds over $100, pause the run until a manager approves and resume it from a journal you store.",
     install: "pnpm add @ts0/core",
     snippets: [
-      verified("Run agent code with your shop’s functions", "run-tool.ts"),
-      verified("Pause for a manager’s approval", "durable-approval.ts"),
+      verifiedHost("Run agent code with your shop’s functions", "run-tool.ts"),
+      verifiedHost("Pause for a manager’s approval", "durable-approval.ts"),
     ],
   },
   useCases: {

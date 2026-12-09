@@ -72,7 +72,7 @@ describe("UI SDK catalogs", () => {
           options
         )
       )
-    ).toThrow(/Unexpected enum value/)
+    ).toThrow(/invalid value for prop "type": Expected one of /)
   })
 
   it("reuses a catalog and its host components across views", () => {
@@ -209,7 +209,10 @@ describe("generated UI SDK schemas", () => {
   })
 
   it.each([
-    ['<Calendar mode="another" />', /Unexpected enum value/],
+    [
+      '<Calendar mode="another" />',
+      /Expected one of "multiple", "range", "single"\./,
+    ],
     ["<Calendar months={1000000} />", /invalid value for prop "months"/],
     ['<ComboboxItem value="outside" />', /must be inside/],
     [

@@ -14,7 +14,9 @@ import { parse } from "sugar-high/core"
 import * as typescript from "sugar-high/lang/typescript"
 import { errorText, sourceAt } from "./story"
 import type { StoryError, StoryResult, StorySnapshot } from "./story"
-import { entryName } from "./story-elements"
+import type { StorySites } from "./story-changes"
+import { entryName, inspectionSpans } from "./story-elements"
+import type { SourceLine } from "./story-elements"
 
 type SourceRange = {
   readonly module?: string
@@ -39,6 +41,11 @@ type PendingCommit = {
   readonly sent: string
 }
 
+type SourceLinks = {
+  lines: ReadonlySet<number>
+  reveal: (line: number) => void
+}
+
 type SourceCodeProps = {
   source: string
   changed: ReadonlySet<number>
@@ -51,6 +58,7 @@ type SourceCodeProps = {
   onDraftChange?: (next: ModuleDraft | undefined) => void
   onCommit?: (base: string, next: string) => Promise<void>
   editable: boolean
+  links?: SourceLinks
   disabled?: boolean
 }
 const unchanged: ReadonlySet<number> = new Set()
@@ -89,32 +97,54 @@ function highlightSource(source: string): SyntaxSegment[][] {
 const SourceLines = memo(function SourceLines({
   lines,
   changed,
+  editable,
+  links,
 }: {
   lines: readonly SyntaxSegment[][]
   changed: ReadonlySet<number>
+  editable: boolean
+  links?: SourceLinks
 }) {
-  return lines.map((segments, index) => (
-    <span
-      key={index}
-      className="source-line"
-      data-line={index + 1}
-      data-changed={changed.has(index + 1) ? "" : undefined}
-    >
-      <span className="source-number" aria-hidden="true">
-        {index + 1}
-      </span>
-      {segments.map(([kind, text], part) =>
-        kind ? (
-          <span key={part} className={`tok-${kind}`}>
-            {text}
-          </span>
+  return lines.map((segments, index) => {
+    const line = index + 1
+    return (
+      <span
+        key={index}
+        className="source-line"
+        data-line={line}
+        data-changed={changed.has(line) ? "" : undefined}
+      >
+        {links?.lines.has(line) ? (
+          <button
+            type="button"
+            className="source-number source-reveal-line"
+            tabIndex={-1}
+            aria-label={`Show line ${line} in preview`}
+            title="Show in preview"
+            onClick={() => links.reveal(line)}
+          >
+            {line}
+          </button>
         ) : (
-          text
-        )
-      )}
-      {"\n"}
-    </span>
-  ))
+          <span className="source-number" aria-hidden="true">
+            {line}
+          </span>
+        )}
+        <span aria-hidden={editable || undefined}>
+          {segments.map(([kind, text], part) =>
+            kind ? (
+              <span key={part} className={`tok-${kind}`}>
+                {text}
+              </span>
+            ) : (
+              text
+            )
+          )}
+          {"\n"}
+        </span>
+      </span>
+    )
+  })
 })
 
 function resolveDraft(
@@ -163,6 +193,7 @@ function SourceCode({
   onDraftChange,
   onCommit,
   editable,
+  links,
   disabled,
 }: SourceCodeProps & { name: string }) {
   const body = useRef<HTMLDivElement>(null)
@@ -171,6 +202,7 @@ function SourceCode({
   const current = resolveDraft(source, draft, pending)
   const value = current ? current.value : source
   const dirty = value !== source
+  const reveal = editable && !dirty && !disabled ? links : undefined
   const activeError =
     current?.error && current.error.value === value
       ? current.error.detail
@@ -249,6 +281,23 @@ function SourceCode({
   }, [dirty, editable, follow, source, syncScroll])
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      reveal &&
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      event.key === "Enter"
+    ) {
+      const { value, selectionStart } = event.currentTarget
+      const line = value
+        .slice(0, selectionStart)
+        .split(/[\n\r\u2028\u2029]/).length
+      if (reveal.lines.has(line)) {
+        event.preventDefault()
+        reveal.reveal(line)
+      }
+      return
+    }
     if (event.key === "Tab" && !event.shiftKey && !event.altKey) {
       event.preventDefault()
       const input = event.currentTarget
@@ -287,25 +336,30 @@ function SourceCode({
                   : "editable"}
         </span>
       </div>
-      {activeError && (
-        <div className="source-error" role="alert">
-          <span>{errorText(activeError)}</span>
-          <Button onClick={() => onDraftChange?.(undefined)}>Revert</Button>
-        </div>
-      )}
       <div
         ref={body}
         className="source-body"
         data-editable={editable ? "" : undefined}
         tabIndex={editable ? undefined : 0}
       >
+        {activeError && (
+          <div className="source-error" role="alert">
+            <span>{errorText(activeError)}</span>
+            <Button onClick={() => onDraftChange?.(undefined)}>Revert</Button>
+          </div>
+        )}
         <pre
           ref={linesRef}
           className="source-lines"
-          aria-hidden={editable || undefined}
+          aria-hidden={(editable && !reveal) || undefined}
         >
           <span className="source-lines-inner">
-            <SourceLines lines={lines} changed={changed} />
+            <SourceLines
+              lines={lines}
+              changed={changed}
+              editable={editable}
+              links={reveal}
+            />
           </span>
         </pre>
         {editable && (
@@ -313,6 +367,7 @@ function SourceCode({
             ref={inputRef}
             className="source-input"
             aria-label={`Edit ${name}`}
+            aria-keyshortcuts={reveal ? "Alt+Enter" : undefined}
             value={value}
             disabled={disabled}
             spellCheck={false}
@@ -343,6 +398,8 @@ function SourceView({
   hover,
   follow,
   onWrite,
+  sites,
+  onReveal,
   disabled,
 }: {
   snapshot: StorySnapshot
@@ -350,6 +407,8 @@ function SourceView({
   hover?: SourceRange
   follow?: SourceRange
   onWrite?: SourceWrite
+  sites?: StorySites
+  onReveal?: (source: SourceLine) => void
   disabled?: boolean
 }) {
   const [navigation, setNavigation] = useState<{
@@ -366,6 +425,20 @@ function SourceView({
   const active =
     sourceAt(snapshot, selected) === undefined ? undefined : selected
   const module = hover ? hover.module : active
+  const links = useMemo(() => {
+    if (!sites || !onReveal) {
+      return
+    }
+    const lines = new Set<number>()
+    for (const { position } of sites.values()) {
+      for (const span of inspectionSpans(position)) {
+        if (span.module === module) {
+          lines.add(span.line)
+        }
+      }
+    }
+    return { lines, reveal: (line: number) => onReveal({ module, line }) }
+  }, [sites, module, onReveal])
 
   const updateDraft = useCallback(
     (key: string, next: ModuleDraft | undefined) => {
@@ -473,6 +546,7 @@ function SourceView({
         onDraftChange={(next) => updateDraft(key, next)}
         onCommit={(base, next) => commitModule(target, base, next)}
         editable={onWrite !== undefined}
+        links={links}
         disabled={disabled}
       />
     )

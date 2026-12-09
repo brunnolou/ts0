@@ -92,16 +92,17 @@ class HostErrorBox {
 }
 
 let activeGuest = false
-let activeCall:
-  { source: DiagnosticSource; offset: number; span?: SourceSpan } | undefined
+let activeCallSource: DiagnosticSource | undefined
+let activeCallOffset = 0
+let activeSpan: SourceSpan | undefined
 
-/** Returns the guest call site during a synchronous host import. @experimental */
+/** Returns the guest call site while a host import or effect is on the stack. @experimental */
 function currentCallSpan(): SourceSpan | undefined {
-  if (activeCall === undefined) {
+  if (activeCallSource === undefined) {
     return undefined
   }
-  return (activeCall.span ??= Object.freeze(
-    computeSpan(activeCall.source, activeCall.offset)
+  return (activeSpan ??= Object.freeze(
+    computeSpan(activeCallSource, activeCallOffset)
   ))
 }
 
@@ -1038,12 +1039,19 @@ function applyHost<A extends readonly unknown[], R>(
 
 function invokeHost<A extends readonly unknown[], R>(
   fn: (...args: A) => R,
-  args: A
+  args: A,
+  source: DiagnosticSource,
+  offset: number
 ): R {
+  activeCallSource = source
+  activeCallOffset = offset
   try {
     return applyHost(fn, args)
   } catch (error) {
     throw new HostErrorBox(error)
+  } finally {
+    activeCallSource = undefined
+    activeSpan = undefined
   }
 }
 
@@ -1213,14 +1221,7 @@ function createProgram(
         syncCache,
         jsxIdentity
       )
-      const previousCall = activeCall
-      activeCall = { source, offset }
-      let hostResult: Data | void
-      try {
-        hostResult = invokeHost(hostFn, hostArgs)
-      } finally {
-        activeCall = previousCall
-      }
+      const hostResult = invokeHost(hostFn, hostArgs, source, offset)
 
       if (isPromiseLike(hostResult)) {
         throw makeError(
@@ -1409,7 +1410,7 @@ function createTaskAdapter(
       return {
         args: hostArgs,
         invoke: (context: EffectContext): ReturnType<Effect> =>
-          invokeHost(handler, [context, ...hostArgs]),
+          invokeHost(handler, [context, ...hostArgs], source, offset),
         accept: (reply: unknown) =>
           readHostResult(reply, budget, source, offset),
       }

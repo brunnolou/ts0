@@ -10,6 +10,7 @@ import {
 } from "@ui-sdk/react/dialog"
 import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
+import { Share } from "pixelarticons/react/Share.js"
 import { useRef, useState } from "react"
 import type { StorySnapshot } from "./story"
 import { makeStoryFragment } from "./story-share"
@@ -66,7 +67,13 @@ function ShareStory({ snapshot }: { snapshot: StorySnapshot }) {
 
   return (
     <Dialog onOpenChange={onOpenChange}>
-      <DialogTrigger>Share</DialogTrigger>
+      <DialogTrigger
+        className="studio-icon-button"
+        aria-label="Share"
+        title="Share"
+      >
+        <Share aria-hidden="true" />
+      </DialogTrigger>
       <DialogBackdrop />
       <DialogContent className="story-share-dialog">
         <DialogTitle>Share on ts0.app</DialogTitle>
@@ -91,7 +98,7 @@ function ShareStory({ snapshot }: { snapshot: StorySnapshot }) {
             </p>
           </>
         )}
-        <div className="story-share-actions">
+        <div className="story-dialog-actions">
           <DialogClose>Done</DialogClose>
           {share && "link" in share && (
             <>

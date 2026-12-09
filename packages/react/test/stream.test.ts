@@ -539,6 +539,7 @@ describe("TSX sections", () => {
         type: "section-error",
         id: "forbidden",
         error: { code: "UNKNOWN_SLOT" },
+        documentSpan: { line: 4, column: 1 },
       },
       { type: "section-error", id: "", error: { code: "MALFORMED_SECTION" } },
       {
@@ -550,6 +551,7 @@ describe("TSX sections", () => {
         type: "section-error",
         id: "broken",
         error: { code: "UNKNOWN_IDENTIFIER", span: { line: 1, column: 34 } },
+        documentSpan: { line: 13, column: 34 },
       },
       {
         type: "section",

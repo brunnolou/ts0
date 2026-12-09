@@ -465,6 +465,8 @@ type SectionEvent<C extends CatalogConfig = CatalogConfig> =
       readonly type: "section-error"
       readonly id: string
       readonly error: RenderErrorInfo
+      /** Position in the Markdown stream when the diagnostic points into it. */
+      readonly documentSpan?: SourceSpan
     }
 
 type StreamTsxOptions<C extends CatalogConfig = CatalogConfig> =

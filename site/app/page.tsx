@@ -1,3 +1,9 @@
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@ui-sdk/react/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { BrandText } from "./brand"
 import { Runtime } from "./runtime"
@@ -7,12 +13,15 @@ import { Install } from "./controls"
 import { ExplodedDiagram, PackagePlan } from "./diagrams"
 import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
+import { InfoBox } from "pixelarticons/react/InfoBox.js"
 import { exampleData } from "./examples"
-import { syntaxLines } from "./syntax"
+import { guestSyntaxLines, syntaxLines } from "./syntax"
 import { Lab } from "./lab"
 import { packageData } from "./packages"
 import { formatBundleSize } from "./package-treemap"
 import { PackageHighlights } from "./package-highlights"
+import { MetricGrid } from "./metric-grid"
+import { AnimatedNumber } from "./animated-number"
 
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
 const sectionTitle =
@@ -32,7 +41,7 @@ function ClaimNote({
         <TooltipTrigger
           render={<a href="#safety" />}
           aria-label={`Why it’s safe: ${label}`}
-          className="inline-flex h-6 min-w-6 items-center justify-center text-accent underline underline-offset-2 hover:text-ink"
+          className="inline-flex h-6 min-w-6 items-center justify-center border-0 bg-transparent p-0 text-accent underline underline-offset-2 shadow-none hover:bg-transparent hover:text-ink"
         >
           *
         </TooltipTrigger>
@@ -52,7 +61,6 @@ const zeroClaims = [
     </>,
   ],
   ["iframes", "Zero iframes"],
-  ["dependencies", "Zero core dependencies"],
   [
     "escapes",
     <ClaimNote label="Zero escapes" description="Zero escapes found so far" />,
@@ -149,30 +157,35 @@ const apps = [
 export default function Home() {
   const examples = exampleData.map((example) => ({
     ...example,
-    // Preserve line positions while parsing just the TSX inside Markdown fences.
-    sourceLines: syntaxLines(
-      example.id === "react"
-        ? example.source.replace(/^```[^\n]*/gm, "")
-        : example.source
-    ),
-    hostLines: "host" in example ? syntaxLines(example.host) : [],
+    sourceLines: guestSyntaxLines(example.source, example.id === "react"),
+    hostLines: "host" in example ? syntaxLines(example.host, true) : [],
   }))
   const packages = packageData()
+  const core = packages.find(({ name }) => name === "core")
+  if (!core) {
+    throw new Error("Missing @ts0/core bundle measurement")
+  }
   return (
     <>
       <Header />
       <main>
-        <section className="relative border-b border-rule">
+        <div className="border-b border-rule">
           <div
             className={`${margin} relative grid border-x border-rule lg:grid-cols-[1.08fr_1fr]`}
           >
             <Cross />
             <Cross side="right" />
-            <div className="flex flex-col justify-center py-11 pr-4 pl-[clamp(1rem,2.4vw,2.8rem)] sm:py-15 lg:py-[clamp(3.2rem,5vw,6rem)]">
+            <section
+              aria-labelledby="hero-title"
+              className="flex flex-col justify-center py-8 pr-4 pl-[clamp(1rem,2.4vw,2.8rem)] sm:py-15 lg:py-[clamp(3.2rem,5vw,6rem)]"
+            >
               <p className="mb-3 font-mono text-xs uppercase tracking-[0.08em] text-accent">
                 For apps users reshape after launch
               </p>
-              <h1 className="max-w-[18ch] text-[clamp(2.5rem,4.4vw,5.25rem)] font-medium leading-[1.02] tracking-[-.04em]">
+              <h1
+                id="hero-title"
+                className="max-w-[18ch] text-[clamp(2.5rem,4.4vw,5.25rem)] font-medium leading-[1.02] tracking-[-.04em]"
+              >
                 Run AI-generated{" "}
                 <span className="text-accent">TypeScript &amp; TSX</span> safely
                 inside your app.
@@ -195,8 +208,84 @@ export default function Home() {
                   className="inline-block size-3.5 align-text-bottom"
                 />
               </a>
-            </div>
-            <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:border-t-0 lg:border-l">
+            </section>
+            <section
+              aria-labelledby="runtime-metrics-title"
+              className="border-t border-rule lg:col-span-2"
+            >
+              <h2 id="runtime-metrics-title" className="sr-only">
+                Runtime measurements
+              </h2>
+              <MetricGrid
+                metrics={[
+                  {
+                    value: (
+                      <AnimatedNumber
+                        value={core.gzBytes / 1_000}
+                        decimals={1}
+                        suffix=" KB"
+                      />
+                    ),
+                    unit: "gzipped",
+                    title: "Core bundle",
+                    description: (
+                      <>
+                        <code>@ts0/core</code> ships as pure JavaScript with no
+                        WASM binaries, iframes, or native bindings.
+                      </>
+                    ),
+                  },
+                  {
+                    value: (
+                      <AnimatedNumber value={0.6} decimals={1} suffix=" ms" />
+                    ),
+                    unit: "median",
+                    title: "Compile and run",
+                    description: (
+                      <>
+                        Compiles and executes a 1,000-line TypeScript program in
+                        Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps
+                        frame budget.{" "}
+                        <Popover openOnHover>
+                          <PopoverTrigger
+                            aria-label="About the compile and run benchmark"
+                            className="inline-flex size-6 items-center justify-center rounded-none border-0 bg-transparent p-0 align-middle text-accent shadow-none hover:bg-transparent hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >
+                            <InfoBox aria-hidden="true" className="size-4" />
+                          </PopoverTrigger>
+                          <PopoverContent
+                            side="top"
+                            className="max-w-60 rounded-none border border-ink/60 bg-ink px-3 py-2 text-xs leading-relaxed text-paper shadow-none"
+                          >
+                            <PopoverTitle className="sr-only">
+                              Compile and run benchmark
+                            </PopoverTitle>
+                            <a
+                              className="text-paper underline underline-offset-2 focus-visible:outline-paper"
+                              href="/docs/#compile-run-benchmark"
+                            >
+                              See results and methodology
+                            </a>
+                          </PopoverContent>
+                        </Popover>
+                      </>
+                    ),
+                  },
+                  {
+                    value: <AnimatedNumber value={0} from={7} />,
+                    unit: "dependencies",
+                    title: "In-process runtime",
+                    description: (
+                      <>
+                        <code>@ts0/core</code> runs inside your app without
+                        separate sandbox infrastructure.
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </section>
+            <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l">
               <ExplodedDiagram />
               <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs text-muted">
                 The pure JavaScript interpreter runs identically in Chrome,
@@ -204,7 +293,7 @@ export default function Home() {
               </figcaption>
             </figure>
           </div>
-        </section>
+        </div>
         <div className="border-b border-rule">
           <div className={`${margin} relative border-x border-rule`}>
             <Cross />
