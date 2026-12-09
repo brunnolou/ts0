@@ -8,6 +8,7 @@ import {
   ownModule,
   parseElementEdit,
   readSourceSlice,
+  rejectedWrite,
   replaceSourceSpan,
   sourceLines,
 } from "./source-tools.js"
@@ -40,6 +41,12 @@ type Ts0ViewToolsOptions = {
 }
 
 type ViewToolKey = keyof typeof viewToolSchemas
+
+const writeKeys: ReadonlySet<ViewToolKey> = new Set([
+  "write_view",
+  "edit_view",
+  "edit_element",
+])
 
 function viewFailure(code: string, message: string) {
   return { ok: false as const, error: { code, message } }
@@ -74,6 +81,17 @@ function createTs0ViewTools({
 
   async function execute(name: string, input: unknown, target = document) {
     const key = byName.get(name)
+    const result = await run(key, input, target)
+    return result.ok || key === undefined || !writeKeys.has(key)
+      ? result
+      : rejectedWrite(result)
+  }
+
+  async function run(
+    key: ViewToolKey | undefined,
+    input: unknown,
+    target: ViewDocument | undefined
+  ) {
     if (key === undefined) {
       return viewFailure("UNKNOWN_TOOL", "This tool is unavailable.")
     }
@@ -279,6 +297,7 @@ export {
   numberLines,
   parseElementEdit,
   readSourceSlice,
+  rejectedWrite,
   replaceSourceSpan,
   sourceLines,
 } from "./source-tools.js"

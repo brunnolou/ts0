@@ -227,6 +227,38 @@ describe("view authoring tools", () => {
     expect((await read()).source).toContain("New")
   })
 
+  it("tells the model that a rejected write changed nothing", async () => {
+    const { execute, commit } = setup({
+      initial: `${source}\n\nfunction Extra() {\n  return <Text title={1}>Hi</Text>\n}`,
+    })
+    const retry =
+      "Nothing was applied. Fix the reported error, then retry the intended change."
+    const insert = {
+      old_string: "  </Card>",
+      new_string: "    <Extra />\n  </Card>",
+    }
+    expect(await execute("edit_view", insert)).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_PROP" },
+      retry,
+    })
+    expect(
+      await execute("edit_view", { old_string: "Missing", new_string: "x" })
+    ).toMatchObject({ error: { code: "EDIT_MATCH" }, retry })
+    expect(commit).not.toHaveBeenCalled()
+    expect(
+      await execute("read_view", { module: "missing" })
+    ).not.toHaveProperty("retry")
+    expect(await execute("unknown_tool", {})).not.toHaveProperty("retry")
+    expect(
+      await execute("edit_view", {
+        old_string: "title={1}",
+        new_string: 'title="one"',
+      })
+    ).toMatchObject({ ok: true })
+    expect(await execute("edit_view", insert)).toMatchObject({ ok: true })
+  })
+
   it("uses compare-and-swap for overlapping edits", async () => {
     const { execute } = setup()
     const edit = (new_string: string) =>

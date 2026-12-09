@@ -572,18 +572,16 @@ class Binder {
           }
         }
       }
-      const closest = [...candidates].sort((a, b) => a[1] - b[1])
-      const matches = closest.filter(([, distance]) => distance <= 3)
-      const names = (matches.length > 0 ? matches : closest)
+      const names = [...candidates]
+        .filter(([, distance]) => distance <= 3)
+        .sort((a, b) => a[1] - b[1])
         .slice(0, 5)
         .map(([candidate]) => `<${escapeErrorIdent(candidate)}>`)
         .join(", ")
       const hint =
         names === ""
-          ? ""
-          : matches.length > 0
-            ? ` Did you mean ${names}?`
-            : ` Available components include ${names}.`
+          ? " Declare it as a component or import it."
+          : ` Did you mean ${names}?`
       this.fail(
         "UNKNOWN_IDENTIFIER",
         `Unknown component <${escapeErrorIdent(jsxTag)}>.${hint}`,

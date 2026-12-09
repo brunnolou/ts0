@@ -107,6 +107,8 @@ describe("catalog.propsOf", () => {
         props: { mode: "extra" },
         children: [],
       })
-    ).toThrow(/Unexpected enum value/)
+    ).toThrow(
+      '<Card>: invalid value for prop "mode": Expected one of "compact", "full".'
+    )
   })
 })

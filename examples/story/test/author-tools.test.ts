@@ -528,6 +528,63 @@ describe("edit_element", () => {
 })
 
 describe("edit_story", () => {
+  it("keeps a rejected insertion pending until the model retries it", async () => {
+    const story = await createStory(source)
+    const retry =
+      "Nothing was applied. Fix the reported error, then retry the intended change."
+    const insert = {
+      old_string: "  return <section>\n",
+      new_string: "  return <section>\n    <HeroLetters />\n",
+    }
+    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+      ok: false,
+      error: {
+        code: "UNKNOWN_IDENTIFIER",
+        message:
+          "Unknown component <HeroLetters>. Declare it as a component or import it.",
+      },
+      retry,
+    })
+    // Nothing renders the new component yet, so its props are not validated.
+    expect(
+      await executeTool(story, "edit_story", {
+        old_string: "export function View() {",
+        new_string: [
+          "function HeroLetters() {",
+          '  return <svg viewBox="0 0 10 10" role="img" aria-label="Hero">',
+          "    <text x={0} y={9} fontWeight={900}>H</text>",
+          "  </svg>",
+          "}",
+          "",
+          "export function View() {",
+        ].join("\n"),
+      })
+    ).toMatchObject({ ok: true })
+    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+      ok: false,
+      error: {
+        code: "INVALID_PROP",
+        message: expect.stringContaining(
+          'invalid value for prop "fontWeight": Expected one of "normal", "bold", "100",'
+        ),
+      },
+      retry,
+    })
+    expect(story.read().source).not.toContain("<HeroLetters />")
+    expect(
+      await executeTool(story, "edit_story", {
+        old_string: "fontWeight={900}",
+        new_string: 'fontWeight="900"',
+      })
+    ).toMatchObject({ ok: true })
+    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+      ok: true,
+    })
+    expect(story.read().source).toContain("<HeroLetters />")
+    expect(
+      await executeTool(story, "read_story", { declaration: "Missing" })
+    ).not.toHaveProperty("retry")
+  })
   it("replaces every exact occurrence only when requested", async () => {
     const story = await createStory(source)
     const edit = { old_string: "Hello", new_string: "$& goodbye" }

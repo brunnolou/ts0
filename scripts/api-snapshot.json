@@ -272,15 +272,6 @@
       "        module?: undefined;",
       "        components?: undefined;",
       "        notes?: undefined;",
-      "    } | {",
-      "        line?: number | undefined;",
-      "        endLine?: number | undefined;",
-      "        lineDelta: number;",
-      "        ok: true;",
-      "        budget: CallMetrics;",
-      "        module?: undefined;",
-      "        components?: undefined;",
-      "        notes?: undefined;",
       "    }>;",
       "    instructions: string;",
       "};",
@@ -392,6 +383,14 @@
       "    ok: false;",
       "    code: string;",
       "    message: string;",
+      "};"
+    ],
+    "rejectedWrite": [
+      "value",
+      "declare function rejectedWrite<T extends {",
+      "    ok: false;",
+      "}>(failure: T): T & {",
+      "    retry: string;",
       "};"
     ],
     "replaceSourceSpan": [
