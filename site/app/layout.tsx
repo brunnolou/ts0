@@ -7,7 +7,7 @@ import "./globals.css"
 const metadata: Metadata = {
   metadataBase: new URL("https://ts0.dev"),
   title: {
-    default: "ts0 — An embeddable TypeScript runtime",
+    default: "ts0 · An embeddable TypeScript runtime",
     template: "%s · ts0",
   },
   description:

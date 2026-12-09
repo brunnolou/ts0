@@ -142,12 +142,12 @@ function Stage({
   const [issue, setIssue] = useState("")
   const [timings, setTimings] = useState<Record<string, number>>({})
   const durable = example.id === "durable"
+  const streaming = example.id === "react" || example.id === "view"
   const play = useEffectEvent(async (signal: AbortSignal) => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
-    const streaming = example.id === "react" || example.id === "view"
     reset?.()
     setPromptLength(reduced ? example.prompt.length : 0)
-    setText(durable || reduced ? example.source : "")
+    setText(streaming && !reduced ? "" : example.source)
     line(0)
     setIssue("")
     setTimings({})
@@ -196,13 +196,13 @@ function Stage({
         }
         return
       }
-      const size = reduced ? source.length : streaming ? 4 : 8
+      const size = reduced ? source.length : 4
       for (let at = 0; at < source.length; at += size) {
         signal.throwIfAborted()
         setText(source.slice(0, at + size))
         yield source.slice(at, at + size)
         if (at + size < source.length) {
-          await delay(streaming ? 40 : 24, signal)
+          await delay(40, signal)
         }
       }
     }
@@ -214,11 +214,6 @@ function Stage({
           if (end < example.prompt.length) {
             await delay(22, signal)
           }
-        }
-      }
-      if (!durable && !streaming) {
-        for await (const _chunk of chunks()) {
-          /* The editor receives each chunk. */
         }
       }
       signal.throwIfAborted()
@@ -308,13 +303,27 @@ function Stage({
               <Code aria-hidden="true" className="size-4" />
               <code>{example.file}</code>
             </span>
-            <span className="text-xs text-[#c2c7d4]">
-              {settled === undefined
-                ? example.side
-                : settledCount
-                  ? `Compiled through line ${settledCount}`
-                  : "Nothing compiled yet"}
-              {durable ? " · Pilot" : ""}
+            <span className="grid text-xs text-[#c2c7d4]">
+              {settled === undefined ? (
+                <>
+                  {example.side}
+                  {durable ? " · Pilot" : ""}
+                </>
+              ) : (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1"
+                  >
+                    Compiled through line {example.sourceLines.length}
+                  </span>
+                  <span className="col-start-1 row-start-1 tabular-nums">
+                    {settledCount
+                      ? `Compiled through line ${settledCount}`
+                      : "Nothing compiled yet"}
+                  </span>
+                </>
+              )}
             </span>
           </div>
           <div
@@ -342,7 +351,7 @@ function Stage({
                     )}
                   </span>
                   <code
-                    className={`whitespace-pre ${text === null && !durable ? hideDuringTyping : ""} ${arriving ? "opacity-55" : ""}`}
+                    className={`whitespace-pre ${text === null && streaming ? hideDuringTyping : ""} ${arriving ? "opacity-55" : ""}`}
                   >
                     <HighlightLine
                       text={visibleLines[i] ?? ""}
@@ -376,12 +385,10 @@ function Stage({
           {children}
         </div>
       </div>
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-3 border-t border-rule bg-face px-4 py-3 sm:px-6">
-        {footer ? (
-          <div className="min-w-0 flex-1 basis-72">{footer}</div>
-        ) : null}
+      <div className="grid min-w-0 gap-3 border-t border-rule bg-face px-4 py-3 sm:px-6">
+        {footer}
         <div
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted"
+          className={`flex items-baseline gap-x-4 gap-y-1 text-xs text-muted ${footer ? "min-h-8 overflow-x-auto whitespace-nowrap" : "flex-wrap"}`}
           title="Browser time per operation. The clock pauses during mock model and host work."
         >
           <span className="font-medium text-ink">
@@ -390,7 +397,7 @@ function Stage({
           {measurements.length ? (
             <dl
               aria-label="Operation timings"
-              className="flex flex-wrap gap-x-4 gap-y-1"
+              className={`flex gap-x-4 gap-y-1 ${footer ? "" : "flex-wrap"}`}
             >
               {measurements.map(([label, ms]) => (
                 <div key={label} className="flex items-baseline gap-1.5">
