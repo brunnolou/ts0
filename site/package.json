@@ -14,6 +14,7 @@
     "@ts0/ui-sdk": "workspace:*",
     "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/react": "0.1.0-beta.23",
+    "@vercel/analytics": "^2.0.1",
     "geist": "^1.9.2",
     "next": "^16.5.0",
     "pixelarticons": "2.4.2",
