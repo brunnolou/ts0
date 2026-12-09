@@ -22,7 +22,12 @@ type Matrix = Record<
   Detail
 >
 
-type Snippet = { label: string; source: string }
+type CodeExample = {
+  label: string
+  source: string
+  kind: "host" | "guest" | "shell"
+}
+type Snippet = CodeExample & { kind: "host" | "guest" }
 type VerifiedSnippet = Snippet & {
   check: (source: string) => void | Promise<void>
 }
@@ -68,4 +73,11 @@ type ComparisonPage = {
   sources: readonly SourceLink[]
 }
 
-export type { ComparisonPage, Detail, Matrix, SourceLink, VerifiedSnippet }
+export type {
+  CodeExample,
+  ComparisonPage,
+  Detail,
+  Matrix,
+  SourceLink,
+  VerifiedSnippet,
+}

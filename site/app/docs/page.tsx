@@ -264,13 +264,17 @@ export default function Docs() {
                     )}
                 </p>
                 {[
-                  ...(g.guest ?? []),
+                  ...(g.guest ?? []).map((snippet) => ({
+                    ...snippet,
+                    host: false,
+                  })),
                   {
                     label: g.guest ? "Host TypeScript" : undefined,
                     file: undefined,
                     code: g.code,
+                    host: true,
                   },
-                ].map(({ label, file, code }) => (
+                ].map(({ label, file, code, host }) => (
                   <figure key={label ?? g.name} className="mt-4">
                     {label && (
                       <figcaption className="border border-rule bg-face px-5 py-2 text-xs font-medium text-muted">
@@ -283,9 +287,14 @@ export default function Docs() {
                         )}
                       </figcaption>
                     )}
-                    <pre className="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] bg-[#1d2027] p-5 text-[13px] leading-6 text-[#eff0ef]">
+                    <pre
+                      className={`max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] p-5 text-[13px] leading-6 ${host ? "host-code" : "bg-[#1d2027] text-[#eff0ef]"}`}
+                    >
                       <code>
-                        <Highlight code={code} lines={syntaxLines(code)} />
+                        <Highlight
+                          code={code}
+                          lines={syntaxLines(code, host)}
+                        />
                       </code>
                     </pre>
                   </figure>

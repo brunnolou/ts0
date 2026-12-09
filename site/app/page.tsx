@@ -155,7 +155,7 @@ export default function Home() {
         ? example.source.replace(/^```[^\n]*/gm, "")
         : example.source
     ),
-    hostLines: "host" in example ? syntaxLines(example.host) : [],
+    hostLines: "host" in example ? syntaxLines(example.host, true) : [],
   }))
   const packages = packageData()
   return (

@@ -1,15 +1,16 @@
 import { parse } from "sugar-high/core"
 import * as typescript from "sugar-high/lang/typescript"
-import { colors, type ColorRange } from "./highlight"
+import { colors, hostColors, type ColorRange } from "./highlight"
 
-function syntaxLines(code: string): ColorRange[][] {
+function syntaxLines(code: string, host = false): ColorRange[][] {
+  const palette = host ? hostColors : colors
   return parse(code, typescript).lines.map(({ tokens }) => {
     const ranges: ColorRange[] = []
     let start = 0
     for (const { type, value } of tokens) {
       const end = start + value.length
-      if (Object.hasOwn(colors, type)) {
-        ranges.push([start, end, type as keyof typeof colors])
+      if (Object.hasOwn(palette, type)) {
+        ranges.push([start, end, type as keyof typeof hostColors])
       }
       start = end
     }
