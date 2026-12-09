@@ -1069,8 +1069,14 @@ try {
     0
   )
   await verifyBrandFont(page)
+  const metrics = page.getByRole("region", { name: "Runtime measurements" })
+  const cards = metrics.getByRole("listitem")
+  assert.equal(await cards.count(), 3)
+  assert.match(await cards.nth(0).innerText(), /\d+\.\d KB\s+gzipped/)
+  assert.match(await cards.nth(1).innerText(), /0\.6 ms\s+median/)
+  assert.match(await cards.nth(2).innerText(), /0\s+dependencies/)
   const claims = page.getByRole("list", { name: "Runtime highlights" })
-  assert.equal(await claims.getByRole("listitem").count(), 7)
+  assert.equal(await claims.getByRole("listitem").count(), 6)
   assert.doesNotMatch(await claims.innerText(), /\./)
   const escapes = claims.getByRole("link", {
     name: "Why it’s safe: Zero escapes",

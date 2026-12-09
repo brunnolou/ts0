@@ -13,6 +13,7 @@ import { Lab } from "./lab"
 import { packageData } from "./packages"
 import { formatBundleSize } from "./package-treemap"
 import { PackageHighlights } from "./package-highlights"
+import { MetricGrid } from "./metric-grid"
 
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
 const sectionTitle =
@@ -52,7 +53,6 @@ const zeroClaims = [
     </>,
   ],
   ["iframes", "Zero iframes"],
-  ["dependencies", "Zero core dependencies"],
   [
     "escapes",
     <ClaimNote label="Zero escapes" description="Zero escapes found so far" />,
@@ -153,21 +153,31 @@ export default function Home() {
     hostLines: "host" in example ? syntaxLines(example.host, true) : [],
   }))
   const packages = packageData()
+  const core = packages.find(({ name }) => name === "core")
+  if (!core) {
+    throw new Error("Missing @ts0/core bundle measurement")
+  }
   return (
     <>
       <Header />
       <main>
-        <section className="relative border-b border-rule">
+        <div className="border-b border-rule">
           <div
             className={`${margin} relative grid border-x border-rule lg:grid-cols-[1.08fr_1fr]`}
           >
             <Cross />
             <Cross side="right" />
-            <div className="flex flex-col justify-center py-11 pr-4 pl-[clamp(1rem,2.4vw,2.8rem)] sm:py-15 lg:py-[clamp(3.2rem,5vw,6rem)]">
+            <section
+              aria-labelledby="hero-title"
+              className="flex flex-col justify-center py-8 pr-4 pl-[clamp(1rem,2.4vw,2.8rem)] sm:py-15 lg:py-[clamp(3.2rem,5vw,6rem)]"
+            >
               <p className="mb-3 font-mono text-xs uppercase tracking-[0.08em] text-accent">
                 For apps users reshape after launch
               </p>
-              <h1 className="max-w-[18ch] text-[clamp(2.5rem,4.4vw,5.25rem)] font-medium leading-[1.02] tracking-[-.04em]">
+              <h1
+                id="hero-title"
+                className="max-w-[18ch] text-[clamp(2.5rem,4.4vw,5.25rem)] font-medium leading-[1.02] tracking-[-.04em]"
+              >
                 Run AI-generated{" "}
                 <span className="text-accent">TypeScript &amp; TSX</span> safely
                 inside your app.
@@ -190,8 +200,49 @@ export default function Home() {
                   className="inline-block size-3.5 align-text-bottom"
                 />
               </a>
-            </div>
-            <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:border-t-0 lg:border-l">
+            </section>
+            <section
+              aria-labelledby="runtime-metrics-title"
+              className="border-t border-rule lg:col-span-2"
+            >
+              <h2 id="runtime-metrics-title" className="sr-only">
+                Runtime measurements
+              </h2>
+              <MetricGrid
+                metrics={[
+                  {
+                    value: `${(core.gzBytes / 1_000).toFixed(1)} KB`,
+                    unit: "gzipped",
+                    title: "Core bundle",
+                    description: (
+                      <>
+                        <code>@ts0/core</code> ships as pure JavaScript with no
+                        WASM binaries, iframes, or native bindings.
+                      </>
+                    ),
+                  },
+                  {
+                    value: "0.6 ms",
+                    unit: "median",
+                    title: "Compile and run",
+                    description:
+                      "Compiles and executes a 1,000-line TypeScript program in Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps frame budget.",
+                  },
+                  {
+                    value: "0",
+                    unit: "dependencies",
+                    title: "In-process runtime",
+                    description: (
+                      <>
+                        <code>@ts0/core</code> runs inside your app without
+                        separate sandbox infrastructure.
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </section>
+            <figure className="canvas-dots relative flex min-w-0 flex-col justify-center overflow-hidden border-t border-rule lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l">
               <ExplodedDiagram />
               <figcaption className="border-t border-rule bg-paper px-4 py-2.5 text-xs text-muted">
                 The pure JavaScript interpreter runs identically in Chrome,
@@ -199,7 +250,7 @@ export default function Home() {
               </figcaption>
             </figure>
           </div>
-        </section>
+        </div>
         <div className="border-b border-rule">
           <div className={`${margin} relative border-x border-rule`}>
             <Cross />
