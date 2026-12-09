@@ -1,8 +1,6 @@
 "use client"
 
-import { Button } from "@ui-sdk/react/button"
 import { Textarea } from "@ui-sdk/react/textarea"
-import { Play } from "pixelarticons/react/Play.js"
 import {
   useEffect,
   useEffectEvent,
@@ -15,8 +13,6 @@ import {
 import { colors, HighlightLine, type ColorRange } from "./highlight"
 import { guestSyntaxLines } from "./syntax"
 
-const editorButton =
-  "h-auto min-h-8 rounded-none border border-white/35 bg-transparent py-1 text-xs font-medium text-[#eceef4] hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
 const guestDiagnosticColor = `${colors.class} [--sh-class:#8b4234] dark:[--sh-class:initial]`
 
 function GuestSourceEditor({
@@ -123,35 +119,11 @@ function GuestSourceEditor({
         runSource()
       }}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-2 sm:px-6">
-        {header ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-            {header}
-          </div>
-        ) : null}
-        <div className="ml-auto flex gap-2 [@media(scripting:none)]:invisible">
-          <Button
-            type="button"
-            aria-label={`Restore original · ${file}`}
-            className={`${editorButton} px-2`}
-            onClick={() => {
-              setDraft({ base: source, text: original })
-              editor.current?.focus({ preventScroll: true })
-            }}
-          >
-            Restore
-          </Button>
-          <Button
-            type="submit"
-            aria-label={`Run code · ${file}`}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            title="Run now (Ctrl/⌘ + Enter)"
-            className={`${editorButton} w-8 px-0`}
-          >
-            <Play aria-hidden="true" className="size-4 shrink-0" />
-          </Button>
+      {header && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
+          {header}
         </div>
-      </div>
+      )}
       <div
         className={`relative min-w-0 overflow-hidden font-mono text-base leading-6 [--code-gutter:2rem] [--code-pad:1rem] sm:text-[13px] sm:[--code-pad:1.5rem] [tab-size:4] [font-variant-ligatures:none] ${viewportClassName ?? ""}`}
       >
@@ -206,6 +178,7 @@ function GuestSourceEditor({
         <Textarea
           ref={editor}
           aria-label={`Guest source · ${file}`}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           value={value}
           onValueChange={(text) => setDraft({ base: source, text })}
           onScroll={(event) => syncScroll(event.currentTarget)}

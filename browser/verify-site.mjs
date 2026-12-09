@@ -847,7 +847,8 @@ async function verifyGuestEditing(page) {
   await code.fill("unused draft")
   await code.press("Escape")
   assert((await code.inputValue()).includes("rows.slice"))
-  await sort.getByRole("button", { name: /^Restore original/ }).click()
+  await code.fill(initialSource)
+  await code.press("ControlOrMeta+Enter")
   await queue.getByText("Orbit Studio").waitFor()
 
   const report = page.locator("#view")
