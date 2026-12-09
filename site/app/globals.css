@@ -42,7 +42,7 @@
 
 /* Sugar High Nord Light and Nord's dark palette. */
 @utility host-code {
-  background-color: #f6f6f6;
+  background-color: var(--paper);
   color: #364152;
   --sh-class: #8f6f9f;
   --sh-sign: #7d8795;
@@ -54,7 +54,6 @@
   --sh-property: #4f7f8c;
 
   @variant dark {
-    background-color: #2e3440;
     color: #d8dee9;
     --sh-class: #8fbcbb;
     --sh-sign: #eceff4;

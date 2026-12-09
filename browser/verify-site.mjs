@@ -40,6 +40,14 @@ async function serveAsset(route) {
   })
 }
 
+async function verifyHostCodeBackground(block) {
+  const [codeBackground, pageBackground] = await block.evaluate((el) => [
+    getComputedStyle(el).backgroundColor,
+    getComputedStyle(document.body).backgroundColor,
+  ])
+  assert.equal(codeBackground, pageBackground)
+}
+
 async function verifyBrandFont(page) {
   const violations = await page.evaluate(() => {
     const walker = document.createTreeWalker(
@@ -1278,12 +1286,7 @@ try {
   assert.equal(firstPaintColor, brandColor)
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"
-  assert.equal(
-    await systemDark
-      .locator("#react-controls pre")
-      .evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(46, 52, 64)"
-  )
+  await verifyHostCodeBackground(systemDark.locator("#react-controls pre"))
   assert.equal(
     await systemDark.locator(lastSnippet).first().textContent(),
     "import"
@@ -1320,10 +1323,7 @@ try {
   const savedHostCode = savedDark.locator("#view pre.host-code")
   await savedDark.locator("#view summary", { hasText: "Host code" }).click()
   assert(await savedHostCode.isVisible())
-  assert.equal(
-    await savedHostCode.evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(46, 52, 64)"
-  )
+  await verifyHostCodeBackground(savedHostCode)
   await page.evaluate(() => document.fonts.ready)
   const header = page.getByRole("banner")
   for (const width of [420, 640, 768, 1024]) {
@@ -1362,12 +1362,7 @@ try {
     .waitFor()
   await page.goto("https://ts0.test/docs/")
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
-  assert.equal(
-    await page
-      .locator("#react-controls pre")
-      .evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(246, 246, 246)"
-  )
+  await verifyHostCodeBackground(page.locator("#react-controls pre"))
   assert.equal(
     await page
       .locator(lastSnippet)
