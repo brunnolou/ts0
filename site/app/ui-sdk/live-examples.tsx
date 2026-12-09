@@ -10,7 +10,7 @@ import { Refresh } from "pixelarticons/react/Refresh.js"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { BrandText } from "../brand"
 import { Highlight } from "../highlight"
-import { GuestSourceEditor } from "../guest-source-editor"
+import { GuestSourceEditor, guestDiagnosticColor } from "../guest-source-editor"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
@@ -305,7 +305,7 @@ function ExampleSession({
                         {issue && (
                           <p
                             role="alert"
-                            className="absolute inset-0 overflow-auto px-4 py-2.5"
+                            className={`absolute inset-0 overflow-auto px-4 py-2.5 ${guestDiagnosticColor}`}
                           >
                             <BrandText>{issue}</BrandText>
                           </p>

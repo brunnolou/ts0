@@ -11,11 +11,12 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { HighlightLine, type ColorRange } from "./highlight"
+import { colors, HighlightLine, type ColorRange } from "./highlight"
 import { guestSyntaxLines } from "./syntax"
 
 const editorButton =
   "h-auto min-h-8 rounded-none border border-white/35 bg-transparent px-2 py-1 text-xs font-medium text-[#eceef4] hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+const guestDiagnosticColor = `${colors.class} [--sh-class:#8b4234] dark:[--sh-class:initial]`
 
 function GuestSourceEditor({
   file,
@@ -235,4 +236,4 @@ function GuestSourceEditor({
   )
 }
 
-export { GuestSourceEditor }
+export { GuestSourceEditor, guestDiagnosticColor }

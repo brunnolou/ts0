@@ -34,7 +34,7 @@ import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
 import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
-import { GuestSourceEditor } from "./guest-source-editor"
+import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Link } from "pixelarticons/react/Link.js"
 import { control, duration, panel } from "./lab-stage"
 
@@ -812,23 +812,24 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         role="status"
         className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6"
       >
-        {issue ||
-          (change ? (
-            <>
-              Updated <code>{`<${change.element.name}>`}</code> in{" "}
-              <code>{fileName(change.file)}</code> (line {change.element.line})
-              in {duration(change.ms)} · 0 LLM calls ·{" "}
-              {change.file === "page" ? (
-                <>
-                  <code>{sectionModule}</code> untouched
-                </>
-              ) : (
-                `${change.instances} ${change.instances === 1 ? "instance" : "instances"} updated`
-              )}
-            </>
-          ) : (
-            "0 LLM calls"
-          ))}
+        {issue ? (
+          <span className={guestDiagnosticColor}>{issue}</span>
+        ) : change ? (
+          <>
+            Updated <code>{`<${change.element.name}>`}</code> in{" "}
+            <code>{fileName(change.file)}</code> (line {change.element.line}) in{" "}
+            {duration(change.ms)} · 0 LLM calls ·{" "}
+            {change.file === "page" ? (
+              <>
+                <code>{sectionModule}</code> untouched
+              </>
+            ) : (
+              `${change.instances} ${change.instances === 1 ? "instance" : "instances"} updated`
+            )}
+          </>
+        ) : (
+          "0 LLM calls"
+        )}
       </p>
     </div>
   )

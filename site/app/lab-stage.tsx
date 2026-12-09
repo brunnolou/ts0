@@ -11,7 +11,7 @@ import {
 import type { LabExample } from "./examples"
 import { RestartButton } from "./controls"
 import { Highlight } from "./highlight"
-import { GuestSourceEditor } from "./guest-source-editor"
+import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Code } from "pixelarticons/react/Code.js"
 
 function delay(ms: number, signal: AbortSignal) {
@@ -422,7 +422,7 @@ function Stage({
             <p
               role="alert"
               tabIndex={0}
-              className="absolute inset-0 overflow-auto text-xs"
+              className={`absolute inset-0 overflow-auto text-xs ${guestDiagnosticColor}`}
             >
               <BrandText>{issue}</BrandText>
             </p>
