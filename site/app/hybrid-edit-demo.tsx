@@ -37,6 +37,7 @@ import { sectionModuleSource, type LabExample } from "./examples"
 import { guestDiagnostic, type GuestDiagnostic } from "./guest-diagnostic"
 import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Link } from "pixelarticons/react/Link.js"
+import { SquareDashedCursor } from "pixelarticons/react/SquareDashedCursor.js"
 import { control, duration, panel } from "./lab-stage"
 
 const sectionModule = "lib:section"
@@ -749,16 +750,18 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h5 className="text-sm font-semibold">Host inspector</h5>
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
               <Toggle
-                className={toggleControl}
+                aria-label="Inspect"
+                title="Inspect"
+                className="size-8 shrink-0 border-transparent bg-transparent p-0 text-ink hover:bg-(--shell-tint) hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:bg-brand/15 aria-pressed:text-accent"
                 pressed={inspect}
                 onPressedChange={(pressed) => {
                   lastActivatedSite.current = null
                   setInspect(pressed)
                 }}
               >
-                Inspect
+                <SquareDashedCursor aria-hidden="true" className="size-5" />
               </Toggle>
               <RestartButton label="Reset" onClick={reset} />
             </div>
