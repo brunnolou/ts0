@@ -122,7 +122,10 @@ function AwaitDemo({ example }: { example: LabExample }) {
   const order = { id: "1042", weightKg }
   async function run({ source, signal, line, ts0, host }: Run) {
     try {
-      const { compileAsync } = await import("@ts0/core/async")
+      const [{ currentCallSpan }, { compileAsync }] = await Promise.all([
+        import("@ts0/core"),
+        import("@ts0/core/async"),
+      ])
       signal.throwIfAborted()
       const task = ts0("Compile", () =>
         compileAsync(source, {
@@ -130,8 +133,7 @@ function AwaitDemo({ example }: { example: LabExample }) {
             "app:shipping": {
               getQuote: (_ctx, order) =>
                 host(async () => {
-                  // The guest is paused on its await until this reply resolves.
-                  line(4)
+                  line(currentCallSpan()?.line ?? 0)
                   setWaiting(true)
                   await delay(1200, signal)
                   if (
@@ -156,7 +158,7 @@ function AwaitDemo({ example }: { example: LabExample }) {
         throw new Error("Expected a shipping price")
       }
       setWaiting(false)
-      line(5)
+      line(0)
       await delay(450, signal)
       setPrice(result)
     } finally {
@@ -237,16 +239,16 @@ function AwaitDemo({ example }: { example: LabExample }) {
                   {`€${(price / 100).toFixed(2)}`}
                 </strong>
               ) : waiting ? (
-                <>
-                  <span className="text-xs text-muted">Requesting quote</span>
-                  <span
-                    aria-hidden="true"
-                    data-pending
-                    className="h-5 w-16 bg-rule motion-safe:animate-pulse"
-                  />
-                </>
+                <span className="text-xs text-muted">Requesting quote</span>
               ) : (
                 <span className="text-xs text-muted">Ready to quote</span>
+              )}
+              {waiting && (
+                <span
+                  aria-hidden="true"
+                  data-pending
+                  className="h-5 w-16 bg-rule motion-safe:animate-pulse"
+                />
               )}
             </span>
           </div>
@@ -338,16 +340,18 @@ function DurableDemo({ example }: { example: LabExample }) {
   const [awaiting, setAwaiting] = useState(false)
   const deliver = useRef<((value: Vote) => void) | null>(null)
   async function run({ source, signal, line, ts0, host }: Run) {
-    const [{ compileAsync }, { createRun, runDurable }] = await Promise.all([
-      import("@ts0/core/async"),
-      import("@ts0/core/durable"),
-    ])
+    const [{ currentCallSpan }, { compileAsync }, { createRun, runDurable }] =
+      await Promise.all([
+        import("@ts0/core"),
+        import("@ts0/core/async"),
+        import("@ts0/core/durable"),
+      ])
     signal.throwIfAborted()
     let vote: Vote | null = null
-    const step = (at: number, status: string) =>
+    const step = (status: string) =>
       host(async () => {
         signal.throwIfAborted()
-        line(at)
+        line(currentCallSpan()?.line ?? 0)
         setStatus(status)
         await delay(850, signal)
       })
@@ -356,28 +360,28 @@ function DurableDemo({ example }: { example: LabExample }) {
         effects: {
           "app:release": {
             request: async () => {
-              await step(5, "Requesting review")
+              await step("Requesting review")
             },
             approval: async (ctx) => {
               if (vote) {
-                await step(6, "Receiving decision")
+                await step("Receiving decision")
                 return vote
               }
               if (!("pending" in ctx)) {
                 throw new Error("Approval requires a durable run")
               }
-              host(() => line(6))
+              host(() => line(currentCallSpan()?.line ?? 0))
               return ctx.pending
             },
             record: async () => {
-              await step(7, "Recording comment")
+              await step("Recording comment")
             },
             publish: async () => {
-              await step(8, "Publishing release")
+              await step("Publishing release")
               return "Release published"
             },
             hold: async () => {
-              await step(9, "Holding release")
+              await step("Holding release")
               return "Release held"
             },
           },

@@ -140,7 +140,7 @@ function GuestSourceEditor({
           <ol className="m-0 list-none py-3">
             {rows.map((_, index) => {
               const line = index + 1
-              const running = activeLine === line
+              const running = value === source && activeLine === line
               const highlighted =
                 inspected && line >= inspected.line && line <= inspected.endLine
               const compiledThrough = streaming?.compiledThrough

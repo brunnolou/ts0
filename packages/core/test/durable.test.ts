@@ -110,6 +110,43 @@ function activate(
   })
 }
 
+it("reports the effect's executed call site and clears it before suspension", async () => {
+  const text = [
+    'import { effect as run } from "host"',
+    "export async function task(input) {",
+    "  if (input) return await run(1)",
+    "  return await run(2)",
+    "}",
+  ].join("\n")
+  const spans: ReturnType<typeof currentCallSpan>[] = []
+  let ready = false
+  const program = prepare(async (context, value) => {
+    const span = currentCallSpan()
+    spans.push(span)
+    expect(Object.isFrozen(span)).toBe(true)
+    expect(currentCallSpan()).toBe(span)
+    await Promise.resolve()
+    expect(currentCallSpan()).toBeUndefined()
+    return "runId" in context && !ready ? context.pending : value
+  }, text)
+
+  await expect(program.call("task", [true])).resolves.toBe(1)
+  expect(currentCallSpan()).toBeUndefined()
+  const saved = store(createRun(program, "task", [false], owner))
+  expect((await activate(program, saved)).status).toBe("suspended")
+  ready = true
+  expect(await activate(program, saved)).toMatchObject({
+    status: "done",
+    value: 2,
+  })
+  expect(currentCallSpan()).toBeUndefined()
+  expect(spans).toEqual([
+    { line: 3, column: 27 },
+    { line: 4, column: 16 },
+    { line: 4, column: 16 },
+  ])
+})
+
 it("records the same effect limit diagnostic as the in-memory call", async () => {
   const effect = vi.fn(() => 1)
   const program = compileAsync(

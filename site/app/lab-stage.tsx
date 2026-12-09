@@ -236,7 +236,7 @@ function Stage({
         fromEditor,
         signal,
         line: (at) => {
-          if (!edited) {
+          if (!signal.aborted) {
             line(at)
           }
         },
@@ -334,6 +334,7 @@ function Stage({
             onRun={(next) => {
               setSource(next)
               setText(next)
+              line(0)
               setReplay({ fromEditor: true })
             }}
             header={

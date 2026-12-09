@@ -888,10 +888,38 @@ async function verifyGuestEditing(page) {
   await selectedTest.getByText("Refund an order").waitFor()
 
   const quote = page.locator("#await")
+  await quote.getByRole("textbox").scrollIntoViewIfNeeded()
+  await quote.getByText("€12.40", { exact: true }).waitFor()
+  await run(quote, (source) =>
+    source
+      .replace("import { getQuote }", "import { getQuote as getShipping }")
+      .replace(
+        "  const reply = await getQuote(order)",
+        "\n\n  const reply = await getShipping(order)"
+      )
+  )
+  const quoteLine = quote.locator('[data-source-line="6"][data-active-line]')
+  await quoteLine
+    .getByText("await getShipping(order)", { exact: false })
+    .waitFor()
+  assert(await quote.locator("[data-pending]").isVisible())
+  await quoteLine.waitFor({ state: "detached" })
   await run(quote, () => "export async function quote(order) { return 999 }")
   await quote.getByText("€9.99").waitFor()
 
   const durable = page.locator("#durable")
+  await run(durable, (source) =>
+    source.replace(
+      "  const vote = await approval(id)",
+      "\n\n  const vote = await approval(id)"
+    )
+  )
+  const approvalLine = durable.locator(
+    '[data-source-line="8"][data-active-line]'
+  )
+  await approvalLine.getByText("await approval(id)", { exact: false }).waitFor()
+  await durable.getByRole("button", { name: "Approve", exact: true }).click()
+  await durable.getByText("Release published", { exact: true }).waitFor()
   await run(
     durable,
     () => 'export async function deploy(id) { return "Edited release" }'
