@@ -265,7 +265,7 @@ function ExampleSession({
                       <pre
                         aria-label="Host source"
                         tabIndex={0}
-                        className="host-code mt-3 overflow-x-auto p-3 text-xs leading-5"
+                        className="host-code-dark mt-3 overflow-x-auto p-3 text-xs leading-5"
                       >
                         <code>
                           <Highlight code={demoHost} lines={hostLines} />

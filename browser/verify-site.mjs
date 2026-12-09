@@ -41,11 +41,23 @@ async function serveAsset(route) {
 }
 
 async function verifyHostCodeBackground(block) {
-  const [codeBackground, pageBackground] = await block.evaluate((el) => [
-    getComputedStyle(el).backgroundColor,
-    getComputedStyle(document.body).backgroundColor,
-  ])
-  assert.equal(codeBackground, pageBackground)
+  assert.equal(
+    await block.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)"
+  )
+}
+
+async function verifyLiveHostCode(page) {
+  const block = page.locator("#view pre.host-code-dark")
+  await page.locator("#view summary", { hasText: "Host code" }).click()
+  assert(await block.isVisible())
+  await verifyHostCodeBackground(block)
+  assert.equal(
+    await block.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--sh-keyword").trim()
+    ),
+    "#81a1c1"
+  )
 }
 
 async function verifyBrandFont(page) {
@@ -1537,6 +1549,7 @@ try {
     .getByText("TypeScript & TSX", { exact: true })
     .evaluate((el) => getComputedStyle(el).color)
   assert.equal(firstPaintColor, brandColor)
+  await verifyLiveHostCode(systemDark)
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"
   await verifyHostCodeBackground(systemDark.locator("#react-controls pre"))
@@ -1573,10 +1586,8 @@ try {
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(24, 26, 32)"
   )
-  const savedHostCode = savedDark.locator("#view pre.host-code")
-  await savedDark.locator("#view summary", { hasText: "Host code" }).click()
-  assert(await savedHostCode.isVisible())
-  await verifyHostCodeBackground(savedHostCode)
+  await verifyLiveHostCode(savedDark)
+  await verifyLiveHostCode(page)
   await page.evaluate(() => document.fonts.ready)
   const header = page.getByRole("banner")
   for (const width of [420, 640, 768, 1024]) {
