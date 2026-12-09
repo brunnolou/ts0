@@ -8,6 +8,7 @@ import {
   numberLines,
   parseElementEdit,
   readSourceSlice,
+  rejectedWrite,
   sourceLines,
 } from "@ts0/ai/react"
 import {
@@ -19,7 +20,7 @@ import {
 
 function reportEdit(outcome: StoryResult) {
   if (!outcome.ok) {
-    return outcome
+    return rejectedWrite(outcome)
   }
   return {
     ok: true,
@@ -38,11 +39,11 @@ function isWriteTool(name: string): name is WriteTool {
   )
 }
 
-function runWrite<T>(
+async function runWrite<T>(
   name: WriteTool,
   input: unknown,
-  apply: (data: StoryChange) => T
-) {
+  apply: (data: StoryChange) => Promise<T>
+): Promise<T | Extract<StoryResult, { ok: false }>> {
   if (name === "edit_element") {
     const parsed = toolDefinitions[name].inputSchema.safeParse(input)
     if (!parsed.success) {
@@ -66,7 +67,10 @@ async function proposeToolWrite(
   input: unknown,
   message: string
 ) {
-  return runWrite(name, input, (data) => story.propose(data, message))
+  const proposal = await runWrite(name, input, (data) =>
+    story.propose(data, message)
+  )
+  return proposal.ok ? proposal : rejectedWrite(proposal)
 }
 
 // `message` identifies the assistant message that produces a revision.
@@ -118,15 +122,13 @@ function executeTool(
     case "write_story":
     case "edit_story":
     case "edit_element":
-      return runWrite(name, input, async (data) => {
-        const result =
-          "source" in data
-            ? await story.writeFromAssistant(data.source, message)
-            : "element" in data
-              ? await story.editElement(data.element, message, data.module)
-              : await story.edit(data, message)
-        return reportEdit(result)
-      })
+      return runWrite(name, input, (data) =>
+        "source" in data
+          ? story.writeFromAssistant(data.source, message)
+          : "element" in data
+            ? story.editElement(data.element, message, data.module)
+            : story.edit(data, message)
+      ).then(reportEdit)
     case "list_datasets":
       return run(toolDefinitions[name].inputSchema, listDatasets)
     case "describe_dataset":
