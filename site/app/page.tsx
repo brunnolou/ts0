@@ -14,6 +14,7 @@ import { packageData } from "./packages"
 import { formatBundleSize } from "./package-treemap"
 import { PackageHighlights } from "./package-highlights"
 import { MetricGrid } from "./metric-grid"
+import { AnimatedNumber } from "./animated-number"
 
 const margin = "mx-[clamp(1.2rem,4vw,5rem)]"
 const sectionTitle =
@@ -211,7 +212,13 @@ export default function Home() {
               <MetricGrid
                 metrics={[
                   {
-                    value: `${(core.gzBytes / 1_000).toFixed(1)} KB`,
+                    value: (
+                      <AnimatedNumber
+                        value={core.gzBytes / 1_000}
+                        decimals={1}
+                        suffix=" KB"
+                      />
+                    ),
                     unit: "gzipped",
                     title: "Core bundle",
                     description: (
@@ -222,14 +229,16 @@ export default function Home() {
                     ),
                   },
                   {
-                    value: "0.6 ms",
+                    value: (
+                      <AnimatedNumber value={0.6} decimals={1} suffix=" ms" />
+                    ),
                     unit: "median",
                     title: "Compile and run",
                     description:
                       "Compiles and executes a 1,000-line TypeScript program in Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps frame budget.",
                   },
                   {
-                    value: "0",
+                    value: <AnimatedNumber value={0} from={7} />,
                     unit: "dependencies",
                     title: "In-process runtime",
                     description: (

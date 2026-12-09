@@ -1060,7 +1060,9 @@ try {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined })
   })
-  await page.clock.install()
+  const start = Date.now()
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(start + 1_000)
   await page.goto("https://ts0.test/")
   assert.equal(
     await page
@@ -1072,9 +1074,28 @@ try {
   const metrics = page.getByRole("region", { name: "Runtime measurements" })
   const cards = metrics.getByRole("listitem")
   assert.equal(await cards.count(), 3)
-  assert.match(await cards.nth(0).innerText(), /\d+\.\d KB\s+gzipped/)
-  assert.match(await cards.nth(1).innerText(), /0\.6 ms\s+median/)
-  assert.match(await cards.nth(2).innerText(), /0\s+dependencies/)
+  const animatedNumbers = cards.locator("p:first-child span[aria-hidden=true]")
+  await animatedNumbers.nth(2).waitFor()
+  assert.deepEqual(await animatedNumbers.allTextContents(), [
+    "0.0 KB",
+    "0.0 ms",
+    "7",
+  ])
+  const metricSnapshot = await metrics.ariaSnapshot()
+  assert.match(metricSnapshot, /\d+\.\d KB\s+gzipped/)
+  assert.match(metricSnapshot, /0\.6 ms\s+median/)
+  assert.match(metricSnapshot, /0\s+dependencies/)
+  assert.doesNotMatch(metricSnapshot, /0\.0 KB|0\.0 ms|7\s+dependencies/)
+  await page.clock.runFor(300)
+  const [size, time, dependencies] = await animatedNumbers.allTextContents()
+  assert(parseFloat(size) > 0)
+  assert(parseFloat(time) > 0 && parseFloat(time) < 0.6)
+  assert(Number(dependencies) < 7 && Number(dependencies) > 0)
+  assert.equal(await metrics.ariaSnapshot(), metricSnapshot)
+  await page.clock.runFor(600)
+  await animatedNumbers.first().waitFor({ state: "detached" })
+  assert.equal(await metrics.ariaSnapshot(), metricSnapshot)
+  await page.clock.resume()
   const claims = page.getByRole("list", { name: "Runtime highlights" })
   assert.equal(await claims.getByRole("listitem").count(), 6)
   assert.doesNotMatch(await claims.innerText(), /\./)
@@ -1510,6 +1531,12 @@ try {
   })
   await systemDark.route("https://ts0.test/**", serveAsset)
   await systemDark.goto("https://ts0.test/")
+  assert.equal(
+    await systemDark
+      .getByRole("region", { name: "Runtime measurements" })
+      .ariaSnapshot(),
+    metricSnapshot
+  )
   const packagePlan = systemDark.getByRole("img", {
     name: /package bundle sizes/,
   })

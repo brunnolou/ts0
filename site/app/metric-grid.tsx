@@ -15,7 +15,7 @@ function MetricGrid({ metrics }: { metrics: readonly Metric[] }) {
           <p className="font-pixel flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-[clamp(2.5rem,3.8vw,3.5rem)] leading-none tracking-tight text-accent tabular-nums">
               {value}
-            </span>
+            </span>{" "}
             <span className="text-xs leading-none text-muted sm:text-sm">
               {unit}
             </span>

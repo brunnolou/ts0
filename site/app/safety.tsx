@@ -1,5 +1,5 @@
 import { BrandText } from "./brand"
-import { CountUp } from "./count-up"
+import { AnimatedNumber } from "./animated-number"
 import { SafetyDiagram } from "./diagrams"
 import { MetricGrid } from "./metric-grid"
 import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
@@ -16,21 +16,21 @@ const blocked = [
 
 const checks = [
   {
-    value: <CountUp value={360} />,
+    value: <AnimatedNumber value={360} />,
     unit: "cases",
     title: "Attack corpus",
     description:
       "310 guest escape attempts and 50 hostile host inputs run on every test pass, verifying that host prototypes stay untouched.",
   },
   {
-    value: <CountUp value={25_000} duration={950} />,
+    value: <AnimatedNumber value={25_000} duration={950} />,
     unit: "generated programs",
     title: "Seeded fuzzing",
     description:
       "The December 7 review found no host escapes. The default test suite generates 2,800 programs per run.",
   },
   {
-    value: <CountUp value={3} duration={500} />,
+    value: <AnimatedNumber value={3} duration={500} />,
     unit: "browsers + CSP",
     title: "Cross-engine verification",
     description: (
