@@ -114,7 +114,7 @@ function ComparisonTable({
 function CodeBlock({ label, source, kind }: CodeExample) {
   const host = kind === "host"
   return (
-    <figure className="min-w-0">
+    <figure className={host ? "min-w-0 bg-[#1d2027]" : "min-w-0"}>
       <figcaption className="border border-rule bg-face px-3 py-2 text-sm font-medium">
         <BrandText>{label}</BrandText>
       </figcaption>

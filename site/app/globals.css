@@ -40,30 +40,18 @@
 
 @custom-variant diagram-motion (@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference));
 
-/* Sugar High Nord Light and Nord's dark palette. */
+/* Nord dark palette for Sugar High tokens. */
 @utility host-code {
-  background-color: var(--paper);
-  color: #364152;
-  --sh-class: #8f6f9f;
-  --sh-sign: #7d8795;
-  --sh-string: #66835e;
-  --sh-keyword: #58769d;
-  --sh-comment: #9099a8;
-  --sh-jsxliterals: #a07855;
-  --sh-entity: #92705f;
-  --sh-property: #4f7f8c;
-
-  @variant dark {
-    color: #d8dee9;
-    --sh-class: #8fbcbb;
-    --sh-sign: #eceff4;
-    --sh-string: #a3be8c;
-    --sh-keyword: #81a1c1;
-    --sh-comment: color-mix(in srgb, #4c566a, #d8dee9 60%);
-    --sh-jsxliterals: #ebcb8b;
-    --sh-entity: #88c0d0;
-    --sh-property: #d8dee9;
-  }
+  background-color: transparent;
+  color: #d8dee9;
+  --sh-class: #8fbcbb;
+  --sh-sign: #eceff4;
+  --sh-string: #a3be8c;
+  --sh-keyword: #81a1c1;
+  --sh-comment: color-mix(in srgb, #4c566a, #d8dee9 60%);
+  --sh-jsxliterals: #ebcb8b;
+  --sh-entity: #88c0d0;
+  --sh-property: #d8dee9;
 }
 
 @utility package-tile-highlight {

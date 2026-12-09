@@ -34,10 +34,10 @@ import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
 import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
-import { HighlightLine } from "./highlight"
+import { guestDiagnostic, type GuestDiagnostic } from "./guest-diagnostic"
+import { GuestSourceEditor, guestDiagnosticColor } from "./guest-source-editor"
 import { Link } from "pixelarticons/react/Link.js"
 import { control, duration, panel } from "./lab-stage"
-import { syntaxLines } from "./syntax"
 
 const sectionModule = "lib:section"
 const sectionTones = ["subtle", "bordered", "accent"] as const
@@ -168,10 +168,7 @@ function fileOf(position: SourceSpan): File {
 
 function compilePreview(
   sources: Record<File, string>,
-  elements = {
-    page: jsxElements(sources.page, { jsx: true }),
-    [sectionModule]: jsxElements(sources[sectionModule], { jsx: true }),
-  }
+  elements?: Record<File, readonly JsxElement[]>
 ) {
   const view = compileTsxView(sources.page, {
     catalog,
@@ -216,7 +213,10 @@ function compilePreview(
 
   return {
     sources,
-    elements,
+    elements: elements ?? {
+      page: jsxElements(sources.page, { jsx: true }),
+      [sectionModule]: jsxElements(sources[sectionModule], { jsx: true }),
+    },
     sites,
     preview: markTree(tree, renderTree(tree, components)),
   }
@@ -278,11 +278,19 @@ function initialInspection(revision: Revision) {
   const section = [...revision.sites].find(
     ([, site]) => site.node.type === "SectionBox"
   )
-  const selection = section && inspectSite(revision, section[0])
-  if (!selection) {
-    throw new Error("Expected a section with a source call stack.")
+  if (section) {
+    const selection = inspectSite(revision, section[0])
+    if (selection) {
+      return selection
+    }
   }
-  return selection
+  for (const id of revision.sites.keys()) {
+    const selection = inspectSite(revision, id)
+    if (selection) {
+      return selection
+    }
+  }
+  return null
 }
 
 function rebaseInspection(
@@ -473,41 +481,6 @@ function EditControls({
   )
 }
 
-function SourceLines({
-  source,
-  active,
-}: {
-  source: string
-  active?: JsxElement
-}) {
-  const ranges = syntaxLines(source)
-  return (
-    <ol className="m-0 list-none py-3 font-mono text-xs leading-5">
-      {source.split("\n").map((line, index) => {
-        const highlighted =
-          active && index + 1 >= active.line && index + 1 <= active.endLine
-        return (
-          <li
-            key={index}
-            data-active-line={highlighted || undefined}
-            className={`flex min-h-5 gap-3 px-4 sm:px-6 ${highlighted ? "bg-brand/15" : ""}`}
-          >
-            <span
-              aria-hidden="true"
-              className={`w-4 shrink-0 text-right ${highlighted ? "font-bold text-brand" : "text-[#a2a9b8]"}`}
-            >
-              {index + 1}
-            </span>
-            <code className="min-w-0 wrap-anywhere whitespace-pre-wrap">
-              <HighlightLine text={line} ranges={ranges[index] ?? []} />
-            </code>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 const sourceTab =
   "flex h-auto min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 border-b-2 border-transparent px-4 py-2.5 text-left text-xs text-[#c2c7d4] hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand data-selected:border-brand data-selected:text-brand sm:flex-none sm:px-6"
 const previewStyle =
@@ -532,22 +505,22 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     ms: number
     instances: number
   } | null>(null)
-  const [issue, setIssue] = useState("")
+  const [issue, setIssue] = useState<GuestDiagnostic & { file?: File }>()
   const preview = useRef<HTMLDivElement>(null)
   const hovered = useRef<HTMLElement | null>(null)
   const lastActivatedSite = useRef<string | null>(null)
-  const active = inspection.targets[inspection.layer]!
+  const active = inspection?.targets[inspection.layer]
   const sourceHighlight = inspect ? active : change
   const fileName = (file: File) => (file === "page" ? example.file : file)
 
   useLayoutEffect(() => {
     const container = preview.current
-    if (!inspect || !container) {
+    if (!inspect || !container || !active) {
       return
     }
     const nodes = [...container.querySelectorAll<HTMLElement>(siteSelector)]
     const selected = nodes.find(
-      (node) => node.dataset.editSite === inspection.id
+      (node) => node.dataset.editSite === inspection?.id
     )
     const matches: HTMLElement[] = []
     for (const node of nodes) {
@@ -580,7 +553,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         )
       }
     }
-  }, [active, inspect, inspection.id, revision])
+  }, [active, inspect, inspection?.id, revision])
 
   useLayoutEffect(
     () => () => {
@@ -598,10 +571,12 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     }
   }
 
-  function select(selection: Inspection) {
+  function select(selection: Inspection | null) {
     lastActivatedSite.current = null
     setInspection(selection)
-    setFile(selection.targets[selection.layer]!.file)
+    if (selection) {
+      setFile(selection.targets[selection.layer]!.file)
+    }
   }
 
   function selectElement(target: EventTarget | null) {
@@ -615,7 +590,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     }
     if (lastActivatedSite.current === id) {
       selection.layer = Math.min(
-        inspection.layer + 1,
+        (inspection?.layer ?? 0) + 1,
         selection.targets.length - 1
       )
     }
@@ -624,6 +599,9 @@ function HybridEditDemo({ example }: { example: LabExample }) {
   }
 
   function edit(update: () => JsxEdit) {
+    if (!active || !inspection) {
+      return
+    }
     try {
       const start = performance.now()
       const edit = update()
@@ -652,11 +630,32 @@ function HybridEditDemo({ example }: { example: LabExample }) {
         ms: performance.now() - start,
         instances,
       })
-      setIssue("")
+      setIssue(undefined)
     } catch {
       setIssue(
-        "Couldn’t apply this edit. Try a different value or reset the example."
+        guestDiagnostic(
+          revision.sources[active.file],
+          "Couldn’t apply this edit. Try a different value or reset the example."
+        )
       )
+    }
+  }
+
+  function runSource(file: File, source: string) {
+    const sources = { ...revision.sources, [file]: source }
+    try {
+      const next = compilePreview(sources)
+      setRevision(next)
+      setInspection(initialInspection(next))
+      lastActivatedSite.current = null
+      setChange(null)
+      setIssue(undefined)
+      return true
+    } catch (error) {
+      const diagnostic = guestDiagnostic(source, error)
+      const target = diagnostic.span ? fileOf(diagnostic.span) : file
+      setIssue({ ...diagnostic, file: target, source: sources[target] })
+      return false
     }
   }
 
@@ -669,7 +668,7 @@ function HybridEditDemo({ example }: { example: LabExample }) {
     select(initialInspection(next))
     setInspect(true)
     setChange(null)
-    setIssue("")
+    setIssue(undefined)
   }
 
   return (
@@ -701,13 +700,18 @@ function HybridEditDemo({ example }: { example: LabExample }) {
               value={id}
               className="min-h-48 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
             >
-              <SourceLines
+              <GuestSourceEditor
+                file={fileName(id)}
                 source={revision.sources[id]}
-                active={
+                original={id === "page" ? example.source : sectionModuleSource}
+                diagnostic={issue?.file === id ? issue : undefined}
+                inspected={
                   sourceHighlight?.file === id
                     ? sourceHighlight.element
                     : undefined
                 }
+                viewportClassName="max-h-[28rem]"
+                onRun={(source) => runSource(id, source)}
               />
             </TabsPanel>
           ))}
@@ -762,67 +766,78 @@ function HybridEditDemo({ example }: { example: LabExample }) {
           <p className="mt-2 text-xs leading-relaxed text-muted">
             <BrandText>{example.prompt}</BrandText>
           </p>
-          <nav aria-label="Call stack" className="mt-4 grid gap-1.5">
-            {inspection.targets.map(({ element, file, position }, layer) => (
-              <Button
-                key={`${file}:${position.line}:${position.column}`}
-                aria-pressed={layer === inspection.layer}
-                className="grid min-h-11 w-full min-w-0 cursor-pointer justify-start justify-items-start gap-0.5 border border-rule bg-paper px-2.5 py-1.5 text-left text-xs hover:border-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-brand/15"
-                onClick={() => select({ ...inspection, layer })}
-              >
-                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-semibold">
-                  <span>
-                    {file === sectionModule
-                      ? "Shared module"
-                      : layer < inspection.targets.length - 1
-                        ? "Page usage"
-                        : "Page"}
+          {inspection && (
+            <nav aria-label="Call stack" className="mt-4 grid gap-1.5">
+              {inspection.targets.map(({ element, file, position }, layer) => (
+                <Button
+                  key={`${file}:${position.line}:${position.column}`}
+                  aria-pressed={layer === inspection.layer}
+                  className="grid min-h-11 w-full min-w-0 cursor-pointer justify-start justify-items-start gap-0.5 border border-rule bg-paper px-2.5 py-1.5 text-left text-xs hover:border-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-brand/15"
+                  onClick={() => select({ ...inspection, layer })}
+                >
+                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-semibold">
+                    <span>
+                      {file === sectionModule
+                        ? "Shared module"
+                        : layer < inspection.targets.length - 1
+                          ? "Page usage"
+                          : "Page"}
+                    </span>
+                    <code>{`<${element.name}>`}</code>
                   </span>
-                  <code>{`<${element.name}>`}</code>
-                </span>
-                <code className="text-muted">
-                  {fileName(file)}:{position.line}
-                </code>
-              </Button>
-            ))}
-          </nav>
+                  <code className="text-muted">
+                    {fileName(file)}:{position.line}
+                  </code>
+                </Button>
+              ))}
+            </nav>
+          )}
           <p className="mt-2 text-xs leading-relaxed text-muted">
-            {inspect ? (
+            {inspect && active ? (
               <>
                 {matchedCount} {matchedCount === 1 ? "component" : "components"}{" "}
                 highlighted · edits <code>{fileName(active.file)}</code>
                 {matchedCount > 1 && " (all instances)"}
               </>
+            ) : inspect ? (
+              "No component is available to inspect."
             ) : (
               "Preview inspection is off."
             )}
           </p>
-          <div className="mt-3 border-t border-rule pt-3">
-            <EditControls target={active} pageFile={example.file} edit={edit} />
-          </div>
+          {active && (
+            <div className="mt-3 border-t border-rule pt-3">
+              <EditControls
+                target={active}
+                pageFile={example.file}
+                edit={edit}
+              />
+            </div>
+          )}
         </aside>
       </div>
       <p
         role="status"
         className="border-t border-rule px-4 py-3 text-xs leading-relaxed text-muted sm:px-6"
       >
-        {issue ||
-          (change ? (
-            <>
-              Updated <code>{`<${change.element.name}>`}</code> in{" "}
-              <code>{fileName(change.file)}</code> (line {change.element.line})
-              in {duration(change.ms)} · 0 LLM calls ·{" "}
-              {change.file === "page" ? (
-                <>
-                  <code>{sectionModule}</code> untouched
-                </>
-              ) : (
-                `${change.instances} ${change.instances === 1 ? "instance" : "instances"} updated`
-              )}
-            </>
-          ) : (
-            "0 LLM calls"
-          ))}
+        {issue ? (
+          <span className={guestDiagnosticColor}>{issue.message}</span>
+        ) : change ? (
+          <>
+            Updated <code>{`<${change.element.name}>`}</code> in{" "}
+            <code>{fileName(change.file)}</code> (line {change.element.line}) in{" "}
+            {duration(change.ms)} · 0 LLM calls ·{" "}
+            {change.file === "page" ? (
+              <>
+                <code>{sectionModule}</code> untouched
+              </>
+            ) : (
+              `${change.instances} ${change.instances === 1 ? "instance" : "instances"} updated`
+            )}
+          </>
+        ) : (
+          "0 LLM calls"
+        )}
       </p>
     </div>
   )

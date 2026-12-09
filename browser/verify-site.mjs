@@ -40,12 +40,32 @@ async function serveAsset(route) {
   })
 }
 
-async function verifyHostCodeBackground(block) {
-  const [codeBackground, pageBackground] = await block.evaluate((el) => [
-    getComputedStyle(el).backgroundColor,
-    getComputedStyle(document.body).backgroundColor,
-  ])
-  assert.equal(codeBackground, pageBackground)
+async function verifyHostCode(block) {
+  const { background, panel, keyword } = await block.evaluate((el) => {
+    const styles = getComputedStyle(el)
+    let panel = "rgba(0, 0, 0, 0)"
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      panel = getComputedStyle(parent).backgroundColor
+      if (panel !== "rgba(0, 0, 0, 0)") {
+        break
+      }
+    }
+    return {
+      background: styles.backgroundColor,
+      panel,
+      keyword: styles.getPropertyValue("--sh-keyword").trim(),
+    }
+  })
+  assert.equal(background, "rgba(0, 0, 0, 0)")
+  assert.equal(panel, "rgb(29, 32, 39)")
+  assert.equal(keyword, "#81a1c1")
+}
+
+async function verifyLiveHostCode(page) {
+  const block = page.locator("#view pre.host-code")
+  await page.locator("#view summary", { hasText: "Host code" }).click()
+  assert(await block.isVisible())
+  await verifyHostCode(block)
 }
 
 async function verifyBrandFont(page) {
@@ -773,6 +793,259 @@ async function verifyComparisons(page) {
   }
 }
 
+async function verifyGuestEditing(page) {
+  const editor = (scope) =>
+    scope.getByRole("textbox", { name: /^Guest source/ })
+
+  async function run(scope, update) {
+    const textbox = editor(scope)
+    const source = await textbox.inputValue()
+    const next = update(source)
+    assert.notEqual(source, next)
+    await textbox.fill(next)
+  }
+
+  await page.goto("https://ts0.test/")
+  const sort = page.locator("#sort")
+  const code = editor(sort)
+  const painted = sort.locator('[aria-label="Guest source"]')
+  const readLayout = () =>
+    code.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const { color, backgroundColor, fontFamily, fontSize, lineHeight } =
+        getComputedStyle(el)
+      return {
+        x: x + scrollX,
+        y: y + scrollY,
+        width,
+        height,
+        color,
+        backgroundColor,
+        fontFamily,
+        fontSize,
+        lineHeight,
+      }
+    })
+  await code.scrollIntoViewIfNeeded()
+  const layout = await readLayout()
+  const initialSource = await code.inputValue()
+  const keyword = painted.locator("code span").first()
+  const keywordColor = await keyword.evaluate(
+    (el) => getComputedStyle(el).color
+  )
+  await code.click()
+  assert(await code.evaluate((el) => el === document.activeElement))
+  assert.deepEqual(await readLayout(), layout)
+  await code.fill(initialSource + "\n".repeat(12) + "// inline draft")
+  assert.equal(
+    await keyword.evaluate((el) => getComputedStyle(el).color),
+    keywordColor
+  )
+  assert.deepEqual(await readLayout(), layout)
+  await painted.getByText("// inline draft", { exact: true }).waitFor()
+  await code.press("ControlOrMeta+End")
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#sort textarea")
+    const highlight = document.querySelector(
+      '#sort [aria-label="Guest source"]'
+    )
+    return input.scrollTop > 0 && input.scrollTop === highlight.scrollTop
+  })
+  await code.press("Escape")
+  assert.equal(await code.inputValue(), initialSource)
+  const queue = sort.getByRole("table", { name: "Account queue" })
+  await queue.getByRole("row").nth(1).getByText("Orbit Studio").waitFor()
+  const initialQueue = await queue.getByRole("row").allTextContents()
+  await code.fill("export const prioritize =")
+  await sort.getByRole("alert").waitFor()
+  const sortUnderline = sort.locator(
+    '[data-source-line="1"] [data-guest-error]'
+  )
+  await sortUnderline.waitFor()
+  assert.equal(
+    await sortUnderline.evaluate(
+      (el) => getComputedStyle(el).textDecorationStyle
+    ),
+    "wavy"
+  )
+  assert.equal(await code.inputValue(), "export const prioritize =")
+  assert.deepEqual(await queue.getByRole("row").allTextContents(), initialQueue)
+  assert.deepEqual(await readLayout(), layout)
+  await code.fill("export const prioritize = (rows) => rows.slice(0, 1)")
+  await sortUnderline.waitFor({ state: "detached" })
+  await queue.getByText("Orbit Studio").waitFor({ state: "hidden" })
+  assert.equal(await queue.getByRole("row").count(), 2)
+  await code.fill("unused draft")
+  await code.press("Escape")
+  assert((await code.inputValue()).includes("rows.slice"))
+  await code.fill(initialSource)
+  await code.press("ControlOrMeta+Enter")
+  await queue.getByText("Orbit Studio").waitFor()
+
+  const report = page.locator("#view")
+  await run(report, (source) =>
+    source.replace("title={d.title}", "title={missingTitle}")
+  )
+  await report
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingTitle$/ })
+    .waitFor()
+  await run(report, (source) =>
+    source.replace("title={missingTitle}", 'title="Edited store report"')
+  )
+  await report.getByRole("heading", { name: "Edited store report" }).waitFor()
+
+  const dashboard = page.locator("#react")
+  await run(dashboard, (source) =>
+    source.replace("points={d.trend}", "points={missingTrend}")
+  )
+  await dashboard
+    .locator('[data-source-line="7"]')
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingTrend$/ })
+    .waitFor()
+  await run(dashboard, (source) =>
+    source
+      .replace("points={missingTrend}", "points={d.trend}")
+      .replace("count={d.orders}", "count={42}")
+  )
+  await dashboard
+    .getByRole("group", { name: "Operations dashboard" })
+    .getByText("42", { exact: true })
+    .waitFor()
+
+  const picker = page.locator("#picker")
+  await run(picker, (source) =>
+    source.replace("Choose a region", "Pick a region")
+  )
+  await picker.getByRole("combobox").getByText("Pick a region").waitFor()
+
+  const dom = page.locator("#dom")
+  const nextFailure = dom.getByRole("button", { name: "Next failure" })
+  const selectedTest = dom.locator('li[aria-current="true"]')
+  await nextFailure.scrollIntoViewIfNeeded()
+  await nextFailure.click()
+  await selectedTest.getByText("Apply store credit").waitFor()
+  await run(
+    dom,
+    () =>
+      'export const nextFailure = () => ({ state: "Refund an order", effects: [] })'
+  )
+  await selectedTest.waitFor({ state: "detached" })
+  await nextFailure.click()
+  await selectedTest.getByText("Refund an order").waitFor()
+
+  const quote = page.locator("#await")
+  await quote.getByRole("textbox").scrollIntoViewIfNeeded()
+  await quote.getByText("€12.40", { exact: true }).waitFor()
+  await run(quote, (source) =>
+    source
+      .replace("import { getQuote }", "import { getQuote as getShipping }")
+      .replace(
+        "  const reply = await getQuote(order)",
+        "\n\n  const reply = await getShipping(order)"
+      )
+  )
+  const quoteLine = quote.locator('[data-source-line="6"][data-active-line]')
+  await quoteLine
+    .getByText("await getShipping(order)", { exact: false })
+    .waitFor()
+  assert(await quote.locator("[data-pending]").isVisible())
+  await quoteLine.waitFor({ state: "detached" })
+  await run(quote, () => "export async function quote(order) { return 999 }")
+  await quote.getByText("€9.99").waitFor()
+
+  const durable = page.locator("#durable")
+  await run(durable, (source) =>
+    source
+      .replace(
+        "  const vote = await approval(id)",
+        "\n\n  const vote = await approval(id)\n  const finalVote = await approval(id)"
+      )
+      .replace("if (vote.approved)", "if (vote.approved && finalVote.approved)")
+  )
+  const approvalLine = durable.locator(
+    '[data-source-line="8"][data-active-line]'
+  )
+  await approvalLine.getByText("await approval(id)", { exact: false }).waitFor()
+  const reviewComment = durable.getByLabel("Review comment")
+  await reviewComment.fill("First review")
+  await durable.getByRole("button", { name: "Approve", exact: true }).click()
+  await durable.locator('[data-source-line="9"][data-active-line]').waitFor()
+  await durable.getByText("Awaiting approval", { exact: true }).waitFor()
+  assert.equal(await reviewComment.inputValue(), "")
+  await reviewComment.fill("Second review")
+  await durable.getByRole("button", { name: "Reject", exact: true }).click()
+  await durable.getByText("Release held", { exact: true }).waitFor()
+  const journal = durable.getByRole("group", { name: "Execution journal" })
+  const records = JSON.parse(await journal.locator("details pre").textContent())
+  assert.deepEqual(
+    records.slice(1).map((r) => (r[0] === "effect" ? r[2] : r[0])),
+    ["request", "approval", "approval", "record", "hold", "done"]
+  )
+  await run(
+    durable,
+    () => 'export async function deploy(id) { return "Edited release" }'
+  )
+  await durable
+    .locator('p[aria-live="polite"]')
+    .filter({ hasText: "Edited release" })
+    .waitFor()
+
+  const hybrid = page.locator("#hybrid-edit")
+  const preview = hybrid.getByRole("region", { name: "Guest output" })
+  await run(hybrid, (source) => source.replace("Field notes", "Edited notes"))
+  await preview.getByRole("article", { name: "Edited notes" }).waitFor()
+  await hybrid.getByRole("tab", { name: /lib:section/ }).click()
+  await run(hybrid, (source) =>
+    source.replace("{title}</Heading>", "{missingHeading}</Heading>")
+  )
+  await hybrid
+    .getByRole("tabpanel")
+    .locator("[data-guest-error]")
+    .filter({ hasText: /^missingHeading$/ })
+    .waitFor()
+  await run(hybrid, (source) =>
+    source
+      .replace("{missingHeading}</Heading>", "{title}</Heading>")
+      .replace(">Pinned<", ">Featured<")
+  )
+  await preview.getByText("Featured", { exact: true }).waitFor()
+
+  await page.goto("https://ts0.test/ui-sdk/")
+  const tabs = page.getByRole("tablist", { name: "Live examples" })
+  const ratingPreview = page.locator('[data-ui-sdk-preview="rating"]')
+  const save = ratingPreview.getByRole("button", {
+    name: "Save review",
+    exact: true,
+  })
+  await save.waitFor()
+  await editor(page.getByRole("tabpanel")).fill("export const View =")
+  await page.getByRole("tabpanel").getByRole("alert").waitFor()
+  const uiUnderline = page.getByRole("tabpanel").locator("[data-guest-error]")
+  await uiUnderline.waitFor()
+  assert(await save.isVisible())
+  await editor(page.getByRole("tabpanel")).press("Escape")
+  await uiUnderline.waitFor({ state: "detached" })
+  for (const [tab, file, from, to] of [
+    [/Star Rating/, "rating", "Save review", "Submit review"],
+    [/2D Seat Picker/, "seats", '"Seats"', '"Guest seats"'],
+    [/Priority Queue/, "priorities", '"Priority"', '"Guest priorities"'],
+  ]) {
+    await tabs.getByRole("tab", { name: tab }).click()
+    await run(page.getByRole("tabpanel"), (source) => source.replace(from, to))
+    const output = page.locator(`[data-ui-sdk-preview="${file}"]`)
+    const edited = to.startsWith('"')
+      ? output.getByLabel(to.slice(1, -1), { exact: true })
+      : output.getByRole("button", { name: to, exact: true })
+    await edited.waitFor()
+  }
+  await tabs.getByRole("tab", { name: /Star Rating/ }).click()
+  await page
+    .getByRole("button", { name: "Submit review", exact: true })
+    .waitFor()
+}
+
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ reducedMotion: "no-preference" })
@@ -1284,9 +1557,10 @@ try {
     .getByText("TypeScript & TSX", { exact: true })
     .evaluate((el) => getComputedStyle(el).color)
   assert.equal(firstPaintColor, brandColor)
+  await verifyLiveHostCode(systemDark)
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"
-  await verifyHostCodeBackground(systemDark.locator("#react-controls pre"))
+  await verifyHostCode(systemDark.locator("#react-controls pre"))
   assert.equal(
     await systemDark.locator(lastSnippet).first().textContent(),
     "import"
@@ -1320,10 +1594,8 @@ try {
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(24, 26, 32)"
   )
-  const savedHostCode = savedDark.locator("#view pre.host-code")
-  await savedDark.locator("#view summary", { hasText: "Host code" }).click()
-  assert(await savedHostCode.isVisible())
-  await verifyHostCodeBackground(savedHostCode)
+  await verifyLiveHostCode(savedDark)
+  await verifyLiveHostCode(page)
   await page.evaluate(() => document.fonts.ready)
   const header = page.getByRole("banner")
   for (const width of [420, 640, 768, 1024]) {
@@ -1362,13 +1634,13 @@ try {
     .waitFor()
   await page.goto("https://ts0.test/docs/")
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
-  await verifyHostCodeBackground(page.locator("#react-controls pre"))
+  await verifyHostCode(page.locator("#react-controls pre"))
   assert.equal(
     await page
       .locator(lastSnippet)
       .first()
       .evaluate((el) => getComputedStyle(el).color),
-    "rgb(88, 118, 157)"
+    "rgb(129, 161, 193)"
   )
   assert.equal(
     await page
@@ -1384,6 +1656,11 @@ try {
   await verifyBrandFont(page)
   await verifyComparisons(page)
   await verifyUiSdk(page)
+  const editorPage = await browser.newPage({ reducedMotion: "reduce" })
+  editorPage.on("pageerror", (error) => errors.push(error.message))
+  await editorPage.route("https://ts0.test/**", serveAsset)
+  await verifyGuestEditing(editorPage)
+  await editorPage.close()
   await page.goto("https://ts0.test/404.html")
   assert(
     await page.getByRole("heading", { name: "Page not found" }).isVisible()

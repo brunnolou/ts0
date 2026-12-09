@@ -2,12 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react"
 import type { Append } from "@ts0/core/durable"
-import {
-  awaitSource,
-  durableSource,
-  sortSource,
-  type LabExample,
-} from "./examples"
+import type { LabExample } from "./examples"
 import {
   control,
   delay,
@@ -46,19 +41,25 @@ function SortDemo({ example }: { example: LabExample }) {
     }
     old.current.clear()
   }, [ordered])
-  async function run({ signal, ts0 }: Run) {
+  async function run({ source, signal, ts0 }: Run) {
     const { compile } = await import("@ts0/core")
     signal.throwIfAborted()
-    const rule = ts0("Compile", () => compile(sortSource))
+    const rule = ts0("Compile", () => compile(source))
     const result = ts0("Call", () => rule.call("prioritize", [accounts]))
     if (!Array.isArray(result)) {
       throw new Error("Expected an account list")
     }
+    const seen = new Set<string>()
     const next = result.map((value) => {
-      const account = accounts.find((a) => a.name === value.name)
-      if (!account) {
-        throw new Error("Unknown account")
+      const name =
+        value && typeof value === "object" && "name" in value
+          ? value.name
+          : undefined
+      const account = accounts.find((a) => a.name === name)
+      if (!account || seen.has(account.name)) {
+        throw new Error("Expected unique accounts from the input list")
       }
+      seen.add(account.name)
       return account
     })
     for (const row of table.current?.tBodies[0]?.rows ?? []) {
@@ -67,7 +68,15 @@ function SortDemo({ example }: { example: LabExample }) {
     setOrdered(next)
   }
   return (
-    <Stage example={example} run={run} reset={() => setOrdered(accounts)}>
+    <Stage
+      example={example}
+      run={run}
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setOrdered(accounts)
+        }
+      }}
+    >
       <div className={panel}>
         <h5 className={panelHeading}>Account queue</h5>
         <table
@@ -111,18 +120,20 @@ function AwaitDemo({ example }: { example: LabExample }) {
   const [weightKg, setWeightKg] = useState(4)
   const [locked, setLocked] = useState(false)
   const order = { id: "1042", weightKg }
-  async function run({ signal, line, ts0, host }: Run) {
+  async function run({ source, signal, line, ts0, host }: Run) {
     try {
-      const { compileAsync } = await import("@ts0/core/async")
+      const [{ currentCallSpan }, { compileAsync }] = await Promise.all([
+        import("@ts0/core"),
+        import("@ts0/core/async"),
+      ])
       signal.throwIfAborted()
       const task = ts0("Compile", () =>
-        compileAsync(awaitSource, {
+        compileAsync(source, {
           effects: {
             "app:shipping": {
               getQuote: (_ctx, order) =>
                 host(async () => {
-                  // The guest is paused on its await until this reply resolves.
-                  line(4)
+                  line(currentCallSpan()?.line ?? 0)
                   setWaiting(true)
                   await delay(1200, signal)
                   if (
@@ -147,7 +158,7 @@ function AwaitDemo({ example }: { example: LabExample }) {
         throw new Error("Expected a shipping price")
       }
       setWaiting(false)
-      line(5)
+      line(0)
       await delay(450, signal)
       setPrice(result)
     } finally {
@@ -190,8 +201,10 @@ function AwaitDemo({ example }: { example: LabExample }) {
           </dl>
         </div>
       }
-      reset={() => {
-        setPrice(null)
+      reset={(fromEditor) => {
+        if (!fromEditor) {
+          setPrice(null)
+        }
         setLocked(true)
         setWaiting(false)
       }}
@@ -226,16 +239,16 @@ function AwaitDemo({ example }: { example: LabExample }) {
                   {`€${(price / 100).toFixed(2)}`}
                 </strong>
               ) : waiting ? (
-                <>
-                  <span className="text-xs text-muted">Requesting quote</span>
-                  <span
-                    aria-hidden="true"
-                    data-pending
-                    className="h-5 w-16 bg-rule motion-safe:animate-pulse"
-                  />
-                </>
+                <span className="text-xs text-muted">Requesting quote</span>
               ) : (
                 <span className="text-xs text-muted">Ready to quote</span>
+              )}
+              {waiting && (
+                <span
+                  aria-hidden="true"
+                  data-pending
+                  className="h-5 w-16 bg-rule motion-safe:animate-pulse"
+                />
               )}
             </span>
           </div>
@@ -326,47 +339,50 @@ function DurableDemo({ example }: { example: LabExample }) {
   const [journal, setJournal] = useState<Journal | null>(null)
   const [awaiting, setAwaiting] = useState(false)
   const deliver = useRef<((value: Vote) => void) | null>(null)
-  async function run({ signal, line, ts0, host }: Run) {
-    const [{ compileAsync }, { createRun, runDurable }] = await Promise.all([
-      import("@ts0/core/async"),
-      import("@ts0/core/durable"),
-    ])
+  async function run({ source, signal, line, ts0, host }: Run) {
+    const [{ currentCallSpan }, { compileAsync }, { createRun, runDurable }] =
+      await Promise.all([
+        import("@ts0/core"),
+        import("@ts0/core/async"),
+        import("@ts0/core/durable"),
+      ])
     signal.throwIfAborted()
-    let vote: Vote | null = null
-    const step = (at: number, status: string) =>
+    let decision: { key: string; vote: Vote } | undefined
+    const step = (status: string) =>
       host(async () => {
         signal.throwIfAborted()
-        line(at)
+        line(currentCallSpan()?.line ?? 0)
         setStatus(status)
         await delay(850, signal)
       })
     const task = ts0("Compile", () =>
-      compileAsync(durableSource, {
+      compileAsync(source, {
         effects: {
           "app:release": {
             request: async () => {
-              await step(5, "Requesting review")
+              await step("Requesting review")
             },
             approval: async (ctx) => {
-              if (vote) {
-                await step(6, "Receiving decision")
-                return vote
-              }
               if (!("pending" in ctx)) {
                 throw new Error("Approval requires a durable run")
               }
-              host(() => line(6))
+              if (decision?.key === ctx.key) {
+                const { vote } = decision
+                await step("Receiving decision")
+                return vote
+              }
+              host(() => line(currentCallSpan()?.line ?? 0))
               return ctx.pending
             },
             record: async () => {
-              await step(7, "Recording comment")
+              await step("Recording comment")
             },
             publish: async () => {
-              await step(8, "Publishing release")
+              await step("Publishing release")
               return "Release published"
             },
             hold: async () => {
-              await step(9, "Holding release")
+              await step("Holding release")
               return "Release held"
             },
           },
@@ -378,6 +394,8 @@ function DurableDemo({ example }: { example: LabExample }) {
       ts0("Create run", () => createRun(task, "deploy", ["R42"], identity))
     )
     const receipts: Journal["receipts"] = []
+    setPayload(null)
+    setComment("")
     setJournal({ manifest, receipts: [] })
     // Persisting a record is the host's work, like a database write.
     const append: Append = ({ runId, expectedPosition, record }) =>
@@ -404,46 +422,53 @@ function DurableDemo({ example }: { example: LabExample }) {
         })
       )
     }
-    const first = await activate("First activation")
-    signal.throwIfAborted()
-    if (first.status !== "suspended") {
-      throw new Error("Release did not suspend")
+    let outcome = await activate("First activation")
+    while (outcome.status === "suspended") {
+      signal.throwIfAborted()
+      const { key } = outcome
+      setComment("")
+      setStatus("Awaiting approval")
+      setAwaiting(true)
+      const vote = await new Promise<Vote>((resolve, reject) => {
+        const cancel = () => {
+          deliver.current = null
+          reject(signal.reason)
+        }
+        signal.addEventListener("abort", cancel, { once: true })
+        deliver.current = (value) => {
+          signal.removeEventListener("abort", cancel)
+          deliver.current = null
+          resolve(value)
+        }
+      })
+      signal.throwIfAborted()
+      setAwaiting(false)
+      setPayload(vote)
+      decision = { key, vote }
+      outcome = await activate("Resume")
     }
-    setStatus("Awaiting approval")
-    setAwaiting(true)
-    vote = await new Promise<Vote>((resolve, reject) => {
-      const cancel = () => {
-        deliver.current = null
-        reject(signal.reason)
-      }
-      signal.addEventListener("abort", cancel, { once: true })
-      deliver.current = (value) => {
-        signal.removeEventListener("abort", cancel)
-        deliver.current = null
-        resolve(value)
-      }
-    })
     signal.throwIfAborted()
-    setAwaiting(false)
-    setPayload(vote)
-    const final = await activate("Resume")
-    signal.throwIfAborted()
-    if (final.status !== "done" || typeof final.value !== "string") {
+    if (outcome.status === "failed") {
+      throw outcome.error
+    }
+    if (typeof outcome.value !== "string") {
       throw new Error("Release did not complete")
     }
-    setStatus(final.value)
+    setStatus(outcome.value)
   }
   return (
     <Stage
       example={example}
       run={run}
       footer={<ExecutionJournal journal={journal} payload={payload} />}
-      reset={() => {
-        setStatus("Starting workflow")
-        setPayload(null)
-        setJournal(null)
-        setComment("")
+      reset={(fromEditor) => {
         setAwaiting(false)
+        if (!fromEditor) {
+          setStatus("Starting workflow")
+          setPayload(null)
+          setJournal(null)
+          setComment("")
+        }
       }}
     >
       <div className={panel}>

@@ -190,11 +190,13 @@ function Runtime() {
                 <p className="mt-2 max-w-[54ch] text-[15px] leading-relaxed text-muted">
                   <BrandText>{description}</BrandText>
                 </p>
-                <pre className="host-code mt-4 border-l border-accent px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  <code>
-                    <Highlight code={code} lines={syntaxLines(code, true)} />
-                  </code>
-                </pre>
+                <div className="mt-4 bg-[#1d2027]">
+                  <pre className="host-code border-l border-accent px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <code>
+                      <Highlight code={code} lines={syntaxLines(code, true)} />
+                    </code>
+                  </pre>
+                </div>
                 {link && (
                   <a
                     className="mt-3 inline-flex w-fit items-center gap-1.5 text-sm font-medium underline decoration-rule underline-offset-4 hover:decoration-ink"

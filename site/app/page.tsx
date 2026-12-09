@@ -8,7 +8,7 @@ import { ExplodedDiagram, PackagePlan } from "./diagrams"
 import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 import { exampleData } from "./examples"
-import { syntaxLines } from "./syntax"
+import { guestSyntaxLines, syntaxLines } from "./syntax"
 import { Lab } from "./lab"
 import { packageData } from "./packages"
 import { formatBundleSize } from "./package-treemap"
@@ -149,12 +149,7 @@ const apps = [
 export default function Home() {
   const examples = exampleData.map((example) => ({
     ...example,
-    // Preserve line positions while parsing just the TSX inside Markdown fences.
-    sourceLines: syntaxLines(
-      example.id === "react"
-        ? example.source.replace(/^```[^\n]*/gm, "")
-        : example.source
-    ),
+    sourceLines: guestSyntaxLines(example.source, example.id === "react"),
     hostLines: "host" in example ? syntaxLines(example.host, true) : [],
   }))
   const packages = packageData()

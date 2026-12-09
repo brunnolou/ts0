@@ -275,7 +275,10 @@ export default function Docs() {
                     host: true,
                   },
                 ].map(({ label, file, code, host }) => (
-                  <figure key={label ?? g.name} className="mt-4">
+                  <figure
+                    key={label ?? g.name}
+                    className={host ? "mt-4 bg-[#1d2027]" : "mt-4"}
+                  >
                     {label && (
                       <figcaption className="border border-rule bg-face px-5 py-2 text-xs font-medium text-muted">
                         {label}
