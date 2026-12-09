@@ -40,24 +40,32 @@ async function serveAsset(route) {
   })
 }
 
-async function verifyHostCodeBackground(block) {
-  assert.equal(
-    await block.evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgba(0, 0, 0, 0)"
-  )
+async function verifyHostCode(block) {
+  const { background, panel, keyword } = await block.evaluate((el) => {
+    const styles = getComputedStyle(el)
+    let panel = "rgba(0, 0, 0, 0)"
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      panel = getComputedStyle(parent).backgroundColor
+      if (panel !== "rgba(0, 0, 0, 0)") {
+        break
+      }
+    }
+    return {
+      background: styles.backgroundColor,
+      panel,
+      keyword: styles.getPropertyValue("--sh-keyword").trim(),
+    }
+  })
+  assert.equal(background, "rgba(0, 0, 0, 0)")
+  assert.equal(panel, "rgb(29, 32, 39)")
+  assert.equal(keyword, "#81a1c1")
 }
 
 async function verifyLiveHostCode(page) {
-  const block = page.locator("#view pre.host-code-dark")
+  const block = page.locator("#view pre.host-code")
   await page.locator("#view summary", { hasText: "Host code" }).click()
   assert(await block.isVisible())
-  await verifyHostCodeBackground(block)
-  assert.equal(
-    await block.evaluate((el) =>
-      getComputedStyle(el).getPropertyValue("--sh-keyword").trim()
-    ),
-    "#81a1c1"
-  )
+  await verifyHostCode(block)
 }
 
 async function verifyBrandFont(page) {
@@ -1552,7 +1560,7 @@ try {
   await verifyLiveHostCode(systemDark)
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"
-  await verifyHostCodeBackground(systemDark.locator("#react-controls pre"))
+  await verifyHostCode(systemDark.locator("#react-controls pre"))
   assert.equal(
     await systemDark.locator(lastSnippet).first().textContent(),
     "import"
@@ -1626,13 +1634,13 @@ try {
     .waitFor()
   await page.goto("https://ts0.test/docs/")
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
-  await verifyHostCodeBackground(page.locator("#react-controls pre"))
+  await verifyHostCode(page.locator("#react-controls pre"))
   assert.equal(
     await page
       .locator(lastSnippet)
       .first()
       .evaluate((el) => getComputedStyle(el).color),
-    "rgb(88, 118, 157)"
+    "rgb(129, 161, 193)"
   )
   assert.equal(
     await page

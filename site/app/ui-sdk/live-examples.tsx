@@ -72,7 +72,7 @@ const limits = { maxFuel: 100_000, maxMemory: 65_536 }
 const shell = "mx-[clamp(1.2rem,4vw,5rem)] border-x border-rule"
 const control =
   "inline-flex cursor-pointer items-center gap-2 border border-rule bg-paper px-3 py-1.5 text-xs font-medium hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-const agentCode = "mt-3 max-h-56 overflow-auto p-3 text-xs leading-relaxed"
+const agentCode = "max-h-56 overflow-auto p-3 text-xs leading-relaxed"
 
 function ExampleSession({
   id,
@@ -265,7 +265,7 @@ function ExampleSession({
                       <pre
                         aria-label="Host source"
                         tabIndex={0}
-                        className="host-code-dark mt-3 overflow-x-auto p-3 text-xs leading-5"
+                        className="host-code mt-3 overflow-x-auto p-3 text-xs leading-5"
                       >
                         <code>
                           <Highlight code={demoHost} lines={hostLines} />
@@ -416,7 +416,7 @@ function ExampleSession({
               Inspect snapshot
             </summary>
             <pre
-              className={`${agentCode} bg-[#1d2027] text-[#eceef4]`}
+              className={`${agentCode} mt-3 bg-[#1d2027] text-[#eceef4]`}
               aria-label="Agent snapshot"
               tabIndex={0}
             >
@@ -434,11 +434,13 @@ function ExampleSession({
               development warnings into test failures. Test keyboard paths and
               agent refusals against the mounted view.
             </p>
-            <pre className={`${agentCode} host-code`} tabIndex={0}>
-              <code>
-                <Highlight code={strictTest} lines={strictLines} />
-              </code>
-            </pre>
+            <div className="mt-3 bg-[#1d2027]">
+              <pre className={`${agentCode} host-code`} tabIndex={0}>
+                <code>
+                  <Highlight code={strictTest} lines={strictLines} />
+                </code>
+              </pre>
+            </div>
           </details>
           <details className="min-w-0 border border-rule bg-face p-4">
             <summary className="cursor-pointer text-sm font-medium">
@@ -449,7 +451,7 @@ function ExampleSession({
               upstream packages and fails if the generated catalog drifts.
             </p>
             <pre
-              className={`${agentCode} bg-[#1d2027] text-[#eceef4]`}
+              className={`${agentCode} mt-3 bg-[#1d2027] text-[#eceef4]`}
               tabIndex={0}
             >
               <code>{parity}</code>

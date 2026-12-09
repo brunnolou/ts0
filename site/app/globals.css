@@ -40,25 +40,8 @@
 
 @custom-variant diagram-motion (@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference));
 
-/* Sugar High Nord Light and Nord's dark palette. */
+/* Nord dark palette for Sugar High tokens. */
 @utility host-code {
-  background-color: transparent;
-  color: #364152;
-  --sh-class: #8f6f9f;
-  --sh-sign: #7d8795;
-  --sh-string: #66835e;
-  --sh-keyword: #58769d;
-  --sh-comment: #9099a8;
-  --sh-jsxliterals: #a07855;
-  --sh-entity: #92705f;
-  --sh-property: #4f7f8c;
-
-  @variant dark {
-    @apply host-code-dark;
-  }
-}
-
-@utility host-code-dark {
   background-color: transparent;
   color: #d8dee9;
   --sh-class: #8fbcbb;
