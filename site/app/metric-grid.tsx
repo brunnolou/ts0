@@ -21,9 +21,9 @@ function MetricGrid({ metrics }: { metrics: readonly Metric[] }) {
             </span>
           </p>
           <h3 className="mt-3 text-base font-medium tracking-tight">{title}</h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+          <div className="mt-1.5 text-sm leading-relaxed text-muted">
             {description}
-          </p>
+          </div>
         </li>
       ))}
     </ul>

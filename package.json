@@ -11,6 +11,7 @@
     "lint:imports": "node scripts/check-imports.mjs",
     "test": "pnpm -r --if-present test",
     "test:browser": "pnpm --filter @ts0/core exec vitest run --config vitest.browser.config.ts && node browser/verify.mjs && node examples/story/scripts/browser-smoke.mjs && node examples/url-app/scripts/browser-smoke.mjs",
+    "bench:compile-run": "pnpm --filter @ts0/core build && node packages/core/benchmark/compile-run.mjs",
     "bench:browser": "pnpm --filter @ts0/react... build && node browser/benchmark.mjs",
     "size": "pnpm -r --if-present size",
     "format": "prettier --check . --log-level warn",
