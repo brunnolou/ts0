@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { buildComparison } from "../comparison"
 import { comparisons } from "../registry"
+import { socialImage } from "../../social-image"
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -20,7 +21,13 @@ async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: title },
     description,
     alternates: { canonical },
-    openGraph: { type: "article", title, description, url: canonical },
+    openGraph: {
+      type: "article",
+      title,
+      description,
+      url: canonical,
+      images: [socialImage],
+    },
   }
 }
 

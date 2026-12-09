@@ -5,6 +5,7 @@ import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
 import { BrandText } from "../brand"
 import { Footer, Header } from "../chrome"
 import { Section, linkClass, shell } from "../compare/shared"
+import { socialImage } from "../social-image"
 
 const title = "TypeScript subset"
 const description =
@@ -13,7 +14,7 @@ const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/subset/" },
-  openGraph: { title, description, url: "/subset/" },
+  openGraph: { title, description, url: "/subset/", images: [socialImage] },
 }
 
 const jumpLinks = [
