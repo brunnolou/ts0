@@ -295,7 +295,11 @@ function Comparison({
             <BrandText>{page.howTo.description}</BrandText>
           </p>
           <div className="grid gap-3">
-            <CodeBlock label="Install" source={page.howTo.install} />
+            <CodeBlock
+              label="Install"
+              source={page.howTo.install}
+              kind="shell"
+            />
             {page.howTo.snippets.map((snippet) => (
               <CodeBlock key={snippet.label} {...snippet} />
             ))}

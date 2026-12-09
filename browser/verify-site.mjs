@@ -1279,6 +1279,12 @@ try {
   await systemDark.goto("https://ts0.test/docs/")
   const lastSnippet = "#react-controls pre code span"
   assert.equal(
+    await systemDark
+      .locator("#react-controls pre")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(246, 246, 246)"
+  )
+  assert.equal(
     await systemDark.locator(lastSnippet).first().textContent(),
     "import"
   )
@@ -1287,7 +1293,7 @@ try {
       .locator(lastSnippet)
       .first()
       .evaluate((el) => getComputedStyle(el).color),
-    firstPaintColor
+    "rgb(88, 118, 157)"
   )
 
   const savedDark = await browser.newPage({

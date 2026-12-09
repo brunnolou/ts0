@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { BrandText } from "../brand"
 import { Highlight } from "../highlight"
 import { syntaxLines } from "../syntax"
-import type { ComparisonPage, Detail, SourceLink } from "./types"
+import type { CodeExample, ComparisonPage, Detail, SourceLink } from "./types"
 
 const linkClass = "text-accent underline underline-offset-2 hover:text-ink"
 
@@ -111,7 +111,8 @@ function ComparisonTable({
   )
 }
 
-function CodeBlock({ label, source }: { label: string; source: string }) {
+function CodeBlock({ label, source, kind }: CodeExample) {
+  const host = kind === "host"
   return (
     <figure className="min-w-0">
       <figcaption className="border border-rule bg-face px-3 py-2 text-sm font-medium">
@@ -120,10 +121,10 @@ function CodeBlock({ label, source }: { label: string; source: string }) {
       <pre
         tabIndex={0}
         aria-label={label}
-        className="max-w-full overflow-x-auto bg-[#181a20] p-4 text-xs leading-relaxed text-[#e2e4e9] md:text-[13px]"
+        className={`max-w-full overflow-x-auto p-4 text-xs leading-relaxed md:text-[13px] ${host ? "host-code" : "bg-[#181a20] text-[#e2e4e9]"}`}
       >
         <code>
-          <Highlight code={source} lines={syntaxLines(source)} />
+          <Highlight code={source} lines={syntaxLines(source, host)} />
         </code>
       </pre>
     </figure>

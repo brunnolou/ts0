@@ -64,14 +64,13 @@ const lines = Object.fromEntries(
 const ui = createUiSdkCatalog({
   allow: ["Tabs", "TabsList", "TabsTab", "TabsPanel", "Button"],
 })
-const hostLines = syntaxLines(demoHost)
-const strictLines = syntaxLines(strictTest)
+const hostLines = syntaxLines(demoHost, true)
+const strictLines = syntaxLines(strictTest, true)
 const limits = { maxFuel: 100_000, maxMemory: 65_536 }
 const shell = "mx-[clamp(1.2rem,4vw,5rem)] border-x border-rule"
 const control =
   "inline-flex cursor-pointer items-center gap-2 border border-rule bg-paper px-3 py-1.5 text-xs font-medium hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-const agentCode =
-  "mt-3 max-h-56 overflow-auto bg-[#1d2027] p-3 text-xs leading-relaxed text-[#eceef4]"
+const agentCode = "mt-3 max-h-56 overflow-auto p-3 text-xs leading-relaxed"
 
 function ExampleSession({
   id,
@@ -249,7 +248,7 @@ function ExampleSession({
                       <pre
                         aria-label="Host source"
                         tabIndex={0}
-                        className="mt-3 overflow-x-auto text-xs leading-5"
+                        className="host-code mt-3 overflow-x-auto p-3 text-xs leading-5"
                       >
                         <code>
                           <Highlight code={demoHost} lines={hostLines} />
@@ -387,7 +386,11 @@ function ExampleSession({
             <summary className="w-fit cursor-pointer text-sm font-medium">
               Inspect snapshot
             </summary>
-            <pre className={agentCode} aria-label="Agent snapshot" tabIndex={0}>
+            <pre
+              className={`${agentCode} bg-[#1d2027] text-[#eceef4]`}
+              aria-label="Agent snapshot"
+              tabIndex={0}
+            >
               <code>{JSON.stringify(snapshot, null, 2)}</code>
             </pre>
           </details>
@@ -402,7 +405,7 @@ function ExampleSession({
               development warnings into test failures. Test keyboard paths and
               agent refusals against the mounted view.
             </p>
-            <pre className={agentCode} tabIndex={0}>
+            <pre className={`${agentCode} host-code`} tabIndex={0}>
               <code>
                 <Highlight code={strictTest} lines={strictLines} />
               </code>
@@ -416,7 +419,10 @@ function ExampleSession({
               CI checks component and behavior coverage against the installed
               upstream packages and fails if the generated catalog drifts.
             </p>
-            <pre className={agentCode} tabIndex={0}>
+            <pre
+              className={`${agentCode} bg-[#1d2027] text-[#eceef4]`}
+              tabIndex={0}
+            >
               <code>{parity}</code>
             </pre>
           </details>

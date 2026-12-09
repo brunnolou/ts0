@@ -14,6 +14,7 @@ const frameHost = fromSpike("frame-host.mjs")
 const frameRuntime = fromSpike("frame-runtime.mjs")
 const widget = {
   label: "Widget the model writes",
+  kind: "guest" as const,
   source: fromSpike("view.tsx"),
   check: check("guest"),
 }
@@ -252,16 +253,22 @@ const iframe: ComparisonPage = {
       sharedCode: widget,
       alternative: {
         label: "iframe · browser setup and messages",
+        kind: "host",
         source: frameExcerpt,
       },
       ts0: {
         label: "ts0 · app setup and rendering",
+        kind: "host",
         source: fromSpike("ts0-host.tsx"),
         check: check("host"),
       },
       supportingCode: [
-        { label: "Full iframe host code", source: frameHost },
-        { label: "Full code inside the iframe", source: frameRuntime },
+        { label: "Full iframe host code", source: frameHost, kind: "host" },
+        {
+          label: "Full code inside the iframe",
+          source: frameRuntime,
+          kind: "host",
+        },
       ],
     },
   ],
@@ -288,6 +295,7 @@ const iframe: ComparisonPage = {
     snippets: [
       {
         label: "Render a model-written approval card",
+        kind: "host",
         source: fromSpike("review-app.tsx"),
         check: check("app"),
       },

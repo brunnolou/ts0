@@ -373,7 +373,7 @@ function Stage({
                   getQuote effect in the browser.
                 </p>
               ) : null}
-              <pre className="mt-3 overflow-x-auto bg-transparent p-0 text-[12px] leading-5 text-inherit">
+              <pre className="host-code mt-3 overflow-x-auto p-3 text-[12px] leading-5">
                 <code>
                   <Highlight code={example.host} lines={example.hostLines} />
                 </code>
