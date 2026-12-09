@@ -90,7 +90,7 @@ function Safety() {
             </li>
           ))}
         </ul>
-        <div className="grid border-t border-rule bg-face lg:grid-cols-[1fr_1.08fr]">
+        <div className="grid border-t border-rule lg:grid-cols-[1fr_1.08fr]">
           <div className={`${inset} py-[clamp(1.5rem,3vw,3.8rem)]`}>
             <dl className="max-w-[52ch] divide-y divide-rule border-b border-rule text-sm">
               <div className="py-3">
@@ -151,7 +151,7 @@ function Safety() {
             </figcaption>
           </figure>
         </div>
-        <div className={`${inset} border-t border-rule py-7`}>
+        <div className={`${inset} border-t border-rule bg-face py-7`}>
           <h3 className="text-xl font-medium tracking-tight">
             Security testing &amp; reviews
           </h3>
