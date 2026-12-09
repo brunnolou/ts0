@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { GeistSans } from "geist/font/sans"
 import { GeistPixelSquare } from "geist/font/pixel/square"
 import "./globals.css"
+import { socialImage } from "./social-image"
 
 const metadata: Metadata = {
   metadataBase: new URL("https://ts0.dev"),
@@ -13,6 +14,8 @@ const metadata: Metadata = {
   description:
     "Run a bounded, deterministic subset of TypeScript and TSX on the server or in the browser. Build rules, durable workflows, streaming interfaces, and more.",
   icons: "/favicon.svg",
+  openGraph: { images: [socialImage] },
+  twitter: { card: "summary_large_image", images: [socialImage] },
 }
 export { metadata }
 export default function RootLayout({ children }: { children: ReactNode }) {

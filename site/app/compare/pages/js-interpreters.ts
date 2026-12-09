@@ -220,15 +220,21 @@ const jsInterpreters: ComparisonPage = {
         "Say each store in your app writes its own pricing rule in TypeScript. Both hosts set the same source length limit, use the same rule, and call its price export. ts0 compiles the rule directly and applies its default fuel, memory and stack limits. Sval uses Sucrase to turn it into JavaScript and has no built-in limits, so stopping a runaway rule needs host supervision, such as a worker with a timeout, which this example leaves out.",
       alternative: {
         label: "Sval host",
+        kind: "host",
         source: fromSpike("pricing-sval.mjs"),
       },
       ts0: {
         label: "ts0 host",
+        kind: "host",
         source: fromSpike("pricing-ts0.mjs"),
         check: check("price"),
       },
       supportingCode: [
-        { label: "Pricing rule written by the model", source: pricing },
+        {
+          label: "Pricing rule written by the model",
+          source: pricing,
+          kind: "guest",
+        },
       ],
     },
   ],
@@ -259,6 +265,7 @@ const jsInterpreters: ComparisonPage = {
     snippets: [
       {
         label: "Run a store’s shipping rule",
+        kind: "host",
         source: readRepositoryFile(
           "site/app/compare/pages/js-interpreters-how-to.ts"
         ).trim(),

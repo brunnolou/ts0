@@ -79,8 +79,13 @@ function EntryPoints() {
             <CodeBlock
               label="Host · catalog and renderer"
               source={catalogHost}
+              kind="host"
             />
-            <CodeBlock label="Guest · view.ts0.tsx" source={catalogGuest} />
+            <CodeBlock
+              label="Guest · view.ts0.tsx"
+              source={catalogGuest}
+              kind="guest"
+            />
             <More label="Learn more: allowlists, shadcn/ui styling & CI parity">
               <p>
                 Pass{" "}
@@ -110,10 +115,15 @@ function EntryPoints() {
               <code>createRovingFocus</code>, <code>createGridFocus</code>,{" "}
               <code>createSelection</code> and <code>createReorder</code>.
             </p>
-            <CodeBlock label="Guest · rating.ts0.tsx" source={primitiveGuest} />
+            <CodeBlock
+              label="Guest · rating.ts0.tsx"
+              source={primitiveGuest}
+              kind="guest"
+            />
             <CodeBlock
               label="Host · compile and render"
               source={primitiveHost}
+              kind="host"
             />
             <More label="Learn more: 0 VM calls on focus, staged rollback & behaviors">
               <p>

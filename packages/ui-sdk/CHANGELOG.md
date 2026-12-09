@@ -1,5 +1,14 @@
 # @ts0/ui-sdk
 
+## 0.3.0-beta.2
+
+### Patch Changes
+
+- Updated dependencies [8cb3e98]
+- Updated dependencies [60913d4]
+  - @ts0/core@0.3.0-beta.2
+  - @ts0/react@0.3.0-beta.2
+
 ## 0.3.0-beta.1
 
 ### Patch Changes

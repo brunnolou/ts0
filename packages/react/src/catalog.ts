@@ -574,7 +574,10 @@ const prop = Object.freeze({
     const allowed = new Set(values)
     return builtin({ kind: "builtin", type: "enum", allowed }, (value) => {
       if (!allowed.has(value as T[number])) {
-        fail("INVALID_PROP", "Unexpected enum value.")
+        fail(
+          "INVALID_PROP",
+          `Expected one of ${allowedNames(allowed, undefined, true)}`
+        )
       }
       return value as T[number]
     })

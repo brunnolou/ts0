@@ -9,7 +9,9 @@ import { Code } from "pixelarticons/react/Code.js"
 import { Refresh } from "pixelarticons/react/Refresh.js"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { BrandText } from "../brand"
-import { Highlight, HighlightLine } from "../highlight"
+import { Highlight } from "../highlight"
+import { GuestSourceEditor, guestDiagnosticColor } from "../guest-source-editor"
+import { guestDiagnostic, type GuestDiagnostic } from "../guest-diagnostic"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
@@ -64,26 +66,29 @@ const lines = Object.fromEntries(
 const ui = createUiSdkCatalog({
   allow: ["Tabs", "TabsList", "TabsTab", "TabsPanel", "Button"],
 })
-const hostLines = syntaxLines(demoHost)
-const strictLines = syntaxLines(strictTest)
+const hostLines = syntaxLines(demoHost, true)
+const strictLines = syntaxLines(strictTest, true)
 const limits = { maxFuel: 100_000, maxMemory: 65_536 }
 const shell = "mx-[clamp(1.2rem,4vw,5rem)] border-x border-rule"
 const control =
   "inline-flex cursor-pointer items-center gap-2 border border-rule bg-paper px-3 py-1.5 text-xs font-medium hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-const agentCode =
-  "mt-3 max-h-56 overflow-auto bg-[#1d2027] p-3 text-xs leading-relaxed text-[#eceef4]"
+const agentCode = "max-h-56 overflow-auto p-3 text-xs leading-relaxed"
 
 function ExampleSession({
   id,
   agent,
+  source,
+  onSourceChange,
 }: {
   id: ExampleId
   agent: Agent | undefined
+  source: string
+  onSourceChange: (source: string) => void
 }) {
   const example = examples[id]
   const [revision, setRevision] = useState(0)
   const [compiled, setCompiled] = useState<CompiledUiSdkView>()
-  const [issue, setIssue] = useState("")
+  const [issue, setIssue] = useState<GuestDiagnostic>()
   const [calls, setCalls] = useState<number>()
   const [ratingState, setRatingState] = useState("—")
   const [focusMoves, setFocusMoves] = useState(0)
@@ -93,15 +98,22 @@ function ExampleSession({
   const preview = useRef<HTMLDivElement>(null)
   const inspect = useRef<HTMLDetailsElement>(null)
   const action = useRef<AbortController | null>(null)
+  const initialSource = useRef(source)
 
   useEffect(() => {
     try {
-      setCompiled(compileUiSdkView(example.source, { ui, limits }))
+      setCompiled(
+        compileUiSdkView(initialSource.current, {
+          ui,
+          limits,
+          moduleName: example.file,
+        })
+      )
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : String(error))
+      setIssue(guestDiagnostic(initialSource.current, error))
     }
     return () => action.current?.abort()
-  }, [example, revision])
+  }, [example.file])
 
   const measure = useCallback(() => {
     setCalls(compiled?.primitives[example.part]?.metrics.calls)
@@ -184,18 +196,37 @@ function ExampleSession({
     }
   }
 
-  function reset() {
+  function runSource(nextSource: string) {
+    let next: CompiledUiSdkView
+    try {
+      next = compileUiSdkView(nextSource, {
+        ui,
+        limits,
+        moduleName: example.file,
+      })
+      if (next.view.initialState) {
+        next.view.render(undefined, next.view.initialState())
+      } else {
+        next.view.render()
+      }
+    } catch (error) {
+      setIssue(guestDiagnostic(nextSource, error))
+      return false
+    }
+
     action.current?.abort()
     action.current = null
     setBusy(false)
-    setCompiled(undefined)
-    setIssue("")
+    setCompiled(next)
+    setIssue(undefined)
     setCalls(undefined)
     setFocusMoves(0)
     setRatingState("—")
     setResult(undefined)
     setSnapshot([])
     setRevision((value) => value + 1)
+    onSourceChange(nextSource)
+    return true
   }
 
   return (
@@ -207,41 +238,26 @@ function ExampleSession({
               <>
                 <div className="grid items-stretch lg:grid-cols-[1.03fr_1fr]">
                   <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
-                      <span className="flex items-center gap-2 font-mono text-xs">
-                        <Code aria-hidden="true" className="size-4" />
-                        <code>{example.file}</code>
-                      </span>
-                      <span className="text-xs text-[#c2c7d4]">Guest code</span>
-                    </div>
-                    <pre
-                      tabIndex={0}
-                      aria-label="Guest source"
-                      className="h-68 overflow-auto py-3 text-xs leading-6 sm:h-84 sm:text-[13px]"
-                    >
-                      <code>
-                        {example.source.split("\n").map((line, index) => (
-                          <span
-                            key={index}
-                            className="flex min-w-max gap-3 px-4 sm:px-6"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="w-5 shrink-0 text-right text-[#a2a9b8]"
-                            >
-                              {index + 1}
-                            </span>
-                            <span className="whitespace-pre">
-                              <HighlightLine
-                                text={line}
-                                ranges={lines[id][index]}
-                              />
-                            </span>
-                            {"\n"}
+                    <GuestSourceEditor
+                      file={example.file}
+                      source={source}
+                      original={example.source}
+                      lines={source === example.source ? lines[id] : undefined}
+                      diagnostic={issue}
+                      viewportClassName="h-68 sm:h-84"
+                      onRun={runSource}
+                      header={
+                        <>
+                          <span className="flex items-center gap-2 font-mono text-xs">
+                            <Code aria-hidden="true" className="size-4" />
+                            <code>{example.file}</code>
                           </span>
-                        ))}
-                      </code>
-                    </pre>
+                          <span className="text-xs text-[#c2c7d4]">
+                            Guest code
+                          </span>
+                        </>
+                      }
+                    />
                     <details className="border-t border-white/15 px-4 py-3 sm:px-6">
                       <summary className="w-fit cursor-pointer text-xs text-[#d3d8e6]">
                         Host code
@@ -249,7 +265,7 @@ function ExampleSession({
                       <pre
                         aria-label="Host source"
                         tabIndex={0}
-                        className="mt-3 overflow-x-auto text-xs leading-5"
+                        className="host-code mt-3 overflow-x-auto p-3 text-xs leading-5"
                       >
                         <code>
                           <Highlight code={demoHost} lines={hostLines} />
@@ -282,25 +298,33 @@ function ExampleSession({
                           }
                         }}
                       >
-                        {issue ? (
-                          <p role="alert" className="text-sm">
-                            <BrandText>{issue}</BrandText>
-                          </p>
-                        ) : compiled ? (
+                        {compiled ? (
                           <Ts0View
                             key={revision}
                             {...compiled}
-                            onError={(error) => setIssue(error.message)}
+                            onError={(error) =>
+                              setIssue(guestDiagnostic(source, error))
+                            }
                           />
-                        ) : (
+                        ) : !issue ? (
                           <p className="text-sm text-muted">
                             Starting preview…
                           </p>
+                        ) : null}
+                      </div>
+                      <div className="relative border-t border-rule px-4 py-2.5 text-xs leading-relaxed text-muted">
+                        <p className={issue ? "invisible" : undefined}>
+                          {example.hint}
+                        </p>
+                        {issue && (
+                          <p
+                            role="alert"
+                            className={`absolute inset-0 overflow-auto px-4 py-2.5 ${guestDiagnosticColor}`}
+                          >
+                            <BrandText>{issue.message}</BrandText>
+                          </p>
                         )}
                       </div>
-                      <p className="border-t border-rule px-4 py-2.5 text-xs leading-relaxed text-muted">
-                        {example.hint}
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -317,7 +341,11 @@ function ExampleSession({
                       <Metric label="Rating" value={ratingState} />
                     )}
                   </dl>
-                  <button type="button" className={control} onClick={reset}>
+                  <button
+                    type="button"
+                    className={control}
+                    onClick={() => runSource(source)}
+                  >
                     <Refresh aria-hidden="true" className="size-3.5" /> Reset
                   </button>
                 </div>
@@ -387,7 +415,11 @@ function ExampleSession({
             <summary className="w-fit cursor-pointer text-sm font-medium">
               Inspect snapshot
             </summary>
-            <pre className={agentCode} aria-label="Agent snapshot" tabIndex={0}>
+            <pre
+              className={`${agentCode} mt-3 bg-[#1d2027] text-[#eceef4]`}
+              aria-label="Agent snapshot"
+              tabIndex={0}
+            >
               <code>{JSON.stringify(snapshot, null, 2)}</code>
             </pre>
           </details>
@@ -402,11 +434,13 @@ function ExampleSession({
               development warnings into test failures. Test keyboard paths and
               agent refusals against the mounted view.
             </p>
-            <pre className={agentCode} tabIndex={0}>
-              <code>
-                <Highlight code={strictTest} lines={strictLines} />
-              </code>
-            </pre>
+            <div className="mt-3 bg-[#1d2027]">
+              <pre className={`${agentCode} host-code`} tabIndex={0}>
+                <code>
+                  <Highlight code={strictTest} lines={strictLines} />
+                </code>
+              </pre>
+            </div>
           </details>
           <details className="min-w-0 border border-rule bg-face p-4">
             <summary className="cursor-pointer text-sm font-medium">
@@ -416,7 +450,10 @@ function ExampleSession({
               CI checks component and behavior coverage against the installed
               upstream packages and fails if the generated catalog drifts.
             </p>
-            <pre className={agentCode} tabIndex={0}>
+            <pre
+              className={`${agentCode} mt-3 bg-[#1d2027] text-[#eceef4]`}
+              tabIndex={0}
+            >
               <code>{parity}</code>
             </pre>
           </details>
@@ -437,6 +474,7 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 
 function LiveExamples() {
   const [active, setActive] = useState<ExampleId>("rating")
+  const [sources, setSources] = useState<Partial<Record<ExampleId, string>>>({})
   const [agent, setAgent] = useState<Agent>()
 
   useEffect(() => {
@@ -479,7 +517,15 @@ function LiveExamples() {
           </TabsTab>
         ))}
       </TabsList>
-      <ExampleSession key={active} id={active} agent={agent} />
+      <ExampleSession
+        key={active}
+        id={active}
+        agent={agent}
+        source={sources[active] ?? examples[active].source}
+        onSourceChange={(source) =>
+          setSources((previous) => ({ ...previous, [active]: source }))
+        }
+      />
     </Tabs>
   )
 }

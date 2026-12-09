@@ -40,6 +40,20 @@
 
 @custom-variant diagram-motion (@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference));
 
+/* Nord dark palette for Sugar High tokens. */
+@utility host-code {
+  background-color: transparent;
+  color: #d8dee9;
+  --sh-class: #8fbcbb;
+  --sh-sign: #eceff4;
+  --sh-string: #a3be8c;
+  --sh-keyword: #81a1c1;
+  --sh-comment: color-mix(in srgb, #4c566a, #d8dee9 60%);
+  --sh-jsxliterals: #ebcb8b;
+  --sh-entity: #88c0d0;
+  --sh-property: #d8dee9;
+}
+
 @utility package-tile-highlight {
   @apply stroke-accent;
   stroke-width: 2.5;

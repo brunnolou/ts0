@@ -222,16 +222,19 @@ const quickjs: ComparisonPage = {
         "Say each store in your app writes its own pricing rule in TypeScript. Both hosts get the same rule, prepare it once, then price each order line with it. Both stop a runaway rule. ts0 compiles the TypeScript directly and applies its default fuel, memory and stack limits. QuickJS needs a type-stripping transform, memory and stack limits, and a deadline before each call. Use a using declaration for the QuickJS runner so its runtime, context and saved function are released when you finish.",
       alternative: {
         label: "QuickJS",
+        kind: "host",
         source: spikeSnippet("price-quickjs.mjs"),
       },
       ts0: {
         label: "ts0",
+        kind: "host",
         source: spikeSnippet("price-ts0.mjs"),
         check: check("price"),
       },
       supportingCode: [
         {
           label: "Pricing rule used by both engines",
+          kind: "guest",
           source: spikeSnippet("price-rule.ts.txt"),
         },
       ],
@@ -268,6 +271,7 @@ const quickjs: ComparisonPage = {
     snippets: [
       {
         label: "Run a store’s pricing rule",
+        kind: "host",
         source: readRepositoryFile(
           "site/app/compare/pages/quickjs-how-to.ts"
         ).trim(),

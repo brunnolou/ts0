@@ -1,14 +1,21 @@
 import { Fragment, type ReactNode } from "react"
 
 const colors = {
-  keyword: "text-brand",
-  string: "text-[#e7d99a]",
-  entity: "text-[#b9c5ff]",
-  class: "text-[#ffbeab]",
-  comment: "text-[#b1b8c5]",
+  keyword: "text-[color:var(--sh-keyword,var(--brand))]",
+  string: "text-[color:var(--sh-string,#e7d99a)]",
+  entity: "text-[color:var(--sh-entity,#b9c5ff)]",
+  class: "text-[color:var(--sh-class,#ffbeab)]",
+  comment: "text-[color:var(--sh-comment,#b1b8c5)]",
 }
 
-type ColorRange = [start: number, end: number, color: keyof typeof colors]
+const hostColors = {
+  ...colors,
+  property: "text-[color:var(--sh-property)]",
+  sign: "text-[color:var(--sh-sign)]",
+  jsxliterals: "text-[color:var(--sh-jsxliterals)]",
+}
+
+type ColorRange = [start: number, end: number, color: keyof typeof hostColors]
 
 function HighlightLine({
   text,
@@ -25,7 +32,7 @@ function HighlightLine({
     }
     parts.push(text.slice(at, start))
     parts.push(
-      <span key={start} className={colors[color]}>
+      <span key={start} className={hostColors[color]}>
         {text.slice(start, end)}
       </span>
     )
@@ -44,5 +51,5 @@ function Highlight({ code, lines }: { code: string; lines: ColorRange[][] }) {
   ))
 }
 
-export { colors, Highlight, HighlightLine }
+export { colors, hostColors, Highlight, HighlightLine }
 export type { ColorRange }

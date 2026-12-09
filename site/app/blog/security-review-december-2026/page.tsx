@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { Footer, Header } from "../../chrome"
 import { linkClass, shell, Section } from "../../compare/shared"
 import { securityReview as post } from "../post"
+import { socialImage } from "../../social-image"
 
 const metadata: Metadata = {
   title: post.title,
@@ -14,6 +15,7 @@ const metadata: Metadata = {
     url: post.path,
     publishedTime: post.date,
     tags: [post.tag],
+    images: [socialImage],
   },
 }
 

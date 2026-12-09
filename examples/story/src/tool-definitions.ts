@@ -1,5 +1,3 @@
-// This module also loads from the native Node server without a TS bundler.
-import { viewToolSchemas } from "@ts0/ai/react/schemas"
 import {
   getStaticToolName,
   isStaticToolUIPart,
@@ -7,6 +5,8 @@ import {
 } from "ai"
 import type { ToolSet, UIMessage } from "ai"
 import { z } from "zod"
+// Vercel rewrites relative TypeScript imports when emitting the Node function.
+import { viewToolSchemas } from "../../../packages/ai/src/view-tool-schemas.ts"
 import { isChatImage } from "./chat-images.ts"
 import { svgTags } from "./intrinsic-tags.ts"
 

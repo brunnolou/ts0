@@ -7,6 +7,7 @@ import { comparisons } from "./registry"
 import { loadResults } from "./results"
 import { Copy, Section, linkClass, shell } from "./shared"
 import type { Detail, Matrix } from "./types"
+import { socialImage } from "../social-image"
 
 const alternatives = new Intl.ListFormat("en", {
   style: "long",
@@ -19,7 +20,7 @@ const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/compare/" },
-  openGraph: { title, description, url: "/compare/" },
+  openGraph: { title, description, url: "/compare/", images: [socialImage] },
 }
 
 const decisions = [
