@@ -937,17 +937,32 @@ async function verifyGuestEditing(page) {
 
   const durable = page.locator("#durable")
   await run(durable, (source) =>
-    source.replace(
-      "  const vote = await approval(id)",
-      "\n\n  const vote = await approval(id)"
-    )
+    source
+      .replace(
+        "  const vote = await approval(id)",
+        "\n\n  const vote = await approval(id)\n  const finalVote = await approval(id)"
+      )
+      .replace("if (vote.approved)", "if (vote.approved && finalVote.approved)")
   )
   const approvalLine = durable.locator(
     '[data-source-line="8"][data-active-line]'
   )
   await approvalLine.getByText("await approval(id)", { exact: false }).waitFor()
+  const reviewComment = durable.getByLabel("Review comment")
+  await reviewComment.fill("First review")
   await durable.getByRole("button", { name: "Approve", exact: true }).click()
-  await durable.getByText("Release published", { exact: true }).waitFor()
+  await durable.locator('[data-source-line="9"][data-active-line]').waitFor()
+  await durable.getByText("Awaiting approval", { exact: true }).waitFor()
+  assert.equal(await reviewComment.inputValue(), "")
+  await reviewComment.fill("Second review")
+  await durable.getByRole("button", { name: "Reject", exact: true }).click()
+  await durable.getByText("Release held", { exact: true }).waitFor()
+  const journal = durable.getByRole("group", { name: "Execution journal" })
+  const records = JSON.parse(await journal.locator("details pre").textContent())
+  assert.deepEqual(
+    records.slice(1).map((r) => (r[0] === "effect" ? r[2] : r[0])),
+    ["request", "approval", "approval", "record", "hold", "done"]
+  )
   await run(
     durable,
     () => 'export async function deploy(id) { return "Edited release" }'

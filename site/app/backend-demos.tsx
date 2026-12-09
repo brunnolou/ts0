@@ -347,7 +347,7 @@ function DurableDemo({ example }: { example: LabExample }) {
         import("@ts0/core/durable"),
       ])
     signal.throwIfAborted()
-    let vote: Vote | null = null
+    let decision: { key: string; vote: Vote } | undefined
     const step = (status: string) =>
       host(async () => {
         signal.throwIfAborted()
@@ -363,12 +363,13 @@ function DurableDemo({ example }: { example: LabExample }) {
               await step("Requesting review")
             },
             approval: async (ctx) => {
-              if (vote) {
-                await step("Receiving decision")
-                return vote
-              }
               if (!("pending" in ctx)) {
                 throw new Error("Approval requires a durable run")
+              }
+              if (decision?.key === ctx.key) {
+                const { vote } = decision
+                await step("Receiving decision")
+                return vote
               }
               host(() => line(currentCallSpan()?.line ?? 0))
               return ctx.pending
@@ -421,44 +422,39 @@ function DurableDemo({ example }: { example: LabExample }) {
         })
       )
     }
-    const first = await activate("First activation")
+    let outcome = await activate("First activation")
+    while (outcome.status === "suspended") {
+      signal.throwIfAborted()
+      const { key } = outcome
+      setComment("")
+      setStatus("Awaiting approval")
+      setAwaiting(true)
+      const vote = await new Promise<Vote>((resolve, reject) => {
+        const cancel = () => {
+          deliver.current = null
+          reject(signal.reason)
+        }
+        signal.addEventListener("abort", cancel, { once: true })
+        deliver.current = (value) => {
+          signal.removeEventListener("abort", cancel)
+          deliver.current = null
+          resolve(value)
+        }
+      })
+      signal.throwIfAborted()
+      setAwaiting(false)
+      setPayload(vote)
+      decision = { key, vote }
+      outcome = await activate("Resume")
+    }
     signal.throwIfAborted()
-    if (first.status === "failed") {
-      throw first.error
+    if (outcome.status === "failed") {
+      throw outcome.error
     }
-    if (first.status === "done" && typeof first.value === "string") {
-      setStatus(first.value)
-      return
-    }
-    if (first.status !== "suspended") {
-      throw new Error("Release did not suspend")
-    }
-    setStatus("Awaiting approval")
-    setAwaiting(true)
-    vote = await new Promise<Vote>((resolve, reject) => {
-      const cancel = () => {
-        deliver.current = null
-        reject(signal.reason)
-      }
-      signal.addEventListener("abort", cancel, { once: true })
-      deliver.current = (value) => {
-        signal.removeEventListener("abort", cancel)
-        deliver.current = null
-        resolve(value)
-      }
-    })
-    signal.throwIfAborted()
-    setAwaiting(false)
-    setPayload(vote)
-    const final = await activate("Resume")
-    signal.throwIfAborted()
-    if (final.status === "failed") {
-      throw final.error
-    }
-    if (final.status !== "done" || typeof final.value !== "string") {
+    if (typeof outcome.value !== "string") {
       throw new Error("Release did not complete")
     }
-    setStatus(final.value)
+    setStatus(outcome.value)
   }
   return (
     <Stage
