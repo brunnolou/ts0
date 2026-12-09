@@ -4,6 +4,7 @@ import { BrandText } from "./brand"
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +12,8 @@ import {
 import type { LabExample } from "./examples"
 import { RestartButton } from "./controls"
 import { Highlight, HighlightLine } from "./highlight"
+import { GuestSourceEditor } from "./guest-source-editor"
+import { guestSyntaxLines } from "./syntax"
 import { Code } from "pixelarticons/react/Code.js"
 
 function delay(ms: number, signal: AbortSignal) {
@@ -102,8 +105,10 @@ const duration = (ms: number) =>
   ms < 0.1 ? "< 0.1 ms" : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`
 
 type Run = {
+  source: string
   signal: AbortSignal
   line: (line: number) => void
+  reportIssue: (message: string) => void
   // With a rate in tokens per second, the source arrives token by token.
   // Waiting for a chunk is host time.
   chunks: (rate?: () => number) => AsyncGenerator<string>
@@ -135,6 +140,7 @@ function Stage({
 }) {
   const stage = useRef<HTMLDivElement>(null)
   const code = useRef<HTMLDivElement>(null)
+  const [source, setSource] = useState(example.source)
   const [replay, setReplay] = useState(0)
   const [promptLength, setPromptLength] = useState(0)
   const [text, setText] = useState<string | null>(null)
@@ -143,11 +149,20 @@ function Stage({
   const [timings, setTimings] = useState<Record<string, number>>({})
   const durable = example.id === "durable"
   const streaming = example.id === "react" || example.id === "view"
+  const edited = source !== example.source
+  const sourceLines = useMemo(
+    () =>
+      edited
+        ? guestSyntaxLines(source, example.id === "react")
+        : example.sourceLines,
+    [edited, source, example.id, example.sourceLines]
+  )
   const play = useEffectEvent(async (signal: AbortSignal) => {
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+    const instant =
+      edited || matchMedia("(prefers-reduced-motion: reduce)").matches
     reset?.()
-    setPromptLength(reduced ? example.prompt.length : 0)
-    setText(streaming && !reduced ? "" : example.source)
+    setPromptLength(instant ? example.prompt.length : 0)
+    setText(streaming && !instant ? "" : source)
     line(0)
     setIssue("")
     setTimings({})
@@ -156,6 +171,11 @@ function Stage({
         setTimings((prior) => ({ ...prior, [label]: ms }))
       }
     })
+    function reportIssue(message: string) {
+      if (!signal.aborted) {
+        setIssue(message)
+      }
+    }
     async function* chunks(rate?: () => number) {
       const source = model(rate)
       try {
@@ -171,9 +191,9 @@ function Stage({
       }
     }
     async function* model(rate?: () => number) {
-      const source = example.source + "\n"
-      if (rate && !reduced) {
-        const tokens = tokenize(source)
+      const input = source + "\n"
+      if (rate && !instant) {
+        const tokens = tokenize(input)
         let typed = ""
         let sent = 0
         let owed = 0
@@ -196,18 +216,18 @@ function Stage({
         }
         return
       }
-      const size = reduced ? source.length : 4
-      for (let at = 0; at < source.length; at += size) {
+      const size = instant ? input.length : 4
+      for (let at = 0; at < input.length; at += size) {
         signal.throwIfAborted()
-        setText(source.slice(0, at + size))
-        yield source.slice(at, at + size)
-        if (at + size < source.length) {
+        setText(input.slice(0, at + size))
+        yield input.slice(at, at + size)
+        if (at + size < input.length) {
           await delay(40, signal)
         }
       }
     }
     try {
-      if (!reduced) {
+      if (!instant) {
         for (let end = 1; end <= example.prompt.length; end++) {
           signal.throwIfAborted()
           setPromptLength(end)
@@ -217,12 +237,23 @@ function Stage({
         }
       }
       signal.throwIfAborted()
-      await run({ signal, line, chunks, ...timing })
+      await run({
+        source,
+        signal,
+        line: (at) => {
+          if (!edited) {
+            line(at)
+          }
+        },
+        reportIssue,
+        chunks,
+        ...timing,
+      })
       signal.throwIfAborted()
       line(0)
     } catch (error) {
       if (!signal.aborted) {
-        setIssue(error instanceof Error ? error.message : String(error))
+        reportIssue(error instanceof Error ? error.message : String(error))
         line(0)
       }
     }
@@ -254,22 +285,25 @@ function Stage({
     if (settled === undefined || !box || text === null) {
       return
     }
-    if (text.length >= example.source.length) {
+    if (text.length >= source.length) {
       return
     }
-    const row = box.children[text.split("\n").length - 1] as HTMLElement
+    const row = box.children[text.split("\n").length - 1]
+    if (!(row instanceof HTMLElement)) {
+      return
+    }
     const bottom = row.offsetTop + 2 * row.offsetHeight
     if (bottom > box.scrollTop + box.clientHeight) {
       box.scrollTop = bottom - box.clientHeight
     } else if (row.offsetTop < box.scrollTop) {
       box.scrollTop = row.offsetTop
     }
-  }, [text, settled, example.source.length])
+  }, [text, settled, source.length])
 
-  const visibleLines = (text ?? example.source).split("\n")
+  const visibleLines = (text ?? source).split("\n")
   let lineEnd = -1
-  const settledLines = example.source.split("\n").map((source) => {
-    lineEnd += source.length + 1
+  const settledLines = source.split("\n").map((row) => {
+    lineEnd += row.length + 1
     return settled !== undefined && lineEnd <= settled
   })
   const settledCount = settledLines.lastIndexOf(true) + 1
@@ -298,70 +332,82 @@ function Stage({
       </div>
       <div className="grid items-stretch @min-[46rem]/example:grid-cols-[1.03fr_1fr]">
         <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
-            <span className="flex items-center gap-2 font-mono text-xs">
-              <Code aria-hidden="true" className="size-4" />
-              <code>{example.file}</code>
-            </span>
-            <span className="grid text-xs text-[#c2c7d4]">
-              {settled === undefined ? (
-                <>
-                  {example.side}
-                  {durable ? " · Pilot" : ""}
-                </>
-              ) : (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="invisible col-start-1 row-start-1"
-                  >
-                    Compiled through line {example.sourceLines.length}
-                  </span>
-                  <span className="col-start-1 row-start-1 tabular-nums">
-                    {settledCount
-                      ? `Compiled through line ${settledCount}`
-                      : "Nothing compiled yet"}
-                  </span>
-                </>
-              )}
-            </span>
-          </div>
-          <div
-            ref={code}
-            className={`min-w-0 flex-1 overflow-x-auto py-4 font-mono text-[12px] leading-6 sm:text-[13px] ${settled === undefined ? "" : "relative max-h-[28rem] overflow-y-auto @min-[46rem]/example:max-h-[38rem]"}`}
-            aria-label="Guest source"
+          <GuestSourceEditor
+            file={example.file}
+            source={source}
+            original={example.source}
+            onRun={(next) => {
+              setSource(next)
+              setReplay((n) => n + 1)
+            }}
+            header={
+              <>
+                <span className="flex items-center gap-2 font-mono text-xs">
+                  <Code aria-hidden="true" className="size-4" />
+                  <code>{example.file}</code>
+                </span>
+                <span className="grid text-xs text-[#c2c7d4]">
+                  {settled === undefined ? (
+                    <>
+                      {example.side}
+                      {durable ? " · Pilot" : ""}
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="invisible col-start-1 row-start-1"
+                      >
+                        Compiled through line {sourceLines.length}
+                      </span>
+                      <span className="col-start-1 row-start-1 tabular-nums">
+                        {settledCount
+                          ? `Compiled through line ${settledCount}`
+                          : "Nothing compiled yet"}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </>
+            }
           >
-            {settledLines.map((compiled, i) => {
-              const active = current === i + 1
-              const arriving = settled !== undefined && !compiled
-              return (
-                <div
-                  key={i}
-                  data-active-line={active || undefined}
-                  className={`flex min-h-6 min-w-max items-baseline gap-3 px-4 sm:px-6 ${active ? "bg-brand/15" : ""}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`inline-flex w-4 shrink-0 justify-end text-right ${compiled ? "text-brand" : "text-[#a2a9b8]"}`}
+            <div
+              ref={code}
+              className={`min-w-0 flex-1 overflow-x-auto py-4 font-mono text-[12px] leading-6 sm:text-[13px] ${settled === undefined && !edited ? "" : "relative max-h-[28rem] overflow-y-auto @min-[46rem]/example:max-h-[38rem]"}`}
+              aria-label="Guest source"
+            >
+              {settledLines.map((compiled, i) => {
+                const active = current === i + 1
+                const arriving = settled !== undefined && !compiled
+                return (
+                  <div
+                    key={i}
+                    data-active-line={active || undefined}
+                    className={`flex min-h-6 min-w-max items-baseline gap-3 px-4 sm:px-6 ${active ? "bg-brand/15" : ""}`}
                   >
-                    {active ? (
-                      <span className="size-3 self-center rounded-full border border-brand border-r-transparent motion-safe:animate-spin" />
-                    ) : (
-                      i + 1
-                    )}
-                  </span>
-                  <code
-                    className={`whitespace-pre ${text === null && streaming ? hideDuringTyping : ""} ${arriving ? "opacity-55" : ""}`}
-                  >
-                    <HighlightLine
-                      text={visibleLines[i] ?? ""}
-                      ranges={example.sourceLines[i]}
-                    />
-                  </code>
-                </div>
-              )
-            })}
-          </div>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex w-4 shrink-0 justify-end text-right ${compiled ? "text-brand" : "text-[#a2a9b8]"}`}
+                    >
+                      {active ? (
+                        <span className="size-3 self-center rounded-full border border-brand border-r-transparent motion-safe:animate-spin" />
+                      ) : (
+                        i + 1
+                      )}
+                    </span>
+                    <code
+                      className={`whitespace-pre ${text === null && streaming ? hideDuringTyping : ""} ${arriving ? "opacity-55" : ""}`}
+                    >
+                      <HighlightLine
+                        text={visibleLines[i] ?? ""}
+                        ranges={sourceLines[i] ?? []}
+                      />
+                    </code>
+                  </div>
+                )
+              })}
+            </div>
+          </GuestSourceEditor>
           {"host" in example ? (
             <details className="border-t border-white/15 px-4 py-3 sm:px-6">
               <summary className="w-fit cursor-pointer text-xs text-[#d3d8e6]">

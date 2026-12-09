@@ -7,9 +7,10 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { Code } from "pixelarticons/react/Code.js"
 import { Refresh } from "pixelarticons/react/Refresh.js"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BrandText } from "../brand"
 import { Highlight, HighlightLine } from "../highlight"
+import { GuestSourceEditor } from "../guest-source-editor"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
@@ -75,11 +76,19 @@ const agentCode = "mt-3 max-h-56 overflow-auto p-3 text-xs leading-relaxed"
 function ExampleSession({
   id,
   agent,
+  source,
+  onSourceChange,
 }: {
   id: ExampleId
   agent: Agent | undefined
+  source: string
+  onSourceChange: (source: string) => void
 }) {
   const example = examples[id]
+  const sourceLines = useMemo(
+    () => (source === example.source ? lines[id] : syntaxLines(source)),
+    [source, example.source, id]
+  )
   const [revision, setRevision] = useState(0)
   const [compiled, setCompiled] = useState<CompiledUiSdkView>()
   const [issue, setIssue] = useState("")
@@ -95,12 +104,12 @@ function ExampleSession({
 
   useEffect(() => {
     try {
-      setCompiled(compileUiSdkView(example.source, { ui, limits }))
+      setCompiled(compileUiSdkView(source, { ui, limits }))
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
     }
     return () => action.current?.abort()
-  }, [example, revision])
+  }, [source, revision])
 
   const measure = useCallback(() => {
     setCalls(compiled?.primitives[example.part]?.metrics.calls)
@@ -206,41 +215,55 @@ function ExampleSession({
               <>
                 <div className="grid items-stretch lg:grid-cols-[1.03fr_1fr]">
                   <div className="flex min-w-0 flex-col bg-[#1d2027] text-[#eceef4]">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 sm:px-6">
-                      <span className="flex items-center gap-2 font-mono text-xs">
-                        <Code aria-hidden="true" className="size-4" />
-                        <code>{example.file}</code>
-                      </span>
-                      <span className="text-xs text-[#c2c7d4]">Guest code</span>
-                    </div>
-                    <pre
-                      tabIndex={0}
-                      aria-label="Guest source"
-                      className="h-68 overflow-auto py-3 text-xs leading-6 sm:h-84 sm:text-[13px]"
-                    >
-                      <code>
-                        {example.source.split("\n").map((line, index) => (
-                          <span
-                            key={index}
-                            className="flex min-w-max gap-3 px-4 sm:px-6"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="w-5 shrink-0 text-right text-[#a2a9b8]"
-                            >
-                              {index + 1}
-                            </span>
-                            <span className="whitespace-pre">
-                              <HighlightLine
-                                text={line}
-                                ranges={lines[id][index]}
-                              />
-                            </span>
-                            {"\n"}
+                    <GuestSourceEditor
+                      file={example.file}
+                      source={source}
+                      original={example.source}
+                      onRun={(next) => {
+                        reset()
+                        onSourceChange(next)
+                      }}
+                      header={
+                        <>
+                          <span className="flex items-center gap-2 font-mono text-xs">
+                            <Code aria-hidden="true" className="size-4" />
+                            <code>{example.file}</code>
                           </span>
-                        ))}
-                      </code>
-                    </pre>
+                          <span className="text-xs text-[#c2c7d4]">
+                            Guest code
+                          </span>
+                        </>
+                      }
+                    >
+                      <pre
+                        tabIndex={0}
+                        aria-label="Guest source"
+                        className="h-68 overflow-auto py-3 text-xs leading-6 sm:h-84 sm:text-[13px]"
+                      >
+                        <code>
+                          {source.split("\n").map((line, index) => (
+                            <span
+                              key={index}
+                              className="flex min-w-max gap-3 px-4 sm:px-6"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="w-5 shrink-0 text-right text-[#a2a9b8]"
+                              >
+                                {index + 1}
+                              </span>
+                              <span className="whitespace-pre">
+                                <HighlightLine
+                                  text={line}
+                                  ranges={sourceLines[index] ?? []}
+                                />
+                              </span>
+                              {"\n"}
+                            </span>
+                          ))}
+                        </code>
+                      </pre>
+                    </GuestSourceEditor>
                     <details className="border-t border-white/15 px-4 py-3 sm:px-6">
                       <summary className="w-fit cursor-pointer text-xs text-[#d3d8e6]">
                         Host code
@@ -443,6 +466,7 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 
 function LiveExamples() {
   const [active, setActive] = useState<ExampleId>("rating")
+  const [sources, setSources] = useState<Partial<Record<ExampleId, string>>>({})
   const [agent, setAgent] = useState<Agent>()
 
   useEffect(() => {
@@ -485,7 +509,15 @@ function LiveExamples() {
           </TabsTab>
         ))}
       </TabsList>
-      <ExampleSession key={active} id={active} agent={agent} />
+      <ExampleSession
+        key={active}
+        id={active}
+        agent={agent}
+        source={sources[active] ?? examples[active].source}
+        onSourceChange={(source) =>
+          setSources((previous) => ({ ...previous, [active]: source }))
+        }
+      />
     </Tabs>
   )
 }

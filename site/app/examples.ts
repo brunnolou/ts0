@@ -294,13 +294,5 @@ type LabExample = (typeof exampleData)[number] & {
   sourceLines: ColorRange[][]
   hostLines: ColorRange[][]
 }
-export {
-  sectionModuleSource,
-  exampleData,
-  sortSource,
-  awaitSource,
-  durableSource,
-  widgets,
-  streamSource,
-}
+export { sectionModuleSource, exampleData, widgets, streamSource }
 export type { LabExample }

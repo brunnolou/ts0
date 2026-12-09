@@ -159,7 +159,7 @@ const pickerData = { regions }
 
 function PickerDemo({ example }: { example: LabExample }) {
   const [picker, setPicker] = useState<ReactNode>(null)
-  async function run({ signal, ts0 }: Run) {
+  async function run({ source, signal, reportIssue, ts0 }: Run) {
     const [{ compileTsxView, defineCatalog, prop, Ts0View }, sdk] =
       await Promise.all([import("@ts0/react"), import("@ui-sdk/react/select")])
     signal.throwIfAborted()
@@ -195,10 +195,15 @@ function PickerDemo({ example }: { example: LabExample }) {
     } satisfies CatalogRegistry<typeof catalog>
     // Ts0View runs the reducer and render inside React, so only the compile is
     // timed here.
-    const view = ts0("Compile", () =>
-      compileTsxView(example.source, { catalog })
+    const view = ts0("Compile", () => compileTsxView(source, { catalog }))
+    setPicker(
+      <Ts0View
+        view={view}
+        data={pickerData}
+        components={components}
+        onError={(error) => reportIssue(error.message)}
+      />
     )
-    setPicker(<Ts0View view={view} data={pickerData} components={components} />)
   }
   return (
     <Stage example={example} run={run} reset={() => setPicker(null)}>
@@ -227,7 +232,7 @@ function DomDemo({ example }: { example: LabExample }) {
   const [jump, setJump] = useState<(() => void) | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
-  async function run({ signal, ts0, host }: Run) {
+  async function run({ source, signal, reportIssue, ts0, host }: Run) {
     const [{ compile }, { createBrowserDriver, createDomScope }] =
       await Promise.all([import("@ts0/core"), import("@ts0/dom")])
     signal.throwIfAborted()
@@ -257,7 +262,7 @@ function DomDemo({ example }: { example: LabExample }) {
       scope.attach(row.dataset.check!, row, { scroll: true })
     }
     const rule = ts0("Compile", () =>
-      compile(example.source, {
+      compile(source, {
         imports: {
           "@ts0/dom/guest": {
             scrollIntoView: (...args) =>
@@ -270,17 +275,22 @@ function DomDemo({ example }: { example: LabExample }) {
       if (signal.aborted) {
         return
       }
-      const previous = scope.currentRevision()?.state ?? null
-      const revision = scope.run(
-        { kind: "user-event" },
-        () =>
-          ts0("Last guest call", () =>
-            rule.call("nextFailure", [checks, previous])
-          ),
-        () => ({})
-      )
-      scope.flush(revision)
-      setSelected(revision.state)
+      try {
+        const previous = scope.currentRevision()?.state ?? null
+        const revision = scope.run(
+          { kind: "user-event" },
+          () =>
+            ts0("Last guest call", () =>
+              rule.call("nextFailure", [checks, previous])
+            ),
+          () => ({})
+        )
+        scope.flush(revision)
+        setSelected(revision.state)
+        reportIssue("")
+      } catch (error) {
+        reportIssue(error instanceof Error ? error.message : String(error))
+      }
     }
     setJump(() => nextFailure)
   }

@@ -773,6 +773,122 @@ async function verifyComparisons(page) {
   }
 }
 
+async function verifyGuestEditing(page) {
+  async function edit(scope) {
+    await scope.getByRole("button", { name: /^Edit source/ }).click()
+    const textbox = scope.getByRole("textbox", { name: /^Guest source/ })
+    assert(await textbox.evaluate((el) => el === document.activeElement))
+    return textbox
+  }
+
+  async function run(scope, update) {
+    const textbox = await edit(scope)
+    const source = await textbox.inputValue()
+    const next = update(source)
+    assert.notEqual(source, next)
+    await textbox.fill(next)
+    await scope.getByRole("button", { name: /^Run code/ }).click()
+  }
+
+  await page.goto("https://ts0.test/")
+  const sort = page.locator("#sort")
+  const code = await edit(sort)
+  await code.fill("export const prioritize =")
+  await code.press("ControlOrMeta+Enter")
+  await sort.getByRole("alert").waitFor()
+  const corrected = await edit(sort)
+  assert.equal(await corrected.inputValue(), "export const prioritize =")
+  await corrected.fill("export const prioritize = (rows) => rows.slice(0, 1)")
+  await sort.getByRole("button", { name: /^Run code/ }).click()
+  const queue = sort.getByRole("table", { name: "Account queue" })
+  await queue.getByText("Orbit Studio").waitFor({ state: "hidden" })
+  assert.equal(await queue.getByRole("row").count(), 2)
+  const discarded = await edit(sort)
+  await discarded.fill("unused draft")
+  await sort.getByRole("button", { name: /^Cancel editing/ }).click()
+  const restored = await edit(sort)
+  assert((await restored.inputValue()).includes("rows.slice"))
+  await sort.getByRole("button", { name: /^Restore original/ }).click()
+  await sort.getByRole("button", { name: /^Run code/ }).click()
+  await queue.getByText("Orbit Studio").waitFor()
+
+  const report = page.locator("#view")
+  await run(report, (source) =>
+    source.replace("title={d.title}", 'title="Edited store report"')
+  )
+  await report.getByRole("heading", { name: "Edited store report" }).waitFor()
+
+  const dashboard = page.locator("#react")
+  await run(dashboard, (source) =>
+    source.replace("count={d.orders}", "count={42}")
+  )
+  await dashboard
+    .getByRole("group", { name: "Operations dashboard" })
+    .getByText("42", { exact: true })
+    .waitFor()
+
+  const picker = page.locator("#picker")
+  await run(picker, (source) =>
+    source.replace("Choose a region", "Pick a region")
+  )
+  await picker.getByRole("combobox").getByText("Pick a region").waitFor()
+
+  const dom = page.locator("#dom")
+  await run(
+    dom,
+    () =>
+      'export const nextFailure = () => ({ state: "Refund an order", effects: [] })'
+  )
+  await dom.getByRole("button", { name: "Next failure" }).click()
+  await dom
+    .locator('li[aria-current="true"]')
+    .getByText("Refund an order")
+    .waitFor()
+
+  const quote = page.locator("#await")
+  await run(quote, () => "export async function quote(order) { return 999 }")
+  await quote.getByText("€9.99").waitFor()
+
+  const durable = page.locator("#durable")
+  await run(
+    durable,
+    () => 'export async function deploy(id) { return "Edited release" }'
+  )
+  await durable
+    .locator('p[aria-live="polite"]')
+    .filter({ hasText: "Edited release" })
+    .waitFor()
+
+  const hybrid = page.locator("#hybrid-edit")
+  const preview = hybrid.getByRole("region", { name: "Guest output" })
+  await run(hybrid, (source) => source.replace("Field notes", "Edited notes"))
+  await preview.getByRole("article", { name: "Edited notes" }).waitFor()
+  await hybrid.getByRole("tab", { name: /lib:section/ }).click()
+  await run(hybrid, (source) => source.replace(">Pinned<", ">Featured<"))
+  await preview.getByText("Featured", { exact: true }).waitFor()
+
+  await page.goto("https://ts0.test/ui-sdk/")
+  const tabs = page.getByRole("tablist", { name: "Live examples" })
+  for (const [tab, file, from, to] of [
+    [/Star Rating/, "rating", "Save review", "Submit review"],
+    [/2D Seat Picker/, "seats", '"Seats"', '"Guest seats"'],
+    [/Priority Queue/, "priorities", '"Priority"', '"Guest priorities"'],
+  ]) {
+    await tabs.getByRole("tab", { name: tab }).click()
+    const editor = page.getByRole("tabpanel")
+    await run(editor, (source) => source.replace(from, to))
+    const output = page.locator(`[data-ui-sdk-preview="${file}"]`)
+    const edited = to.startsWith('"')
+      ? output.getByLabel(to.slice(1, -1), { exact: true })
+      : output.getByRole("button", { name: to, exact: true })
+    await edited.waitFor()
+  }
+  await tabs.getByRole("tab", { name: /Star Rating/ }).click()
+  await page
+    .getByRole("button", { name: "Submit review", exact: true })
+    .waitFor()
+}
+
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ reducedMotion: "no-preference" })
@@ -1384,6 +1500,11 @@ try {
   await verifyBrandFont(page)
   await verifyComparisons(page)
   await verifyUiSdk(page)
+  const editorPage = await browser.newPage({ reducedMotion: "reduce" })
+  editorPage.on("pageerror", (error) => errors.push(error.message))
+  await editorPage.route("https://ts0.test/**", serveAsset)
+  await verifyGuestEditing(editorPage)
+  await editorPage.close()
   await page.goto("https://ts0.test/404.html")
   assert(
     await page.getByRole("heading", { name: "Page not found" }).isVisible()

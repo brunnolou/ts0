@@ -18,4 +18,8 @@ function syntaxLines(code: string, host = false): ColorRange[][] {
   })
 }
 
-export { syntaxLines }
+function guestSyntaxLines(code: string, markdown = false) {
+  return syntaxLines(markdown ? code.replace(/^```[^\n]*/gm, "") : code)
+}
+
+export { guestSyntaxLines, syntaxLines }

@@ -148,7 +148,9 @@ const idle: Stats = {
   done: false,
 }
 function ViewStreamDemo({ example }: { example: LabExample }) {
-  const total = tokenize(example.source + "\n").length
+  const [total, setTotal] = useState(
+    () => tokenize(example.source + "\n").length
+  )
   const [speed, setSpeed] = useState<number>(200)
   const rate = useRef(speed)
   const [preview, setPreview] = useState<ReactNode>(null)
@@ -172,8 +174,9 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
     }
   }, [preview])
 
-  async function run({ signal, chunks, host, timedEvents }: Run) {
-    const [{ defineCatalog, prop, renderTree, streamTsxView }, source] =
+  async function run({ source, signal, chunks, host, timedEvents }: Run) {
+    setTotal(tokenize(source + "\n").length)
+    const [{ defineCatalog, prop, renderTree, streamTsxView }, sourceTools] =
       await Promise.all([import("@ts0/react"), import("@ts0/core/source")])
     signal.throwIfAborted()
     const catalog = defineCatalog({
@@ -249,8 +252,8 @@ function ViewStreamDemo({ example }: { example: LabExample }) {
         if (event.type === "frame" || event.type === "view") {
           const offset =
             event.type === "view"
-              ? example.source.length
-              : source.declarationPrefixLength(written, { jsx: true })
+              ? source.length
+              : sourceTools.declarationPrefixLength(written, { jsx: true })
           counts.committing = performance.now()
           setPreview(renderTree(event.tree, components))
           setSettled(offset)

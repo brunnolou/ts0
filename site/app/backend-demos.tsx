@@ -2,12 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react"
 import type { Append } from "@ts0/core/durable"
-import {
-  awaitSource,
-  durableSource,
-  sortSource,
-  type LabExample,
-} from "./examples"
+import type { LabExample } from "./examples"
 import {
   control,
   delay,
@@ -46,19 +41,25 @@ function SortDemo({ example }: { example: LabExample }) {
     }
     old.current.clear()
   }, [ordered])
-  async function run({ signal, ts0 }: Run) {
+  async function run({ source, signal, ts0 }: Run) {
     const { compile } = await import("@ts0/core")
     signal.throwIfAborted()
-    const rule = ts0("Compile", () => compile(sortSource))
+    const rule = ts0("Compile", () => compile(source))
     const result = ts0("Call", () => rule.call("prioritize", [accounts]))
     if (!Array.isArray(result)) {
       throw new Error("Expected an account list")
     }
+    const seen = new Set<string>()
     const next = result.map((value) => {
-      const account = accounts.find((a) => a.name === value.name)
-      if (!account) {
-        throw new Error("Unknown account")
+      const name =
+        value && typeof value === "object" && "name" in value
+          ? value.name
+          : undefined
+      const account = accounts.find((a) => a.name === name)
+      if (!account || seen.has(account.name)) {
+        throw new Error("Expected unique accounts from the input list")
       }
+      seen.add(account.name)
       return account
     })
     for (const row of table.current?.tBodies[0]?.rows ?? []) {
@@ -111,12 +112,12 @@ function AwaitDemo({ example }: { example: LabExample }) {
   const [weightKg, setWeightKg] = useState(4)
   const [locked, setLocked] = useState(false)
   const order = { id: "1042", weightKg }
-  async function run({ signal, line, ts0, host }: Run) {
+  async function run({ source, signal, line, ts0, host }: Run) {
     try {
       const { compileAsync } = await import("@ts0/core/async")
       signal.throwIfAborted()
       const task = ts0("Compile", () =>
-        compileAsync(awaitSource, {
+        compileAsync(source, {
           effects: {
             "app:shipping": {
               getQuote: (_ctx, order) =>
@@ -326,7 +327,7 @@ function DurableDemo({ example }: { example: LabExample }) {
   const [journal, setJournal] = useState<Journal | null>(null)
   const [awaiting, setAwaiting] = useState(false)
   const deliver = useRef<((value: Vote) => void) | null>(null)
-  async function run({ signal, line, ts0, host }: Run) {
+  async function run({ source, signal, line, ts0, host }: Run) {
     const [{ compileAsync }, { createRun, runDurable }] = await Promise.all([
       import("@ts0/core/async"),
       import("@ts0/core/durable"),
@@ -341,7 +342,7 @@ function DurableDemo({ example }: { example: LabExample }) {
         await delay(850, signal)
       })
     const task = ts0("Compile", () =>
-      compileAsync(durableSource, {
+      compileAsync(source, {
         effects: {
           "app:release": {
             request: async () => {
@@ -406,6 +407,10 @@ function DurableDemo({ example }: { example: LabExample }) {
     }
     const first = await activate("First activation")
     signal.throwIfAborted()
+    if (first.status === "done" && typeof first.value === "string") {
+      setStatus(first.value)
+      return
+    }
     if (first.status !== "suspended") {
       throw new Error("Release did not suspend")
     }
