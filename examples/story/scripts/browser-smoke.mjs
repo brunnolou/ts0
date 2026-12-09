@@ -22,6 +22,7 @@ execFileSync("pnpm", ["build", "--mode", "story-smoke"], {
 })
 const server = await createServer({
   root,
+  cacheDir: fileURLToPath(new URL("vite-cache/", output)),
   mode: "story-smoke",
   envDir: false,
   optimizeDeps: { include: ["@ui-sdk/react/agent"] },
@@ -214,6 +215,24 @@ async function exercise(page) {
   await sourceInput.waitFor()
   const initialSource = await sourceInput.inputValue()
   assert.ok(initialSource.includes("function Figure("))
+  const editorBeforeError = await sourceInput.boundingBox()
+  await sourceInput.fill(`${initialSource}\nexport const invalid = (\n`)
+  await sourceInput.press("ControlOrMeta+Enter")
+  const sourceError = sourceView.getByRole("alert")
+  await sourceError.waitFor()
+  const errorBox = await sourceError.boundingBox()
+  assert.deepEqual(await sourceInput.boundingBox(), editorBeforeError)
+  assert.equal(
+    errorBox.y + errorBox.height,
+    editorBeforeError.y + editorBeforeError.height
+  )
+  assert.equal(
+    await sourceError.evaluate((node) => getComputedStyle(node).color),
+    "rgb(255, 190, 171)"
+  )
+  await sourceError.getByRole("button", { name: "Revert" }).click()
+  await sourceError.waitFor({ state: "hidden" })
+  assert.equal(await sourceInput.inputValue(), initialSource)
   await sourceInput.fill(
     initialSource.replace("The hours after sunset", "After sunset, edited")
   )
@@ -390,7 +409,20 @@ async function exercise(page) {
   await page.setViewportSize(viewport)
   assert.equal(await inspect.getAttribute("aria-pressed"), "false")
 
-  await page.getByRole("button", { name: "Reset" }).click()
+  const reset = page.getByRole("button", { name: "Reset", exact: true })
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Reset this story?",
+  })
+  await reset.press("Enter")
+  const cancel = confirmation.getByRole("button", { name: "Cancel" })
+  await cancel.and(page.locator(":focus")).waitFor()
+  await cancel.click()
+  await confirmation.waitFor({ state: "hidden" })
+  await zone("Harbor", true).waitFor()
+  await reset.and(page.locator(":focus")).waitFor()
+  await reset.press("Enter")
+  await confirmation.getByRole("button", { name: "Reset story" }).click()
+  await confirmation.waitFor({ state: "hidden" })
   await zone("Harbor", false).waitFor()
   await page.getByText("24 rows", { exact: true }).waitFor()
   assert.equal(await undo.isDisabled(), true)
@@ -976,13 +1008,44 @@ async function exerciseChat(page) {
   await changedFigure.getByText("Hot nights by district").waitFor()
   assert.equal(await chart.evaluate((node) => node.isConnected), true)
   const tool = page.getByRole("button", { name: "edit_element Done" })
+  const parameters = page
+    .locator(".tool-call")
+    .filter({ has: tool })
+    .locator("pre")
+  assert.equal(await parameters.count(), 0)
   await tool.press("Enter")
   await page.getByText("Tool finished.", { exact: true }).waitFor()
   assert.equal(await tool.getAttribute("aria-expanded"), "true")
+  assert.deepEqual(JSON.parse(await parameters.textContent()), {
+    line: figureLine,
+    expected_tag: "Figure",
+    action: "set_prop",
+    prop: "title",
+    value: "Hot nights by district",
+  })
+  assert.ok(
+    await parameters.evaluate(
+      (node) =>
+        parseFloat(getComputedStyle(node).fontSize) <
+        parseFloat(getComputedStyle(node.closest("figure")).fontSize)
+    )
+  )
   await tool.press("Space")
   await page.getByText("Tool finished.", { exact: true }).waitFor({
     state: "hidden",
   })
+  assert.equal(await parameters.count(), 0)
+  const searchDetails = page
+    .locator(".tool-call")
+    .filter({ hasText: "Browse the web" })
+  await searchDetails.getByText("Done", { exact: true }).waitFor()
+  await searchDetails.locator("svg.tool-call-check").waitFor()
+  assert.equal(await searchDetails.getByRole("button").count(), 0)
+  assert.equal(await searchDetails.getByText("Parameters").count(), 0)
+  assert.equal(
+    (await searchDetails.locator(".tool-call-row").boundingBox()).height,
+    (await tool.boundingBox()).height
+  )
   assert.equal(await page.locator("[data-story-change]").count(), 1)
   assert.equal(
     await changedFigure.getAttribute("data-story-change-active"),
@@ -1394,7 +1457,7 @@ async function exerciseChatLimit(page) {
     await page
       .getByRole("link", { name: "View the source on GitHub" })
       .getAttribute("href"),
-    "https://github.com/brunnolou/ts0"
+    "https://github.com/brunnolou/ts0/tree/main/examples/story"
   )
 }
 
@@ -1416,6 +1479,126 @@ async function exerciseShare(page) {
   const decoded = await readStoryFragment(href.hash)
   assert.equal(decoded.source, seedSource)
   assert.deepEqual(Object.keys(decoded), ["source", "state"])
+}
+
+async function exerciseSourceReveal(page) {
+  await page.goto(productionUrl)
+  await page.getByRole("tab", { name: "Source", exact: true }).click()
+  const editor = page.getByRole("textbox", { name: "Edit View.ts0.tsx" })
+  const lines = seedSource.split("\n")
+  const usage = lines.findIndex((line) => line.includes("<AfterSunset ")) + 1
+  await editor.evaluate((input, line) => {
+    input.scrollTop =
+      (line - 5) * parseFloat(getComputedStyle(input).lineHeight)
+    input.dispatchEvent(new Event("scroll"))
+  }, usage)
+  await page
+    .getByRole("button", { name: `Show line ${usage} in preview` })
+    .click()
+  assert.equal(
+    await page
+      .getByRole("tab", { name: "Preview", exact: true })
+      .getAttribute("aria-selected"),
+    "true"
+  )
+
+  const inspected = page.locator(".story-preview [data-story-inspected]")
+  await inspected
+    .getByRole("heading", { name: "The hours after sunset", exact: true })
+    .waitFor()
+  const definition = seedSource.indexOf(
+    '<Section title="Shade marks a different pattern">'
+  )
+  assert.ok(definition >= 0)
+  await editor.evaluate((input, offset) => {
+    input.focus()
+    input.setSelectionRange(offset, offset)
+  }, definition)
+  await editor.press("Alt+Enter")
+  await inspected
+    .getByRole("heading", {
+      name: "Shade marks a different pattern",
+      exact: true,
+    })
+    .waitFor()
+
+  const bounds = await inspected.boundingBox()
+  const toolbar = await page.locator(".workspace-toolbar").boundingBox()
+  assert.ok(bounds && toolbar)
+  assert.ok(bounds.y >= toolbar.y + toolbar.height - 1 && bounds.y < 450)
+}
+
+async function exercisePanelSizing(page) {
+  await page.goto(productionUrl)
+  await page
+    .getByRole("heading", { name: "When the city can’t cool down" })
+    .waitFor()
+
+  const chat = page.getByRole("complementary", { name: "Story assistant" })
+  const chatHandle = page.getByRole("separator", { name: "Resize chat" })
+  const openChat = page.getByRole("button", { name: "Open chat", exact: true })
+  const inspect = page.getByRole("button", { name: "Inspect", exact: true })
+  const inspector = page.getByRole("complementary", { name: "Inspector" })
+  const inspectorHandle = page.getByRole("separator", {
+    name: "Resize inspector",
+  })
+  const width = (panel) => panel.evaluate((node) => node.clientWidth)
+
+  const initialChat = await width(chat)
+  await chatHandle.press("ArrowRight")
+  const widerChat = await width(chat)
+  assert.ok(widerChat > initialChat)
+
+  await inspect.click()
+  const initialInspector = await width(inspector)
+  const handle = await inspectorHandle.boundingBox()
+  assert.ok(handle)
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 80)
+  await page.mouse.down()
+  await page.mouse.move(handle.x - 56, handle.y + 80, { steps: 4 })
+  await page.mouse.up()
+  const widerInspector = await width(inspector)
+  assert.ok(widerInspector > initialInspector)
+
+  await inspect.click()
+  await inspectorHandle.waitFor({ state: "hidden" })
+  await inspect.click()
+  assert.equal(await width(inspector), widerInspector)
+
+  await page.reload()
+  await inspect.click()
+  assert.equal(await width(chat), widerChat)
+  assert.equal(await width(inspector), widerInspector)
+
+  await page.evaluate(() => window.scrollTo(0, 800))
+  const [toolbar, chatBox, inspectorBox] = await Promise.all([
+    page.locator(".workspace-toolbar").boundingBox(),
+    chat.boundingBox(),
+    inspector.boundingBox(),
+  ])
+  assert.equal(chatBox.y, toolbar.y)
+  assert.equal(inspectorBox.y, toolbar.y + toolbar.height)
+
+  await chatHandle.press("Enter")
+  await chat.waitFor({ state: "hidden" })
+  assert.equal(await width(page.locator("#story-chat-panel")), 0)
+  await chatHandle.dblclick({ position: { x: 0, y: 80 } })
+  assert.equal(await width(chat), widerChat)
+  await openChat.waitFor({ state: "hidden" })
+  await chatHandle.press("Enter")
+  await openChat.press("Enter")
+  assert.equal(await width(chat), widerChat)
+  await openChat.waitFor({ state: "hidden" })
+  await chatHandle.and(page.locator(":focus")).waitFor()
+  await chatHandle.press("Enter")
+  await chat.waitFor({ state: "hidden" })
+
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.getByRole("button", { name: "Chat", exact: true }).click()
+  assert.equal(await width(chat), 320)
+  assert.equal(await openChat.count(), 0)
+  assert.equal(await chatHandle.count(), 0)
+  assert.equal(await inspectorHandle.count(), 0)
 }
 
 async function exerciseObserver(page) {
@@ -1664,13 +1847,16 @@ async function exerciseGuestCss(page) {
     await page.locator(".story-preview").evaluate(background),
     shellBackground
   )
-  const [shellBox, toolbarBox, railBox] = await Promise.all([
+  const divider = page.getByRole("separator", { name: "Resize chat" })
+  const [shellBox, toolbarBox, railBox, dividerBox] = await Promise.all([
     shell.boundingBox(),
     toolbar.boundingBox(),
     rail.boundingBox(),
+    divider.boundingBox(),
   ])
   assert.equal(toolbarBox.y, shellBox.y + shellBox.height)
-  assert.equal(toolbarBox.x, railBox.x + railBox.width)
+  assert.equal(dividerBox.x, railBox.x + railBox.width)
+  assert.equal(toolbarBox.x, dividerBox.x + dividerBox.width)
   assert.equal(
     await changed.evaluate((node) => getComputedStyle(node).paddingTop),
     "29px"
@@ -1814,6 +2000,19 @@ try {
           shared.setDefaultTimeout(7_500)
           await exerciseShare(shared)
           await shared.close()
+          const panels = await browser.newPage({
+            viewport: { width: 1280, height: 900 },
+          })
+          panels.setDefaultTimeout(7_500)
+          await exercisePanelSizing(panels)
+          await panels.close()
+          const reveal = await browser.newPage({
+            viewport: { width: 1280, height: 900 },
+            reducedMotion: "reduce",
+          })
+          reveal.setDefaultTimeout(7_500)
+          await exerciseSourceReveal(reveal)
+          await reveal.close()
           const chat = await browser.newPage()
           chat.setDefaultTimeout(7_500)
           await exerciseChat(chat)

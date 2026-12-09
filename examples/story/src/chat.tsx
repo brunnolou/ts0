@@ -14,6 +14,7 @@ import {
   lastAssistantMessageIsCompleteWithToolCalls,
 } from "ai"
 import type { FileUIPart, UIMessage } from "ai"
+import { Check } from "pixelarticons/react/Check.js"
 import {
   lazy,
   Suspense,
@@ -42,7 +43,8 @@ import type { WriteTool } from "./story-tools"
 import { persist } from "./storage"
 
 const api = import.meta.env.DEV ? "/api/chat" : "/api/chat/"
-const repository = "https://github.com/brunnolou/ts0"
+const storySourceUrl =
+  "https://github.com/brunnolou/ts0/tree/main/examples/story"
 
 type WriteReview = { id: string; tool: WriteTool; proposal: StoryProposal }
 
@@ -211,19 +213,53 @@ function Sources({ parts }: { parts: UIMessage["parts"] }) {
 
 function ToolCall({
   name,
+  input,
   error,
   finished,
   reviewing,
 }: {
   name: string
+  input: unknown
   error: string | null
   finished: boolean
   reviewing: boolean
 }) {
   const failed = error !== null
   const [disclosure, setDisclosure] = useState({ failed, open: failed })
+  const hasParameters =
+    input !== undefined &&
+    !(
+      input !== null &&
+      typeof input === "object" &&
+      !Array.isArray(input) &&
+      Object.keys(input).length === 0
+    )
   if (disclosure.failed !== failed) {
     setDisclosure({ failed, open: failed })
+  }
+  const summary = (
+    <>
+      <code>{name}</code>
+      <span>
+        {failed
+          ? "Rejected"
+          : finished
+            ? "Done"
+            : reviewing
+              ? "Ready"
+              : "Running"}
+      </span>
+    </>
+  )
+  if (finished && !failed && !hasParameters) {
+    return (
+      <div className="tool-call">
+        <div className="tool-call-row">
+          {summary}
+          <Check className="tool-call-check" aria-hidden="true" />
+        </div>
+      </div>
+    )
   }
   return (
     <Collapsible
@@ -231,17 +267,8 @@ function ToolCall({
       open={disclosure.open}
       onOpenChange={(open) => setDisclosure({ failed, open })}
     >
-      <CollapsibleTrigger>
-        <code>{name}</code>
-        <span>
-          {failed
-            ? "Rejected"
-            : finished
-              ? "Done"
-              : reviewing
-                ? "Ready"
-                : "Running"}
-        </span>
+      <CollapsibleTrigger className="tool-call-row">
+        {summary}
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <p>
@@ -252,6 +279,14 @@ function ToolCall({
                 ? "The proposed change passed validation."
                 : "Waiting for tool input.")}
         </p>
+        {disclosure.open && hasParameters && (
+          <figure className="tool-parameters">
+            <figcaption>Parameters</figcaption>
+            <pre tabIndex={0}>
+              <code>{JSON.stringify(input, null, 2)}</code>
+            </pre>
+          </figure>
+        )}
       </CollapsiblePanel>
     </Collapsible>
   )
@@ -370,6 +405,11 @@ function Messages({
           <ToolCall
             key={part.toolCallId}
             name={name === "web_search" ? "Browse the web" : name}
+            input={
+              part.input === undefined && "rawInput" in part
+                ? part.rawInput
+                : part.input
+            }
             error={error}
             finished={finished}
             reviewing={part.toolCallId === reviewId}
@@ -667,7 +707,7 @@ function Chat({
         <h2>Story assistant</h2>
         <p>Ask for an edit to the story, charts, or data.</p>
         <p>
-          <a href={repository}>View the source on GitHub</a>
+          <a href={storySourceUrl}>View the source on GitHub</a>
         </p>
       </header>
       <div className="assistant-content" ref={scroll} aria-live="polite">

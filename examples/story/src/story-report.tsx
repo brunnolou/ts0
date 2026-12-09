@@ -21,7 +21,8 @@ import type { Story, StoryError, StorySnapshot } from "./story"
 import { markStoryTree } from "./story-changes"
 import type { StorySites } from "./story-changes"
 import { literalText } from "@ts0/ai/react"
-import { elementAt } from "./story-elements"
+import { elementAt, inspectionSpans } from "./story-elements"
+import type { SourceLine } from "./story-elements"
 import type { StoryDraft } from "./story-preview"
 import type { TextEdit } from "./text-edit"
 
@@ -244,6 +245,37 @@ function useStoryReport(
     }
   }, [frame, tree, components, changes, sourceOf, story, revision, report])
 
+  const findSource = useCallback(
+    (source: SourceLine, preferred?: string) => {
+      const nodes = previewNode.current?.querySelectorAll<
+        HTMLElement | SVGElement
+      >("[data-story-site]")
+      if (!nodes) {
+        return
+      }
+      let first
+      for (const node of nodes) {
+        const site = node.dataset.storySite!
+        const position = sites.get(site)?.position
+        const layer = position
+          ? inspectionSpans(position).findIndex(
+              (span) =>
+                span.module === source.module && span.line === source.line
+            )
+          : -1
+        if (position && layer >= 0 && node.getClientRects().length > 0) {
+          const match = { node, site, position, layer }
+          if (preferred === undefined || preferred === site) {
+            return match
+          }
+          first ??= match
+        }
+      }
+      return first
+    },
+    [sites]
+  )
+
   function hoverElement(element: HTMLElement | SVGElement | null) {
     if (hovered.current !== element) {
       hovered.current?.removeAttribute("data-story-hovered")
@@ -456,7 +488,12 @@ function useStoryReport(
       </div>
     </>
   )
-  return { report: reportElement, inspectedNode: selectedSite?.node }
+  return {
+    report: reportElement,
+    inspectedNode: selectedSite?.node,
+    sites,
+    findSource,
+  }
 }
 
 export { useStoryReport }

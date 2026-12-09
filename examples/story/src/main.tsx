@@ -1,9 +1,31 @@
 import "./configure-zod"
 import type { JsxElementSpan } from "@ts0/react"
-import { Button } from "@ui-sdk/react/button"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ui-sdk/react/alert-dialog"
+import { Button } from "@ui-sdk/react/button"
+import {
+  createResizableController,
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@ui-sdk/react/resizable"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
+import { Message } from "pixelarticons/react/Message.js"
+import { Redo } from "pixelarticons/react/Redo.js"
+import { Refresh } from "pixelarticons/react/Refresh.js"
+import { SquareDashedCursor } from "pixelarticons/react/SquareDashedCursor.js"
+import { Undo } from "pixelarticons/react/Undo.js"
+import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,11 +43,15 @@ import { errorText } from "./story"
 import type { Story, StoryError, StoryDirectResult, StoryResult } from "./story"
 import { changedSourceLines } from "./story-changes"
 import { elementAt, inspectElement, rebaseInspection } from "./story-elements"
+import type { SourceLine } from "./story-elements"
 import { createStoryPreview } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
 import { useStoryReport } from "./story-report"
 import { restore } from "./storage"
 import "./story.css"
+
+const narrowScreen = "(max-width: 760px)"
+const chatPanelId = "story-chat-panel"
 
 function Studio({
   story,
@@ -41,23 +67,29 @@ function Studio({
   const snapshot = useSyncExternalStore(story.subscribe, story.read)
   const draft = useSyncExternalStore(preview.subscribe, preview.read)
   const { fuelUsed, peakMemory, maxMemory } = snapshot.metrics
+  const [narrow, setNarrow] = useState(() => matchMedia(narrowScreen).matches)
+  const [studioLayout] = useState(createResizableController)
   const [chatVisible, setChatVisible] = useState(false)
   const [tab, setTab] = useState("preview")
   const [inspecting, setInspecting] = useState(false)
   const showInspector = inspecting && tab === "preview"
+  const [sourceToReveal, setSourceToReveal] = useState<
+    SourceLine & { revision: number }
+  >()
   const [editingText, setEditingText] = useState(false)
   const visibleDraft = editingText ? undefined : draft
   // Small screens hide Inspect and its source pane, so leave the mode there.
   useEffect(() => {
-    const narrow = matchMedia("(max-width: 760px)")
-    const leave = () => {
-      if (narrow.matches) {
+    const viewport = matchMedia(narrowScreen)
+    const updateViewport = () => {
+      setNarrow(viewport.matches)
+      if (viewport.matches) {
         setInspecting(false)
       }
     }
-    leave()
-    narrow.addEventListener("change", leave)
-    return () => narrow.removeEventListener("change", leave)
+    updateViewport()
+    viewport.addEventListener("change", updateViewport)
+    return () => viewport.removeEventListener("change", updateViewport)
   }, [])
   const [hovered, setHovered] = useState<{
     position: JsxElementSpan
@@ -71,6 +103,7 @@ function Studio({
     selectionDismissed?: boolean
   }>()
   const composer = useRef<HTMLTextAreaElement>(null)
+  const chatHandle = useRef<HTMLDivElement>(null)
   const [editFeedback, setEditFeedback] = useState<{
     revision: number
     result: { line: number; ms: number } | { error: StoryError }
@@ -225,7 +258,7 @@ function Studio({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [story])
 
-  const { report, inspectedNode } = useStoryReport(
+  const { report, inspectedNode, sites, findSource } = useStoryReport(
     story,
     snapshot,
     notice?.revision === revision ? notice.error : undefined,
@@ -243,18 +276,39 @@ function Studio({
       : undefined,
     visibleDraft
   )
+  const revealSource = useCallback(
+    (source: SourceLine) => {
+      setHovered(undefined)
+      setInspecting(true)
+      setTab("preview")
+      setSourceToReveal({ ...source, revision })
+    },
+    [revision]
+  )
+  const preferredSite = picked?.revision === revision ? picked.site : undefined
+  useLayoutEffect(() => {
+    if (!sourceToReveal) {
+      return
+    }
+    setSourceToReveal(undefined)
+    if (!showInspector || sourceToReveal.revision !== revision) {
+      return
+    }
+    const match = findSource(sourceToReveal, preferredSite)
+    if (match) {
+      const { node, ...target } = match
+      setPicked({ ...target, revision })
+      node.scrollIntoView({ block: "start", inline: "nearest" })
+    }
+  }, [sourceToReveal, showInspector, findSource, preferredSite, revision])
 
   return (
     <div className="studio" data-mobile-panel={chatVisible ? "chat" : "story"}>
       <header className="studio-header">
         <div className="studio-brand">
-          <img
-            className="studio-mark"
-            src={studioLogo}
-            width={40}
-            height={40}
-            alt="ts0"
-          />
+          <a className="studio-mark" href="/" aria-label="ts0 home">
+            <img src={studioLogo} width={40} height={40} alt="" />
+          </a>
           <span>Story Studio</span>
         </div>
         <div className="studio-header-actions">
@@ -266,37 +320,82 @@ function Studio({
           </Button>
         </div>
       </header>
-      <div className="studio-layout">
-        <Chat
-          story={story}
-          preview={preview}
-          initial={messages}
-          storage={storage}
-          selection={selection}
-          composerRef={composer}
-          editingText={editingText}
-          onSelectionClear={() =>
-            setPicked(
-              (current) => current && { ...current, selectionDismissed: true }
-            )
-          }
-          onRestore={(index) => void apply(story.restore(index))}
-          onViewPreview={
-            chatVisible || tab !== "preview"
-              ? () => {
-                  setTab("preview")
-                  setChatVisible(false)
-                }
-              : undefined
-          }
+      <Resizable
+        className="studio-layout"
+        autoSaveId="story-studio-layout"
+        controller={studioLayout}
+        orientation={narrow ? "vertical" : "horizontal"}
+        disabled={narrow}
+      >
+        <ResizablePanel
+          id={chatPanelId}
+          className="studio-panel studio-chat-panel"
+          defaultSize="320px"
+          minSize="240px"
+          maxSize="480px"
+          collapsible={!narrow}
+        >
+          <Chat
+            story={story}
+            preview={preview}
+            initial={messages}
+            storage={storage}
+            selection={selection}
+            composerRef={composer}
+            editingText={editingText}
+            onSelectionClear={() =>
+              setPicked(
+                (current) => current && { ...current, selectionDismissed: true }
+              )
+            }
+            onRestore={(index) => void apply(story.restore(index))}
+            onViewPreview={
+              chatVisible || tab !== "preview"
+                ? () => {
+                    setTab("preview")
+                    setChatVisible(false)
+                  }
+                : undefined
+            }
+          />
+        </ResizablePanel>
+        <ResizableHandle
+          ref={chatHandle}
+          className="studio-resize-handle"
+          aria-label="Resize chat"
+          title="Resize chat. Double-click to collapse or expand."
         />
-        <main className="story-workspace">
-          <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
+        <ResizablePanel
+          id="story-workspace-panel"
+          className="studio-panel story-workspace"
+          minSize="520px"
+          render={<main />}
+        >
+          <Tabs
+            className="workspace-tabs"
+            value={tab}
+            onValueChange={(value) => setTab(String(value))}
+          >
             <div className="workspace-toolbar">
-              <TabsList aria-label="Story workspace">
-                <TabsTab value="preview">Preview</TabsTab>
-                <TabsTab value="source">Source</TabsTab>
-              </TabsList>
+              <div className="workspace-navigation">
+                <Button
+                  className="studio-icon-button chat-reopen-button"
+                  aria-label="Open chat"
+                  aria-controls={chatPanelId}
+                  title="Open chat"
+                  onClick={() => {
+                    if (studioLayout.expand(chatPanelId)) {
+                      chatHandle.current?.focus({ preventScroll: true })
+                    }
+                  }}
+                >
+                  <Message aria-hidden="true" />
+                </Button>
+                <TabsList aria-label="Story workspace">
+                  <TabsTab value="preview">Preview</TabsTab>
+                  <TabsTab value="source">Source</TabsTab>
+                </TabsList>
+              </div>
               <div className="workspace-actions">
                 {visibleDraft ? (
                   <span className="render-status stream-status" role="status">
@@ -318,22 +417,30 @@ function Studio({
                 )}
                 <span className="history-actions">
                   <Button
+                    className="studio-icon-button"
+                    aria-label="Undo"
+                    title="Undo"
                     aria-keyshortcuts="Meta+Z Control+Z"
                     disabled={history.at === 0}
                     onClick={() => void apply(story.undo())}
                   >
-                    Undo
+                    <Undo aria-hidden="true" />
                   </Button>
                   <Button
+                    className="studio-icon-button"
+                    aria-label="Redo"
+                    title="Redo"
                     aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"
                     disabled={history.at === history.revisions.length - 1}
                     onClick={() => void apply(story.redo())}
                   >
-                    Redo
+                    <Redo aria-hidden="true" />
                   </Button>
                 </span>
                 <Button
-                  className="inspect-button"
+                  className="studio-icon-button inspect-button"
+                  aria-label="Inspect"
+                  title="Inspect"
                   aria-pressed={showInspector}
                   aria-controls={showInspector ? "story-inspector" : undefined}
                   onClick={() => {
@@ -342,22 +449,46 @@ function Studio({
                     setTab("preview")
                   }}
                 >
-                  Inspect
+                  <SquareDashedCursor aria-hidden="true" />
                 </Button>
                 <ShareStory snapshot={snapshot} />
-                <Button
-                  className="reset-button"
-                  onClick={() => void apply(story.reset())}
-                >
-                  Reset
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger
+                    className="studio-icon-button"
+                    aria-label="Reset"
+                    title="Reset story"
+                  >
+                    <Refresh aria-hidden="true" />
+                  </AlertDialogTrigger>
+                  <AlertDialogBackdrop />
+                  <AlertDialogContent>
+                    <AlertDialogTitle>Reset this story?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This restores the original report and filters. You can
+                      undo the reset.
+                    </AlertDialogDescription>
+                    <div className="story-dialog-actions">
+                      <AlertDialogClose>Cancel</AlertDialogClose>
+                      <AlertDialogClose
+                        data-variant="destructive"
+                        action={() => apply(story.reset())}
+                      >
+                        Reset story
+                      </AlertDialogClose>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </div>
-            <div
+            <Resizable
               className="workspace-body"
-              data-inspecting={showInspector ? "" : undefined}
+              autoSaveId="story-studio-workspace"
             >
-              <div className="workspace-canvas">
+              <ResizablePanel
+                id="story-preview-panel"
+                className="studio-panel workspace-canvas"
+                minSize="240px"
+              >
                 <TabsPanel className="preview-panel" value="preview">
                   {report}
                 </TabsPanel>
@@ -365,82 +496,98 @@ function Studio({
                   <SourceView
                     snapshot={snapshot}
                     changed={changed}
+                    sites={sites}
+                    onReveal={narrow ? undefined : revealSource}
                     onWrite={(module, base, next) =>
                       story.writeFile(module, base, next)
                     }
                     disabled={visibleDraft !== undefined}
                   />
                 </TabsPanel>
-              </div>
+              </ResizablePanel>
               {showInspector && (
-                <aside
-                  id="story-inspector"
-                  className="workspace-inspector"
-                  aria-label="Inspector"
-                >
-                  {inspection && active && (
-                    <ElementInspector
-                      targets={inspection.targets}
-                      active={active}
-                      node={inspectedNode}
-                      onSelect={(layer) => {
-                        setHovered(undefined)
-                        if (layer !== activeLayer) {
+                <>
+                  <ResizableHandle
+                    className="studio-resize-handle"
+                    aria-label="Resize inspector"
+                  />
+                  <ResizablePanel
+                    id="story-inspector"
+                    className="studio-panel workspace-inspector"
+                    defaultSize="320px"
+                    minSize="240px"
+                    maxSize="520px"
+                    render={<aside aria-label="Inspector" />}
+                  >
+                    {inspection && active && (
+                      <ElementInspector
+                        targets={inspection.targets}
+                        active={active}
+                        node={inspectedNode}
+                        onSelect={(layer) => {
+                          setHovered(undefined)
+                          if (layer !== activeLayer) {
+                            setPicked(
+                              (current) =>
+                                current && {
+                                  ...current,
+                                  layer,
+                                  selectionDismissed: false,
+                                }
+                            )
+                          }
+                        }}
+                        onEdit={(update) =>
+                          void applyDirect(active.position, () =>
+                            story.editSource(
+                              revision,
+                              active.position.module,
+                              update
+                            )
+                          )
+                        }
+                        onAsk={() => {
                           setPicked(
                             (current) =>
                               current && {
                                 ...current,
-                                layer,
                                 selectionDismissed: false,
                               }
                           )
-                        }
-                      }}
-                      onEdit={(update) =>
-                        void applyDirect(active.position, () =>
-                          story.editSource(
-                            revision,
-                            active.position.module,
-                            update
-                          )
-                        )
+                          composer.current?.focus()
+                        }}
+                      />
+                    )}
+                    {editFeedback?.revision === revision &&
+                      ("error" in editFeedback.result ? (
+                        <p className="inline-error" role="alert">
+                          {errorText(editFeedback.result.error)}
+                        </p>
+                      ) : (
+                        <p className="inspector-latency" role="status">
+                          Updated line {editFeedback.result.line} in{" "}
+                          {editFeedback.result.ms.toFixed(1)} ms · 0 LLM calls
+                        </p>
+                      ))}
+                    <SourceView
+                      snapshot={snapshot}
+                      changed={changed}
+                      sites={sites}
+                      onReveal={revealSource}
+                      hover={hoverRange}
+                      follow={follow}
+                      onWrite={(module, base, next) =>
+                        story.writeFile(module, base, next)
                       }
-                      onAsk={() => {
-                        setPicked(
-                          (current) =>
-                            current && { ...current, selectionDismissed: false }
-                        )
-                        composer.current?.focus()
-                      }}
+                      disabled={visibleDraft !== undefined}
                     />
-                  )}
-                  {editFeedback?.revision === revision &&
-                    ("error" in editFeedback.result ? (
-                      <p className="inline-error" role="alert">
-                        {errorText(editFeedback.result.error)}
-                      </p>
-                    ) : (
-                      <p className="inspector-latency" role="status">
-                        Updated line {editFeedback.result.line} in{" "}
-                        {editFeedback.result.ms.toFixed(1)} ms · 0 LLM calls
-                      </p>
-                    ))}
-                  <SourceView
-                    snapshot={snapshot}
-                    changed={changed}
-                    hover={hoverRange}
-                    follow={follow}
-                    onWrite={(module, base, next) =>
-                      story.writeFile(module, base, next)
-                    }
-                    disabled={visibleDraft !== undefined}
-                  />
-                </aside>
+                  </ResizablePanel>
+                </>
               )}
-            </div>
+            </Resizable>
           </Tabs>
-        </main>
-      </div>
+        </ResizablePanel>
+      </Resizable>
     </div>
   )
 }
