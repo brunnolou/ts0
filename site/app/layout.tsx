@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { GeistSans } from "geist/font/sans"
 import { GeistPixelSquare } from "geist/font/pixel/square"
 import { Analytics } from "@vercel/analytics/next"
+import { SpeedInsights } from "@vercel/speed-insights/next"
 import "./globals.css"
 import { socialImage } from "./social-image"
 
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       >
         {children}
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   )
