@@ -1282,7 +1282,7 @@ try {
     await systemDark
       .locator("#react-controls pre")
       .evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(246, 246, 246)"
+    "rgb(46, 52, 64)"
   )
   assert.equal(
     await systemDark.locator(lastSnippet).first().textContent(),
@@ -1293,7 +1293,7 @@ try {
       .locator(lastSnippet)
       .first()
       .evaluate((el) => getComputedStyle(el).color),
-    "rgb(88, 118, 157)"
+    "rgb(129, 161, 193)"
   )
 
   const savedDark = await browser.newPage({
@@ -1316,6 +1316,13 @@ try {
       .locator("body")
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(24, 26, 32)"
+  )
+  const savedHostCode = savedDark.locator("#view pre.host-code")
+  await savedDark.locator("#view summary", { hasText: "Host code" }).click()
+  assert(await savedHostCode.isVisible())
+  assert.equal(
+    await savedHostCode.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(46, 52, 64)"
   )
   await page.evaluate(() => document.fonts.ready)
   const header = page.getByRole("banner")
@@ -1355,6 +1362,19 @@ try {
     .waitFor()
   await page.goto("https://ts0.test/docs/")
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
+  assert.equal(
+    await page
+      .locator("#react-controls pre")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(246, 246, 246)"
+  )
+  assert.equal(
+    await page
+      .locator(lastSnippet)
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(88, 118, 157)"
+  )
   assert.equal(
     await page
       .getByRole("link", { name: "@ts0/ui-sdk", exact: true })
