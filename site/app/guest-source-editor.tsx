@@ -2,108 +2,213 @@
 
 import { Button } from "@ui-sdk/react/button"
 import { Textarea } from "@ui-sdk/react/textarea"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { HighlightLine, type ColorRange } from "./highlight"
+import { guestSyntaxLines } from "./syntax"
 
 const editorButton =
-  "h-auto min-h-9 rounded-none border px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-const secondaryButton = `${editorButton} border-[#8b929f] bg-transparent text-[#eceef4] hover:border-brand hover:bg-white/10`
+  "h-auto min-h-8 rounded-none border border-white/35 bg-transparent px-2 py-1 text-xs font-medium text-[#eceef4] hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
 
 function GuestSourceEditor({
   file,
   source,
   original,
+  lines,
+  markdown = false,
   header,
+  viewportClassName,
+  stream,
+  activeLine,
+  inspected,
   onRun,
-  children,
 }: {
   file: string
   source: string
   original: string
+  lines?: ColorRange[][]
+  markdown?: boolean
   header?: ReactNode
+  viewportClassName?: string
+  stream?: { text: string; compiledThrough?: number; hidden: boolean }
+  activeLine?: number
+  inspected?: { line: number; endLine: number }
   onRun: (source: string) => boolean | void
-  children: ReactNode
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const [draft, setDraft] = useState<{ base: string; text: string }>()
   const editor = useRef<HTMLTextAreaElement>(null)
-  const editing = draft !== null
+  const paint = useRef<HTMLDivElement>(null)
+  const draftText = draft?.base === source ? draft.text : undefined
+  const value = draftText ?? source
+  const ranges = useMemo(
+    () =>
+      value === source && lines ? lines : guestSyntaxLines(value, markdown),
+    [value, source, lines, markdown]
+  )
+  const streaming = draftText === undefined ? stream : undefined
+  const visible = (streaming?.text ?? value).split("\n")
+  const rows = value.split("\n")
+  const restingLines = original.split("\n").length
 
-  useEffect(() => {
-    if (editing) {
-      editor.current?.focus()
+  function syncScroll(input: HTMLTextAreaElement) {
+    if (paint.current) {
+      paint.current.scrollTop = input.scrollTop
+      paint.current.scrollLeft = input.scrollLeft
     }
-  }, [editing])
-
-  function close() {
-    setDraft(null)
-    trigger.current?.focus()
   }
 
+  useLayoutEffect(() => {
+    const input = editor.current
+    if (!input) {
+      return
+    }
+    if (
+      streaming?.compiledThrough !== undefined &&
+      streaming.text.length < source.length &&
+      document.activeElement !== input
+    ) {
+      const row = paint.current?.querySelector<HTMLElement>(
+        `li[data-source-line="${visible.length}"]`
+      )
+      if (row) {
+        const bottom = row.offsetTop + row.offsetHeight * 2
+        if (bottom > input.scrollTop + input.clientHeight) {
+          input.scrollTop = bottom - input.clientHeight
+        } else if (row.offsetTop < input.scrollTop) {
+          input.scrollTop = row.offsetTop
+        }
+      }
+    }
+    syncScroll(input)
+  }, [
+    streaming?.compiledThrough,
+    streaming?.text,
+    visible.length,
+    source.length,
+    value,
+  ])
+
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-2 sm:px-6">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-          {header}
+    <form
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (onRun(value) !== false) {
+          setDraft(undefined)
+        }
+      }}
+    >
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-2 sm:px-6">
+        {header ? (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+            {header}
+          </div>
+        ) : null}
+        <div className="ml-auto flex gap-2 [@media(scripting:none)]:invisible">
+          <Button
+            type="button"
+            aria-label={`Restore original · ${file}`}
+            className={editorButton}
+            onClick={() => {
+              setDraft({ base: source, text: original })
+              editor.current?.focus({ preventScroll: true })
+            }}
+          >
+            Restore
+          </Button>
+          <Button
+            type="submit"
+            aria-label={`Run code · ${file}`}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            title="Run code (Ctrl/⌘ + Enter)"
+            className={editorButton}
+          >
+            Run
+          </Button>
         </div>
-        <Button
-          ref={trigger}
-          type="button"
-          aria-label={`${editing ? "Cancel editing" : "Edit source"} · ${file}`}
-          aria-expanded={editing}
-          className={secondaryButton}
-          onClick={() => (editing ? close() : setDraft(source))}
-        >
-          {editing ? "Cancel" : "Edit source"}
-        </Button>
       </div>
-      {draft === null ? (
-        children
-      ) : (
-        <form
-          className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:px-6"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (onRun(draft) !== false) {
-              close()
+      <div
+        className={`relative min-w-0 overflow-hidden font-mono text-base leading-6 [--code-gutter:2rem] [--code-pad:1rem] sm:text-[13px] sm:[--code-pad:1.5rem] [tab-size:4] [font-variant-ligatures:none] ${viewportClassName ?? ""}`}
+      >
+        <div aria-hidden="true" className="invisible whitespace-pre py-3">
+          {"\n".repeat(restingLines - 1)}
+          {"\u200b"}
+        </div>
+        <div
+          ref={paint}
+          aria-label="Guest source"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-auto [scrollbar-color:transparent_transparent]"
+        >
+          <ol className="m-0 list-none py-3">
+            {rows.map((_, index) => {
+              const line = index + 1
+              const running = activeLine === line
+              const highlighted =
+                inspected && line >= inspected.line && line <= inspected.endLine
+              const compiledThrough = streaming?.compiledThrough
+              const compiled =
+                compiledThrough !== undefined && line <= compiledThrough
+              return (
+                <li
+                  key={index}
+                  data-source-line={line}
+                  data-active-line={running || highlighted || undefined}
+                  className={`flex min-h-6 w-max min-w-full px-(--code-pad) ${running || highlighted ? "bg-brand/15" : ""}`}
+                >
+                  <span
+                    className={`inline-flex w-(--code-gutter) shrink-0 justify-end pr-3 text-right ${compiled || highlighted ? "text-brand" : "text-[#a2a9b8]"}`}
+                  >
+                    {running ? (
+                      <span className="size-3 self-center rounded-full border border-brand border-r-transparent motion-safe:animate-spin" />
+                    ) : (
+                      line
+                    )}
+                  </span>
+                  <code
+                    className={`whitespace-pre [font:inherit] ${compiledThrough !== undefined && !compiled ? "opacity-55" : ""} ${streaming?.hidden ? "[@media(scripting:enabled)_and_(prefers-reduced-motion:no-preference)]:invisible" : ""}`}
+                  >
+                    <HighlightLine
+                      text={visible[index] ?? ""}
+                      ranges={ranges[index] ?? []}
+                    />
+                  </code>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+        <Textarea
+          ref={editor}
+          aria-label={`Guest source · ${file}`}
+          value={value}
+          onValueChange={(text) => setDraft({ base: source, text })}
+          onScroll={(event) => syncScroll(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              !event.nativeEvent.isComposing &&
+              draftText !== undefined
+            ) {
+              event.preventDefault()
+              setDraft(undefined)
             }
           }}
-        >
-          <Textarea
-            ref={editor}
-            aria-label={`Guest source · ${file}`}
-            value={draft}
-            onValueChange={setDraft}
-            submitShortcut="mod+enter"
-            autoCapitalize="off"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={65_536}
-            wrap="off"
-            rows={Math.min(14, Math.max(6, source.split("\n").length))}
-            className="block h-auto w-full max-w-none resize-y rounded-none border border-[#8b929f] bg-[#16181e] px-3 py-2 font-mono text-base leading-6 text-[#eceef4] caret-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:text-[13px]"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              aria-label={`Run code · ${file}`}
-              className={`${editorButton} border-brand bg-brand text-brand-ink hover:bg-brand/85`}
-            >
-              Run code
-            </Button>
-            {draft !== original && (
-              <Button
-                type="button"
-                aria-label={`Restore original · ${file}`}
-                className={secondaryButton}
-                onClick={() => setDraft(original)}
-              >
-                Restore original
-              </Button>
-            )}
-          </div>
-        </form>
-      )}
-    </>
+          submitShortcut="mod+enter"
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={65_536}
+          wrap="off"
+          className="absolute inset-0 block size-full min-h-0 max-w-none resize-none overflow-auto rounded-none border-0 bg-transparent py-3 pr-(--code-pad) pl-[calc(var(--code-pad)+var(--code-gutter))] text-transparent caret-brand shadow-none outline-none! [font:inherit] [font-variant-ligatures:inherit] [tab-size:inherit] [-webkit-text-fill-color:transparent] selection:bg-brand/30 selection:text-transparent [@media(scripting:none)]:invisible"
+        />
+      </div>
+    </form>
   )
 }
 

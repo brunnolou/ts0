@@ -774,15 +774,11 @@ async function verifyComparisons(page) {
 }
 
 async function verifyGuestEditing(page) {
-  async function edit(scope) {
-    await scope.getByRole("button", { name: /^Edit source/ }).click()
-    const textbox = scope.getByRole("textbox", { name: /^Guest source/ })
-    assert(await textbox.evaluate((el) => el === document.activeElement))
-    return textbox
-  }
+  const editor = (scope) =>
+    scope.getByRole("textbox", { name: /^Guest source/ })
 
   async function run(scope, update) {
-    const textbox = await edit(scope)
+    const textbox = editor(scope)
     const source = await textbox.inputValue()
     const next = update(source)
     assert.notEqual(source, next)
@@ -792,22 +788,64 @@ async function verifyGuestEditing(page) {
 
   await page.goto("https://ts0.test/")
   const sort = page.locator("#sort")
-  const code = await edit(sort)
+  const code = editor(sort)
+  const painted = sort.locator('[aria-label="Guest source"]')
+  const readLayout = () =>
+    code.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const { color, backgroundColor, fontFamily, fontSize, lineHeight } =
+        getComputedStyle(el)
+      return {
+        x: x + scrollX,
+        y: y + scrollY,
+        width,
+        height,
+        color,
+        backgroundColor,
+        fontFamily,
+        fontSize,
+        lineHeight,
+      }
+    })
+  await code.scrollIntoViewIfNeeded()
+  const layout = await readLayout()
+  const initialSource = await code.inputValue()
+  const keyword = painted.locator("code span").first()
+  const keywordColor = await keyword.evaluate(
+    (el) => getComputedStyle(el).color
+  )
+  await code.click()
+  assert(await code.evaluate((el) => el === document.activeElement))
+  assert.deepEqual(await readLayout(), layout)
+  await code.fill(initialSource + "\n".repeat(12) + "// inline draft")
+  assert.equal(
+    await keyword.evaluate((el) => getComputedStyle(el).color),
+    keywordColor
+  )
+  assert.deepEqual(await readLayout(), layout)
+  await painted.getByText("// inline draft", { exact: true }).waitFor()
+  await code.press("ControlOrMeta+End")
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#sort textarea")
+    const highlight = document.querySelector(
+      '#sort [aria-label="Guest source"]'
+    )
+    return input.scrollTop > 0 && input.scrollTop === highlight.scrollTop
+  })
+  await code.press("Escape")
+  assert.equal(await code.inputValue(), initialSource)
   await code.fill("export const prioritize =")
   await code.press("ControlOrMeta+Enter")
   await sort.getByRole("alert").waitFor()
-  const corrected = await edit(sort)
-  assert.equal(await corrected.inputValue(), "export const prioritize =")
-  await corrected.fill("export const prioritize = (rows) => rows.slice(0, 1)")
+  assert.equal(await code.inputValue(), "export const prioritize =")
+  await code.fill("export const prioritize = (rows) => rows.slice(0, 1)")
   await sort.getByRole("button", { name: /^Run code/ }).click()
   const queue = sort.getByRole("table", { name: "Account queue" })
   await queue.getByText("Orbit Studio").waitFor({ state: "hidden" })
   assert.equal(await queue.getByRole("row").count(), 2)
-  const discarded = await edit(sort)
-  await discarded.fill("unused draft")
-  await sort.getByRole("button", { name: /^Cancel editing/ }).click()
-  const restored = await edit(sort)
-  assert((await restored.inputValue()).includes("rows.slice"))
+  await code.fill("unused draft")
+  await code.press("Escape")
+  assert((await code.inputValue()).includes("rows.slice"))
   await sort.getByRole("button", { name: /^Restore original/ }).click()
   await sort.getByRole("button", { name: /^Run code/ }).click()
   await queue.getByText("Orbit Studio").waitFor()
@@ -875,8 +913,7 @@ async function verifyGuestEditing(page) {
     [/Priority Queue/, "priorities", '"Priority"', '"Guest priorities"'],
   ]) {
     await tabs.getByRole("tab", { name: tab }).click()
-    const editor = page.getByRole("tabpanel")
-    await run(editor, (source) => source.replace(from, to))
+    await run(page.getByRole("tabpanel"), (source) => source.replace(from, to))
     const output = page.locator(`[data-ui-sdk-preview="${file}"]`)
     const edited = to.startsWith('"')
       ? output.getByLabel(to.slice(1, -1), { exact: true })

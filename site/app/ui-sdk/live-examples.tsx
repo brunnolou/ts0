@@ -7,9 +7,9 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { Code } from "pixelarticons/react/Code.js"
 import { Refresh } from "pixelarticons/react/Refresh.js"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { BrandText } from "../brand"
-import { Highlight, HighlightLine } from "../highlight"
+import { Highlight } from "../highlight"
 import { GuestSourceEditor } from "../guest-source-editor"
 import { syntaxLines } from "../syntax"
 import { priorities, rating, seats } from "./example-sources"
@@ -85,10 +85,6 @@ function ExampleSession({
   onSourceChange: (source: string) => void
 }) {
   const example = examples[id]
-  const sourceLines = useMemo(
-    () => (source === example.source ? lines[id] : syntaxLines(source)),
-    [source, example.source, id]
-  )
   const [revision, setRevision] = useState(0)
   const [compiled, setCompiled] = useState<CompiledUiSdkView>()
   const [issue, setIssue] = useState("")
@@ -219,6 +215,8 @@ function ExampleSession({
                       file={example.file}
                       source={source}
                       original={example.source}
+                      lines={source === example.source ? lines[id] : undefined}
+                      viewportClassName="h-68 sm:h-84"
                       onRun={(next) => {
                         reset()
                         onSourceChange(next)
@@ -234,36 +232,7 @@ function ExampleSession({
                           </span>
                         </>
                       }
-                    >
-                      <pre
-                        tabIndex={0}
-                        aria-label="Guest source"
-                        className="h-68 overflow-auto py-3 text-xs leading-6 sm:h-84 sm:text-[13px]"
-                      >
-                        <code>
-                          {source.split("\n").map((line, index) => (
-                            <span
-                              key={index}
-                              className="flex min-w-max gap-3 px-4 sm:px-6"
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="w-5 shrink-0 text-right text-[#a2a9b8]"
-                              >
-                                {index + 1}
-                              </span>
-                              <span className="whitespace-pre">
-                                <HighlightLine
-                                  text={line}
-                                  ranges={sourceLines[index] ?? []}
-                                />
-                              </span>
-                              {"\n"}
-                            </span>
-                          ))}
-                        </code>
-                      </pre>
-                    </GuestSourceEditor>
+                    />
                     <details className="border-t border-white/15 px-4 py-3 sm:px-6">
                       <summary className="w-fit cursor-pointer text-xs text-[#d3d8e6]">
                         Host code

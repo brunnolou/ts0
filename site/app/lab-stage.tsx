@@ -4,16 +4,14 @@ import { BrandText } from "./brand"
 import {
   useEffect,
   useEffectEvent,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react"
 import type { LabExample } from "./examples"
 import { RestartButton } from "./controls"
-import { Highlight, HighlightLine } from "./highlight"
+import { Highlight } from "./highlight"
 import { GuestSourceEditor } from "./guest-source-editor"
-import { guestSyntaxLines } from "./syntax"
 import { Code } from "pixelarticons/react/Code.js"
 
 function delay(ms: number, signal: AbortSignal) {
@@ -139,9 +137,8 @@ function Stage({
   children: ReactNode
 }) {
   const stage = useRef<HTMLDivElement>(null)
-  const code = useRef<HTMLDivElement>(null)
   const [source, setSource] = useState(example.source)
-  const [replay, setReplay] = useState(0)
+  const [replay, setReplay] = useState<{ manual: boolean } | null>(null)
   const [promptLength, setPromptLength] = useState(0)
   const [text, setText] = useState<string | null>(null)
   const [current, line] = useState(0)
@@ -150,16 +147,11 @@ function Stage({
   const durable = example.id === "durable"
   const streaming = example.id === "react" || example.id === "view"
   const edited = source !== example.source
-  const sourceLines = useMemo(
-    () =>
-      edited
-        ? guestSyntaxLines(source, example.id === "react")
-        : example.sourceLines,
-    [edited, source, example.id, example.sourceLines]
-  )
   const play = useEffectEvent(async (signal: AbortSignal) => {
     const instant =
-      edited || matchMedia("(prefers-reduced-motion: reduce)").matches
+      replay?.manual ||
+      edited ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
     reset?.()
     setPromptLength(instant ? example.prompt.length : 0)
     setText(streaming && !instant ? "" : source)
@@ -280,29 +272,9 @@ function Stage({
       active.abort()
     }
   }, [replay])
-  useEffect(() => {
-    const box = code.current
-    if (settled === undefined || !box || text === null) {
-      return
-    }
-    if (text.length >= source.length) {
-      return
-    }
-    const row = box.children[text.split("\n").length - 1]
-    if (!(row instanceof HTMLElement)) {
-      return
-    }
-    const bottom = row.offsetTop + 2 * row.offsetHeight
-    if (bottom > box.scrollTop + box.clientHeight) {
-      box.scrollTop = bottom - box.clientHeight
-    } else if (row.offsetTop < box.scrollTop) {
-      box.scrollTop = row.offsetTop
-    }
-  }, [text, settled, source.length])
-
-  const visibleLines = (text ?? source).split("\n")
   let lineEnd = -1
-  const settledLines = source.split("\n").map((row) => {
+  const rows = source.split("\n")
+  const settledLines = rows.map((row) => {
     lineEnd += row.length + 1
     return settled !== undefined && lineEnd <= settled
   })
@@ -327,7 +299,7 @@ function Stage({
         </div>{" "}
         <RestartButton
           label="Restart example"
-          onClick={() => setReplay((n) => n + 1)}
+          onClick={() => setReplay({ manual: false })}
         />
       </div>
       <div className="grid items-stretch @min-[46rem]/example:grid-cols-[1.03fr_1fr]">
@@ -336,9 +308,30 @@ function Stage({
             file={example.file}
             source={source}
             original={example.source}
+            lines={edited ? undefined : example.sourceLines}
+            markdown={example.id === "react"}
+            activeLine={current}
+            stream={
+              streaming
+                ? {
+                    text: text ?? source,
+                    hidden: text === null,
+                    compiledThrough:
+                      settled === undefined || replay?.manual
+                        ? undefined
+                        : settledCount,
+                  }
+                : undefined
+            }
+            viewportClassName={
+              settled === undefined
+                ? undefined
+                : "max-h-[28rem] @min-[46rem]/example:max-h-[38rem]"
+            }
             onRun={(next) => {
               setSource(next)
-              setReplay((n) => n + 1)
+              setText(next)
+              setReplay({ manual: true })
             }}
             header={
               <>
@@ -358,7 +351,7 @@ function Stage({
                         aria-hidden="true"
                         className="invisible col-start-1 row-start-1"
                       >
-                        Compiled through line {sourceLines.length}
+                        Compiled through line {rows.length}
                       </span>
                       <span className="col-start-1 row-start-1 tabular-nums">
                         {settledCount
@@ -370,44 +363,7 @@ function Stage({
                 </span>
               </>
             }
-          >
-            <div
-              ref={code}
-              className={`min-w-0 flex-1 overflow-x-auto py-4 font-mono text-[12px] leading-6 sm:text-[13px] ${settled === undefined && !edited ? "" : "relative max-h-[28rem] overflow-y-auto @min-[46rem]/example:max-h-[38rem]"}`}
-              aria-label="Guest source"
-            >
-              {settledLines.map((compiled, i) => {
-                const active = current === i + 1
-                const arriving = settled !== undefined && !compiled
-                return (
-                  <div
-                    key={i}
-                    data-active-line={active || undefined}
-                    className={`flex min-h-6 min-w-max items-baseline gap-3 px-4 sm:px-6 ${active ? "bg-brand/15" : ""}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`inline-flex w-4 shrink-0 justify-end text-right ${compiled ? "text-brand" : "text-[#a2a9b8]"}`}
-                    >
-                      {active ? (
-                        <span className="size-3 self-center rounded-full border border-brand border-r-transparent motion-safe:animate-spin" />
-                      ) : (
-                        i + 1
-                      )}
-                    </span>
-                    <code
-                      className={`whitespace-pre ${text === null && streaming ? hideDuringTyping : ""} ${arriving ? "opacity-55" : ""}`}
-                    >
-                      <HighlightLine
-                        text={visibleLines[i] ?? ""}
-                        ranges={sourceLines[i] ?? []}
-                      />
-                    </code>
-                  </div>
-                )
-              })}
-            </div>
-          </GuestSourceEditor>
+          />
           {"host" in example ? (
             <details className="border-t border-white/15 px-4 py-3 sm:px-6">
               <summary className="w-fit cursor-pointer text-xs text-[#d3d8e6]">

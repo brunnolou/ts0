@@ -34,11 +34,9 @@ import { Toggle } from "@ui-sdk/react/toggle"
 import { BrandText } from "./brand"
 import { RestartButton } from "./controls"
 import { sectionModuleSource, type LabExample } from "./examples"
-import { HighlightLine } from "./highlight"
 import { GuestSourceEditor } from "./guest-source-editor"
 import { Link } from "pixelarticons/react/Link.js"
 import { control, duration, panel } from "./lab-stage"
-import { syntaxLines } from "./syntax"
 
 const sectionModule = "lib:section"
 const sectionTones = ["subtle", "bordered", "accent"] as const
@@ -482,41 +480,6 @@ function EditControls({
   )
 }
 
-function SourceLines({
-  source,
-  active,
-}: {
-  source: string
-  active?: JsxElement
-}) {
-  const ranges = syntaxLines(source)
-  return (
-    <ol className="m-0 list-none py-3 font-mono text-xs leading-5">
-      {source.split("\n").map((line, index) => {
-        const highlighted =
-          active && index + 1 >= active.line && index + 1 <= active.endLine
-        return (
-          <li
-            key={index}
-            data-active-line={highlighted || undefined}
-            className={`flex min-h-5 gap-3 px-4 sm:px-6 ${highlighted ? "bg-brand/15" : ""}`}
-          >
-            <span
-              aria-hidden="true"
-              className={`w-4 shrink-0 text-right ${highlighted ? "font-bold text-brand" : "text-[#a2a9b8]"}`}
-            >
-              {index + 1}
-            </span>
-            <code className="min-w-0 wrap-anywhere whitespace-pre-wrap">
-              <HighlightLine text={line} ranges={ranges[index] ?? []} />
-            </code>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 const sourceTab =
   "flex h-auto min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 border-b-2 border-transparent px-4 py-2.5 text-left text-xs text-[#c2c7d4] hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand data-selected:border-brand data-selected:text-brand sm:flex-none sm:px-6"
 const previewStyle =
@@ -734,17 +697,14 @@ function HybridEditDemo({ example }: { example: LabExample }) {
                 file={fileName(id)}
                 source={revision.sources[id]}
                 original={id === "page" ? example.source : sectionModuleSource}
+                inspected={
+                  sourceHighlight?.file === id
+                    ? sourceHighlight.element
+                    : undefined
+                }
+                viewportClassName="max-h-[28rem]"
                 onRun={(source) => runSource(id, source)}
-              >
-                <SourceLines
-                  source={revision.sources[id]}
-                  active={
-                    sourceHighlight?.file === id
-                      ? sourceHighlight.element
-                      : undefined
-                  }
-                />
-              </GuestSourceEditor>
+              />
             </TabsPanel>
           ))}
         </Tabs>
