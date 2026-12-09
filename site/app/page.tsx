@@ -32,7 +32,7 @@ function ClaimNote({
         <TooltipTrigger
           render={<a href="#safety" />}
           aria-label={`Why it’s safe: ${label}`}
-          className="inline-flex h-6 min-w-6 items-center justify-center text-accent underline underline-offset-2 hover:text-ink"
+          className="inline-flex h-6 min-w-6 items-center justify-center border-0 bg-transparent p-0 text-accent underline underline-offset-2 shadow-none hover:bg-transparent hover:text-ink"
         >
           *
         </TooltipTrigger>
