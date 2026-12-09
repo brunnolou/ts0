@@ -22,12 +22,12 @@ const checks = [
       "310 guest escape attempts and 50 hostile host inputs run on every test pass, verifying that host prototypes stay untouched.",
   },
   {
-    value: 2800,
-    unit: "/ run",
+    value: 25_000,
+    unit: "generated programs",
     duration: 950,
     title: "Seeded fuzzing",
     description:
-      "Generated guest programs exercise dangerous names, coercions and boundary shapes across fixed seeds, scaled to 161,000 in review.",
+      "The December 7 review found no host escapes. The default test suite generates 2,800 programs per run.",
   },
   {
     value: 3,
@@ -132,9 +132,8 @@ function Safety() {
               Security testing &amp; reviews
             </h3>
             <p className="mt-2 max-w-[66ch] text-sm leading-relaxed text-muted">
-              Agent-run reviews found 0 Critical issues. All High and Medium
-              findings are fixed, and the 8 Low findings remain open.{" "}
-              <BrandText /> has not had an external audit.
+              Agent-run reviews found 0 Critical issues. All findings have been
+              addressed. <BrandText /> has not had an external audit.
             </p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">

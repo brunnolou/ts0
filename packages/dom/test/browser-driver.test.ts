@@ -19,6 +19,7 @@ function makeMockElement(tagName = "DIV") {
   let scrollCalls = 0
 
   const el = {
+    localName: tagName.toLowerCase(),
     tagName,
     clientLeft: 2,
     clientTop: 1,
@@ -103,6 +104,24 @@ function makeMockElement(tagName = "DIV") {
   }
   return el
 }
+
+it.each(["STYLE", "SCRIPT"])("refuses a writable %s attachment", (tag) => {
+  const driver = createBrowserDriver()
+  const scope = createDomScope(driver, {
+    slots: { content: { text: true } },
+    validateState: (value) => value as Data,
+    validateEffect: (value) => value as Data,
+  })
+  const node = makeMockElement(tag) as unknown as HTMLElement
+  expect(() => scope.attach("content", node, { write: true })).toThrow(
+    expect.objectContaining({
+      code: "INVALID_INPUT",
+      slot: "content",
+      path: ["grant", "write"],
+    })
+  )
+  expect(() => scope.attach("content", node, { read: true })).not.toThrow()
+})
 
 describe("@ts0/dom browser driver & SSR safety", () => {
   it("imports and runs in Node without window or document globals", () => {

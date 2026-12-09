@@ -12,6 +12,7 @@ import {
   CatalogError,
   catalogErrorNodes,
   catalogs,
+  diagnosticText,
   elementSources,
   TsxSectionError,
   withAbort,
@@ -29,48 +30,6 @@ import {
 type ViewSource = {
   source: string
   catalog: object
-  moduleSources?: ReadonlyMap<string, string>
-}
-
-function snapshotModuleSources(
-  names: readonly string[],
-  raw: CompileTsxOptions["modules"]
-): ReadonlyMap<string, string> | undefined {
-  if (names.length === 0 || raw === undefined) {
-    return undefined
-  }
-  const sources = new Map<string, string>()
-  for (const name of names) {
-    const desc = Object.getOwnPropertyDescriptor(raw, name)
-    if (desc?.enumerable && typeof desc.value === "string") {
-      sources.set(name, desc.value)
-    }
-  }
-  return sources
-}
-
-function sameModuleSources(
-  snapshot: ReadonlyMap<string, string> | undefined,
-  current: CompileTsxOptions["modules"]
-): boolean {
-  if (snapshot === undefined || snapshot.size === 0) {
-    return true
-  }
-  if (typeof current !== "object" || current === null) {
-    return false
-  }
-  for (const [name, text] of snapshot) {
-    const desc = Object.getOwnPropertyDescriptor(current, name)
-    if (
-      desc === undefined ||
-      !desc.enumerable ||
-      !Object.hasOwn(desc, "value") ||
-      desc.value !== text
-    ) {
-      return false
-    }
-  }
-  return true
 }
 
 // Keep the unparsed prop data for revalidation across a serialization boundary.
@@ -280,11 +239,7 @@ function compileView<C extends CatalogConfig>(
       )
     }
   }
-  const origin: ViewSource = {
-    source,
-    catalog,
-    moduleSources: snapshotModuleSources(program.modules, options.modules),
-  }
+  const origin: ViewSource = { source, catalog }
   function admit(raw: Arg): ValidatedTreeNode<C> {
     try {
       const tree = validateCatalogTree(catalog, raw)
@@ -612,7 +567,7 @@ function formatRenderError(error: unknown): RenderErrorInfo {
     return {
       code,
       category,
-      message,
+      message: diagnosticText(message),
       ...(span && { span }),
       ...(error instanceof Ts0Error && error.phase && { phase: error.phase }),
     }
@@ -647,7 +602,6 @@ export {
   requireStatelessSection,
   renderFailure,
   renderView,
-  sameModuleSources,
   serializeTree,
   treeSources,
   tsxPrefixLength,

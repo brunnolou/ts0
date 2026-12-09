@@ -237,7 +237,13 @@ function readHistory(text: string, expected: Definition, maxEffects: number) {
     )
   }
   const input = header[4]
-  if (!list(input)) {
+  let args: unknown[]
+  try {
+    if (!list(input)) {
+      return badJournal()
+    }
+    args = input.map((value) => decodeValue(value))
+  } catch {
     throw new DurableError(
       "JOURNAL_INPUT",
       "Expected canonical task arguments in the manifest."
@@ -314,7 +320,7 @@ function readHistory(text: string, expected: Definition, maxEffects: number) {
   if (bytes > MAX_BYTES - (terminal ? 0 : terminalReserve())) {
     return journalLimit()
   }
-  return { exportName, input, replies, terminal, bytes }
+  return { exportName, args, replies, terminal, bytes }
 }
 
 export {

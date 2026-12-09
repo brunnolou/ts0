@@ -4,6 +4,7 @@ import {
   type DiagnosticSource,
   type JsxCall,
   makeError,
+  MAX_SLOTS,
   Ts0Error,
 } from "./errors.js"
 import type {
@@ -150,9 +151,6 @@ const RETURN = 3
 type Signal = typeof NORMAL | typeof BREAK | typeof CONTINUE | typeof RETURN
 
 const SHORT: unique symbol = Symbol("ts0.short-circuit")
-
-/** Upper bound on per-frame slot counts; bind never produces more. */
-const MAX_SLOTS = 65_536
 
 function fail(
   ctx: Ctx,

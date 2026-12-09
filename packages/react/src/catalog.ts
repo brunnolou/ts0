@@ -4,6 +4,7 @@ import {
   CatalogError,
   catalogErrorNodes,
   catalogs,
+  diagnosticText,
   elementSources,
   isJsxKey,
   type Action,
@@ -169,7 +170,7 @@ function locate(
       if (isJsxKey(key)) {
         keyedErrors.add(error)
         const name = String(key)
-        at = `key=${JSON.stringify(name.slice(0, 40))}${name[40] ? "…" : ""} ${at}`
+        at = `key=${quotedName(name, 40)} ${at}`
       }
       error.message = at + error.message
     }
@@ -184,7 +185,12 @@ function locate(
 }
 
 function fail(code: CatalogErrorCode, message: string): never {
-  throw new CatalogError(code, message)
+  throw new CatalogError(code, diagnosticText(message))
+}
+
+function quotedName(name: string, limit = 64): string {
+  const quoted = diagnosticText(JSON.stringify(name.slice(0, limit)))
+  return name.length > limit ? `${quoted}…` : quoted
 }
 
 function allowedNames(
@@ -200,7 +206,7 @@ function allowedNames(
     if (listed.length === 20) {
       return `${listed.join(", ")}, ...`
     }
-    listed.push(quote ? JSON.stringify(name) : name)
+    listed.push(quote ? quotedName(name) : name)
   }
   return listed.length === 0 ? "none." : `${listed.join(", ")}.`
 }
@@ -212,7 +218,7 @@ function componentPrefix(component?: string): string {
 function invalidProp(name: string, detail: string, component?: string): never {
   return fail(
     "INVALID_PROP",
-    `${componentPrefix(component)}invalid value for prop ${JSON.stringify(name)}: ${detail}`
+    `${componentPrefix(component)}invalid value for prop ${quotedName(name)}: ${detail}`
   )
 }
 
@@ -700,7 +706,7 @@ function validateShape(
       if (isForbiddenProp(name, schema)) {
         fail(
           "INVALID_PROP",
-          `<${component}>: prop ${JSON.stringify(name)} is forbidden.`
+          `<${component}>: prop ${quotedName(name)} is forbidden.`
         )
       }
       if (name === "key" && schema === undefined) {
@@ -717,7 +723,7 @@ function validateShape(
       )
       fail(
         "INVALID_PROP",
-        `${componentPrefix(component)}unknown prop ${JSON.stringify(name)}. Allowed props: ${allowed}`
+        `${componentPrefix(component)}unknown prop ${quotedName(name)}. Allowed props: ${allowed}`
       )
     }
     output[name] = applySchema(schema, raw, name, walk, depth, component)
@@ -726,7 +732,7 @@ function validateShape(
     if (!Object.hasOwn(input, name) && rules.get(schema)?.kind !== "optional") {
       fail(
         "INVALID_PROP",
-        `${componentPrefix(component)}missing required prop ${JSON.stringify(name)}.`
+        `${componentPrefix(component)}missing required prop ${quotedName(name)}.`
       )
     }
   }
@@ -747,13 +753,13 @@ function checkDescriptor(
   if (typeof type !== "string" || (kind === "action" && type.length === 0)) {
     invalidProp(name, `${label} needs a string type.`, component)
   }
-  const extra = Object.keys(value).filter(
+  const extra = Object.keys(value).find(
     (key) => key !== "type" && key !== "payload"
   )
-  if (extra.length > 0) {
+  if (extra !== undefined) {
     invalidProp(
       name,
-      `${label} has only type and payload. Move ${extra.join(", ")} into payload.`,
+      `${label} has only type and payload. Move extra fields such as ${quotedName(extra)} into payload.`,
       component
     )
   }
@@ -778,7 +784,7 @@ function checkCommand(
     )
     fail(
       "UNKNOWN_COMMAND",
-      `${componentPrefix(component)}unknown or disallowed command ${JSON.stringify(type)}. Allowed commands: ${allowed}`
+      `${componentPrefix(component)}unknown or disallowed command ${quotedName(type)}. Allowed commands: ${allowed}`
     )
   }
   const shape = walk.commands.get(type)
@@ -796,7 +802,7 @@ function checkCommand(
   if (payload !== undefined) {
     invalidProp(
       name,
-      `Command ${JSON.stringify(type)} does not accept a payload.`,
+      `Command ${quotedName(type)} does not accept a payload.`,
       component
     )
   }
@@ -812,7 +818,7 @@ function compileActionCheck(schema: PropSchema): ActionCheck {
     } catch (error) {
       fail(
         "INVALID_ACTION_INPUT",
-        `<${context.type}>: invalid action input for prop ${JSON.stringify(name)}: ${error instanceof CatalogError ? error.message : "The schema rejected the value."}`
+        `<${context.type}>: invalid action input for prop ${quotedName(name)}: ${error instanceof CatalogError ? error.message : "The schema rejected the value."}`
       )
     }
   }
@@ -1135,7 +1141,7 @@ function checkChildren(
         policy.allowed &&
         (typeof type !== "string" || !policy.allowed.has(type))
       ) {
-        const label = typeof type === "string" ? JSON.stringify(type) : "text"
+        const label = typeof type === "string" ? quotedName(type) : "text"
         fail(
           "INVALID_PROP",
           `<${component}>: child ${label} is not allowed. Allowed children: ${allowedNames(policy.allowed)}`
@@ -1342,7 +1348,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
         if (component === undefined) {
           fail(
             "UNKNOWN_COMPONENT",
-            `Unknown component ${JSON.stringify(type)}. Allowed components: ${allowedNames(components.keys())}`
+            `Unknown component ${quotedName(type)}. Allowed components: ${allowedNames(components.keys())}`
           )
         }
         if (

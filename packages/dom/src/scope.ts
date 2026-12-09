@@ -239,6 +239,9 @@ function createDomScope<Node, S extends Data, E extends Data>(
     }
 
     const normalized = normalizeGrant(ref, grant)
+    if (normalized.write) {
+      driver.validateWritable?.(node, ref)
+    }
     const gen = nextGeneration++
     const prev = slots.get(ref)
     let owned: SlotOwnedState = {
@@ -249,9 +252,10 @@ function createDomScope<Node, S extends Data, E extends Data>(
 
     if (prev !== undefined) {
       prev.unobserveResize?.()
-      if (prev.node !== node) {
+      if (prev.node !== node || (prev.grant.write && !normalized.write)) {
         safeClearOwned(prev.node, prev.owned)
-      } else {
+      }
+      if (prev.node === node) {
         owned = prev.owned
       }
     }

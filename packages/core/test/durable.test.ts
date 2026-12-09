@@ -1180,6 +1180,32 @@ describe("journal structure is checked before effect dispatch", () => {
     expect(reads).toBe(0)
   })
 
+  it("checks manifest argument depth before measuring the canonical journal", async () => {
+    const { records, refuse } = await fixture()
+    let value: unknown = 0
+    for (let depth = 0; depth < 50; depth++) {
+      value = ["a", value]
+    }
+    const manifest = [...records[0]!]
+    manifest[4] = [value]
+    const journal = JSON.stringify([manifest])
+    const stringify = vi.spyOn(JSON, "stringify")
+    let measuredManifest: boolean
+    try {
+      await refuse(journal, "JOURNAL_INPUT")
+      measuredManifest = stringify.mock.calls.some(
+        ([value]) =>
+          Array.isArray(value) &&
+          value.length === manifest.length &&
+          value[8] === manifest[8] &&
+          value[9] === manifest[9]
+      )
+    } finally {
+      stringify.mockRestore()
+    }
+    expect(measuredManifest).toBe(false)
+  })
+
   it("refuses wrong types in every manifest and journal record position", async () => {
     const { records, refuse } = await fixture()
     const [manifest, reply, secondReply, done] = records

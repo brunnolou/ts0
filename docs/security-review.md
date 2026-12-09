@@ -9,10 +9,10 @@ None is an external audit, and ts0 has not had one.
 
 ## Verdict
 
-The December 7 review of `28470ea` found eight new issues and raised L8 to
-Medium. The VM isolation checks held. The changes below address resource
-accounting, React tag admission, CSS naming and parser consistency.
-Independent measurements of the rebuilt bundles are pending.
+All recorded findings have been addressed. The December 7 review of
+`28470ea` found eight new issues and raised L8 to Medium. The VM isolation
+checks held. A post-fix review verified those nine changes on rebuilt bundles.
+The [December 8 follow-up](#2026-12-08--low-severity-follow-up) closes L1–L7.
 See the [findings, coverage and exclusions](#2026-12-07--built-bundle-and-example-host-review).
 
 ### Earlier reviews
@@ -37,7 +37,7 @@ guest run code in the host page, and it needed a specific registry.
 
 Across both passes the reviews found **0 Critical · 3 High · 6 Medium ·
 8 Low**. H1, H2, and M1 were fixed in pull request #56. H3 and M2 to M6 are
-fixed in pull request #66. L1–L7 remain open. The later review addresses L8. A link the guest renders
+fixed in pull request #66. The follow-ups below fix L1–L8. A link the guest renders
 can still name another site, and a click on it can carry data the view was
 given. Pass a view only the data it should be able to show.
 
@@ -85,14 +85,14 @@ Severity uses one rule per level.
 | M4  | Medium   | dom     | The attribute blocklist missed naming, IDREF, and fetch-capable attributes                     | Fixed                            |
 | M5  | Medium   | style   | The default policy admits viewport overlays, and values kept `{}`, `<>`, and `!`               | Values fixed, overlays by design |
 | M6  | Medium   | react   | A string prop on a tag could make the browser request a URL the guest chose                    | Fixed                            |
-| L1  | Low      | react   | A reused seed keeps the grants and limits it was compiled with                                 | Open                             |
-| L2  | Low      | react   | Guest and data text enters repair feedback unescaped and unbounded                             | Open                             |
-| L3  | Low      | core    | The binder can exceed the VM slot cap and report `INTERNAL_ERROR`                              | Open                             |
-| L4  | Low      | core    | U+2028 and U+2029 end a line comment                                                           | Open                             |
-| L5  | Low      | core    | A forged, deeply nested durable manifest raises a native `RangeError`                          | Open                             |
-| L6  | Low      | dom     | Narrowing a slot grant does not clear what the slot already shows                              | Open                             |
-| L7  | Low      | dom     | `text` is accepted on a `style` slot element                                                   | Open                             |
-| L8  | Medium   | react   | A view that suspends on a new promise at every render in `Ts0View` renders again without bound | Fixed locally                    |
+| L1  | Low      | react   | A reused seed keeps the grants and limits it was compiled with                                 | Fixed                            |
+| L2  | Low      | react   | Guest and data text enters repair feedback unescaped and unbounded                             | Fixed                            |
+| L3  | Low      | core    | The binder can exceed the VM slot cap and report `INTERNAL_ERROR`                              | Fixed                            |
+| L4  | Low      | core    | U+2028 and U+2029 end a line comment                                                           | Fixed                            |
+| L5  | Low      | core    | A forged, deeply nested durable manifest raises a native `RangeError`                          | Fixed                            |
+| L6  | Low      | dom     | Narrowing a slot grant does not clear what the slot already shows                              | Fixed                            |
+| L7  | Low      | dom     | `text` is accepted on a `style` slot element                                                   | Fixed                            |
+| L8  | Medium   | react   | A view that suspends on a new promise at every render in `Ts0View` renders again without bound | Fixed                            |
 
 ### Fixed in pull request #56
 
@@ -531,42 +531,6 @@ Evidence: `packages/react/src/catalog.ts:116`,
 `packages/react/src/catalog.ts:939`,
 `packages/react/test/tag-registry.test.tsx`.
 
-### Open findings
-
-#### Low findings
-
-- **L1 — A reused seed keeps its grants and limits.** A view compiled with one
-  set of imports and limits, then mounted as an initial slot under different
-  options, called the original imports and ran under the original limits until
-  the options object changed identity. Compile a seed with the grants of the
-  principal that will see it. See `packages/react/src/react-adapter.ts:546`.
-- **L2 — Guest and data text enters repair feedback unescaped and unbounded.**
-  A record key supplied as data appeared verbatim, with its newlines, in the
-  feedback given to the next generation attempt. A raw seed tree produced a
-  16-million-character message. Treat feedback as untrusted text and cap it.
-  See `packages/react/src/catalog.ts:694`.
-- **L3 — The binder can exceed the VM slot cap.** A function with more than
-  65,536 parameters or bindings compiles and then fails at call time with
-  `INTERNAL_ERROR: Invalid slot count.` It needs a source limit raised to about
-  259,000 characters. See `packages/core/src/vm.ts:172`.
-- **L4 — U+2028 and U+2029 end a line comment.** JavaScript does the same, so
-  `// note\u2028+ 41`, with the real character in place of the escape, runs
-  `+ 41`. Most editors show one line. The existing
-  `TROJAN_SOURCE` check covers bidirectional controls only. See
-  `packages/core/src/scan.ts:175`.
-- **L5 — A forged durable manifest raises a native `RangeError`.** A journal
-  whose manifest input was nested 100,000 levels deep overflowed the native
-  stack. At 5,000 levels it was refused with `JOURNAL_INPUT`. Journals come
-  from the host's own storage, so the attacker needs write access to it. The
-  error should still be a `DurableError`.
-- **L6 — Narrowing a slot grant does not clear the slot.** After the host
-  attached the same node again with an empty grant, the node kept the
-  attributes and text the guest had written. Reset the node when revoking.
-- **L7 — `text` is accepted on a `style` slot element.** Guest text written
-  to an attached `style` element applied as CSS to the whole page in the three
-  engines. Text written to a `script` element that had already run did not
-  execute. Do not attach either element to a writable slot.
-
 ## What held
 
 | Attack class                           | What was tried                                                                                                                                                                                                | Result                                                                                                                                                 |
@@ -703,6 +667,25 @@ A request at the second origin that carries the marker is a finding. So is
 any script the guest wrote that runs in the page.
 
 ## Review log
+
+### 2026-12-08 — Low-severity follow-up
+
+The follow-up addresses the seven remaining Low findings from the December 6
+and December 7 reviews.
+
+| ID  | Change                                                                                                                                                      | Regression coverage                                                    |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| L1  | Section seeds supply the initial tree and the source. Reevaluation compiles that source with the mount's current imports, limits, and guest modules.        | [Seed reevaluation](../packages/react/test/section-stream.test.ts)     |
+| L2  | Catalog diagnostics limit quoted names. Formatted messages escape control and line-separator characters and are capped at 1,024 UTF-16 code units.          | [Repair feedback](../packages/react/test/resolver.test.ts)             |
+| L3  | The binder enforces the VM's shared cap of 65,536 slots per function and across linked module constants. Exceeding it reports `SLOT_LIMIT` at compile time. | [Binding limits](../packages/core/test/front.test.ts)                  |
+| L4  | The scanner rejects U+2028 and U+2029 as line comment terminators with `TROJAN_SOURCE`.                                                                     | [Scanner diagnostics](../packages/core/test/front.test.ts)             |
+| L5  | The journal reader decodes manifest arguments with the wire depth bound before measuring the canonical journal. Invalid arguments report `JOURNAL_INPUT`.   | [Durable manifest validation](../packages/core/test/durable.test.ts)   |
+| L6  | Revoking write access on a reattached node clears the slot's owned attributes, variables, and text.                                                         | [Attachment and revocation](../packages/dom/test/dom-scope.test.ts)    |
+| L7  | The browser driver refuses writable attachments to `style` and `script` elements before replacing an attachment.                                            | [Writable element checks](../packages/dom/test/browser-driver.test.ts) |
+
+The workspace passed 2,409 tests. The browser suite passed in Chromium,
+Firefox and WebKit. Incremental gzip-9 sizes increased by 77 bytes for
+`@ts0/core`, 24 bytes for `@ts0/react`, and 115 bytes for `@ts0/dom`.
 
 ### 2026-12-07 — built bundle and example host review
 

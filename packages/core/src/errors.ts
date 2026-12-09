@@ -128,6 +128,7 @@ type Ts0ErrorCode =
   | "INVALID_LIMIT"
   | "SOURCE_LIMIT"
   | "TOKEN_LIMIT"
+  | "SLOT_LIMIT"
   | "SYNTAX_ERROR"
   | "DISALLOWED_SYNTAX"
   | "ASI_HAZARD"
@@ -176,6 +177,7 @@ const ERROR_CATEGORIES: Readonly<Record<Ts0ErrorCode, Ts0ErrorCategory>> = {
   INVALID_LIMIT: "input",
   SOURCE_LIMIT: "limit",
   TOKEN_LIMIT: "limit",
+  SLOT_LIMIT: "limit",
   DEPTH_LIMIT: "limit",
   FUEL_EXCEEDED: "limit",
   MEMORY_LIMIT: "limit",
@@ -261,6 +263,7 @@ const HARD_LIMITS = {
 } as const
 
 const MAX_STACK_HEIGHT = 256
+const MAX_SLOTS = 65_536
 const MAX_VALUE_DEPTH = 48
 const MAX_AST_DEPTH = 48
 
@@ -433,6 +436,7 @@ export {
   isTrojanSource,
   makeError,
   MAX_AST_DEPTH,
+  MAX_SLOTS,
   MAX_STACK_HEIGHT,
   MAX_VALUE_DEPTH,
   resolveLimits,
