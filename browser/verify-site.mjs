@@ -1096,6 +1096,53 @@ try {
   await animatedNumbers.first().waitFor({ state: "detached" })
   assert.equal(await metrics.ariaSnapshot(), metricSnapshot)
   await page.clock.resume()
+  const benchmarkTrigger = metrics.getByRole("button", {
+    name: "About the compile and run benchmark",
+  })
+  const benchmarkPopover = metrics.getByRole("dialog", {
+    name: "Compile and run benchmark",
+  })
+  const benchmarkLink = benchmarkPopover.getByRole("link", {
+    name: "See results and methodology",
+  })
+  await benchmarkTrigger.press("Enter")
+  await benchmarkLink.waitFor()
+  assert.equal(
+    await benchmarkLink.getAttribute("href"),
+    "/docs/#compile-run-benchmark"
+  )
+  assert(
+    await benchmarkLink.evaluate((link) => link === document.activeElement)
+  )
+  await page.keyboard.press("Escape")
+  await benchmarkPopover.waitFor({ state: "hidden" })
+  assert(
+    await benchmarkTrigger.evaluate(
+      (button) => button === document.activeElement
+    )
+  )
+  await benchmarkTrigger.hover()
+  await benchmarkLink.hover()
+  assert(await benchmarkLink.isVisible())
+
+  const touch = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  })
+  await touch.route("https://ts0.test/**", serveAsset)
+  await touch.goto("https://ts0.test/")
+  await touch
+    .getByRole("button", { name: "About the compile and run benchmark" })
+    .tap()
+  await touch.getByRole("link", { name: "See results and methodology" }).tap()
+  await touch.waitForURL("https://ts0.test/docs/#compile-run-benchmark")
+  const benchmark = touch.getByRole("region", {
+    name: "Compile and run benchmark",
+  })
+  await benchmark.getByRole("rowheader", { name: "100,000" }).waitFor()
+  await touch.close()
+
   const claims = page.getByRole("list", { name: "Runtime highlights" })
   assert.equal(await claims.getByRole("listitem").count(), 6)
   assert.doesNotMatch(await claims.innerText(), /\./)

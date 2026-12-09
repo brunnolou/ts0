@@ -1,3 +1,9 @@
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@ui-sdk/react/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { BrandText } from "./brand"
 import { Runtime } from "./runtime"
@@ -7,6 +13,7 @@ import { Install } from "./controls"
 import { ExplodedDiagram, PackagePlan } from "./diagrams"
 import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 import { ExternalLink } from "pixelarticons/react/ExternalLink.js"
+import { InfoBox } from "pixelarticons/react/InfoBox.js"
 import { exampleData } from "./examples"
 import { guestSyntaxLines, syntaxLines } from "./syntax"
 import { Lab } from "./lab"
@@ -234,8 +241,35 @@ export default function Home() {
                     ),
                     unit: "median",
                     title: "Compile and run",
-                    description:
-                      "Compiles and executes a 1,000-line TypeScript program in Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps frame budget.",
+                    description: (
+                      <>
+                        Compiles and executes a 1,000-line TypeScript program in
+                        Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps
+                        frame budget.{" "}
+                        <Popover openOnHover>
+                          <PopoverTrigger
+                            aria-label="About the compile and run benchmark"
+                            className="inline-flex size-6 items-center justify-center rounded-none border-0 bg-transparent p-0 align-middle text-accent shadow-none hover:bg-transparent hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >
+                            <InfoBox aria-hidden="true" className="size-4" />
+                          </PopoverTrigger>
+                          <PopoverContent
+                            side="top"
+                            className="max-w-60 rounded-none border border-ink/60 bg-ink px-3 py-2 text-xs leading-relaxed text-paper shadow-none"
+                          >
+                            <PopoverTitle className="sr-only">
+                              Compile and run benchmark
+                            </PopoverTitle>
+                            <a
+                              className="text-paper underline underline-offset-2 focus-visible:outline-paper"
+                              href="/docs/#compile-run-benchmark"
+                            >
+                              See results and methodology
+                            </a>
+                          </PopoverContent>
+                        </Popover>
+                      </>
+                    ),
                   },
                   {
                     value: <AnimatedNumber value={0} from={7} />,

@@ -7,6 +7,11 @@ import { Highlight } from "../highlight"
 import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 
 const metadata: Metadata = { title: "API guide" }
+const benchmarkResults = [
+  ["1,000", "1", "0.60", "0.82"],
+  ["10,000", "1", "7.31", "11.56"],
+  ["100,000", "10 × 10,000 lines", "74.51", "87.74"],
+] as const
 const guides = [
   {
     name: "core",
@@ -241,6 +246,12 @@ export default function Docs() {
                 <BrandText>{g.title}</BrandText>
               </a>
             ))}
+            <a
+              className="w-fit text-sm text-muted hover:text-accent"
+              href="#compile-run-benchmark"
+            >
+              Compile and run benchmark
+            </a>
           </nav>
           <div className="min-w-0">
             {guides.map((g) => (
@@ -304,6 +315,67 @@ export default function Docs() {
                 ))}
               </section>
             ))}
+            <section
+              id="compile-run-benchmark"
+              aria-labelledby="compile-run-benchmark-title"
+              className="scroll-mt-6 border-t border-rule py-8"
+            >
+              <h2
+                id="compile-run-benchmark-title"
+                className="text-3xl font-normal tracking-tight"
+              >
+                Compile and run benchmark
+              </h2>
+              <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
+                Each sample compiles synthetic TypeScript scoring rules and
+                calls the compiled program once. The 100,000-line case times a
+                sequential batch of ten distinct 10,000-line programs. Each
+                10,000-line program uses a 262,144-character source limit.
+              </p>
+              <table className="w-full border-y border-rule text-left text-sm tabular-nums">
+                <thead className="border-b border-rule">
+                  <tr>
+                    <th scope="col" className="py-2 pr-2">
+                      Lines
+                    </th>
+                    <th scope="col" className="py-2 pr-2">
+                      Programs
+                    </th>
+                    <th scope="col" className="py-2 pr-2">
+                      p50 (ms)
+                    </th>
+                    <th scope="col" className="py-2">
+                      p95 (ms)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rule">
+                  {benchmarkResults.map(([lines, programs, median, p95]) => (
+                    <tr key={lines}>
+                      <th scope="row" className="py-2 pr-2 font-medium">
+                        {lines}
+                      </th>
+                      <td className="py-2 pr-2">{programs}</td>
+                      <td className="py-2 pr-2">{median}</td>
+                      <td className="py-2">{p95}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
+                December 9, 2026 on an Apple M4 Pro with macOS 27.2.1 and
+                Node.js 24.18.0. The table shows the median of three processes
+                for each percentile. Each process used 100 warmup iterations and
+                300 timed samples per workload. Run{" "}
+                <code>pnpm bench:compile-run</code> from the repository root.
+              </p>
+              <a
+                className="text-sm text-accent underline underline-offset-2"
+                href="https://github.com/brunnolou/ts0/blob/main/packages/core/benchmark/compile-run.mjs"
+              >
+                Read the benchmark source
+              </a>
+            </section>
             <a
               className="inline-flex items-center gap-3 text-sm font-semibold text-accent"
               href="/#examples"
