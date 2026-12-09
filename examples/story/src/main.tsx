@@ -554,7 +554,13 @@ function Studio({
                                 selectionDismissed: false,
                               }
                           )
-                          composer.current?.focus()
+                          if (studioLayout.expand(chatPanelId)) {
+                            requestAnimationFrame(() =>
+                              composer.current?.focus()
+                            )
+                          } else {
+                            composer.current?.focus()
+                          }
                         }}
                       />
                     )}

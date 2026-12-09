@@ -649,6 +649,12 @@ async function exerciseHybridInspector(page) {
     await prompt.evaluate((node) => node === document.activeElement),
     true
   )
+  const chat = page.getByRole("complementary", { name: "Story assistant" })
+  await page.getByRole("separator", { name: "Resize chat" }).press("Enter")
+  await chat.waitFor({ state: "hidden" })
+  await ask.click()
+  await chat.waitFor()
+  await prompt.and(page.locator(":focus")).waitFor()
   await inspect.click()
   await chip.waitFor({ state: "detached" })
   await inspect.click()
