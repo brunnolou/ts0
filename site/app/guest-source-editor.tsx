@@ -2,6 +2,7 @@
 
 import { Button } from "@ui-sdk/react/button"
 import { Textarea } from "@ui-sdk/react/textarea"
+import { Play } from "pixelarticons/react/Play.js"
 import {
   useEffect,
   useEffectEvent,
@@ -15,7 +16,7 @@ import { colors, HighlightLine, type ColorRange } from "./highlight"
 import { guestSyntaxLines } from "./syntax"
 
 const editorButton =
-  "h-auto min-h-8 rounded-none border border-white/35 bg-transparent px-2 py-1 text-xs font-medium text-[#eceef4] hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+  "h-auto min-h-8 rounded-none border border-white/35 bg-transparent py-1 text-xs font-medium text-[#eceef4] hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
 const guestDiagnosticColor = `${colors.class} [--sh-class:#8b4234] dark:[--sh-class:initial]`
 
 function GuestSourceEditor({
@@ -132,7 +133,7 @@ function GuestSourceEditor({
           <Button
             type="button"
             aria-label={`Restore original · ${file}`}
-            className={editorButton}
+            className={`${editorButton} px-2`}
             onClick={() => {
               setDraft({ base: source, text: original })
               editor.current?.focus({ preventScroll: true })
@@ -145,9 +146,9 @@ function GuestSourceEditor({
             aria-label={`Run code · ${file}`}
             aria-keyshortcuts="Control+Enter Meta+Enter"
             title="Run now (Ctrl/⌘ + Enter)"
-            className={editorButton}
+            className={`${editorButton} w-8 px-0`}
           >
-            Run
+            <Play aria-hidden="true" className="size-4 shrink-0" />
           </Button>
         </div>
       </div>
