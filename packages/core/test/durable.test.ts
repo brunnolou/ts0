@@ -632,10 +632,55 @@ it.each([
 it.each([
   "const helper = async () => 1; export async function task() { return 1 }",
   "export async function task() { const helper = async (x) => x; return 1 }",
+  "export async function task() { [1].map(async (x): Promise<number> => x); return 1 }",
   "async function task() { return 1 }",
 ])("rejects an async function that is not an exported task: %s", (text) => {
   expect(() => prepare(() => 1, text)).toThrow(
-    expect.objectContaining({ code: "DISALLOWED_SYNTAX", message: onlyTask })
+    expect.objectContaining({
+      code: "DISALLOWED_SYNTAX",
+      message: expect.stringMatching(/^Only an exported task may be async: /),
+    })
+  )
+})
+
+it("points an async callback to for...of", () => {
+  expect(() =>
+    prepare(
+      () => 1,
+      `import { effect as run } from "host"
+      export async function task() { return [1].map(async (x) => await run(x)) }`
+    )
+  ).toThrow(
+    expect.objectContaining({
+      message: `${onlyTask} Loop with \`for...of\` in the task body instead of an async callback.`,
+    })
+  )
+})
+
+it.each([
+  "export const task: (x: number) => Promise<number> = async (x) => await run(x)",
+  "export const task: Task = async x => { return await run(x) }",
+])("accepts a typed async arrow export: %s", async (text) => {
+  const task = prepare(
+    (_context, value) => Number(value) + 1,
+    `import { effect as run } from "host"; type Task = (x: number) => Promise<number>; ${text}`
+  )
+  expect(task.exports).toEqual(["task"])
+  await expect(task.call("task", [1])).resolves.toBe(2)
+})
+
+it("names the function form for an async arrow return type", () => {
+  expect(() =>
+    prepare(
+      () => 1,
+      "export const task = async (x: number): Promise<number> => x"
+    )
+  ).toThrow(
+    expect.objectContaining({
+      code: "UNSUPPORTED_TYPE",
+      message:
+        "Async arrow return type annotations are not supported; use `export async function name(...): T`.",
+    })
   )
 })
 

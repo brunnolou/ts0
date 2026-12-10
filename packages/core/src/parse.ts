@@ -210,7 +210,7 @@ class Parser {
   private depth = 0
   private nodes = 0
   /** Non-zero when a `)` followed by `:` may legally end an expression. */
-  private colonCtx = 0
+  protected colonCtx = 0
 
   private readonly imports: ParsedImport[] = []
   private readonly consts: ParsedConst[] = []
@@ -524,7 +524,7 @@ class Parser {
    * `readonly`/`keyof`/`typeof`/`infer` prefixes, unions, intersections and
    * conditional types. Stops at the first token that cannot continue it.
    */
-  private skipType(): void {
+  protected skipType(): void {
     const frames: TypeFrame[] = [
       { angle: false, awaitQuestion: 0, awaitColon: 0 },
     ]

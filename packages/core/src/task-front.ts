@@ -15,6 +15,9 @@ const OUTSIDE_TASK = `Await only in the exported async task, not in helpers or c
 
 const ONLY_TASK =
   "Only an exported task may be async: `export async function name(...)` or `export const name = async (...) => { ... }`."
+const NO_ASYNC_CALLBACK = `${ONLY_TASK} Loop with \`for...of\` in the task body instead of an async callback.`
+const NO_RETURN_TYPE =
+  "Async arrow return type annotations are not supported; use `export async function name(...): T`."
 
 const PREFIX_OPS = new Set(["!", "-", "+", "++", "--"])
 const PREFIX_WORDS = ["await", "delete", "typeof", "void"]
@@ -49,35 +52,43 @@ class TaskParser extends Parser {
       })
       return
     }
-    if (
-      this.isWord(next, "const") &&
-      this.peek(3).kind === "=" &&
-      this.isWord(this.peek(4), "async")
-    ) {
+    if (this.isWord(next, "const") && this.peek(2).kind === "ident") {
       const at = this.pos
       this.pos += 2
       const { name } = this.bindingName()
-      this.pos += 1
-      if (this.isAsyncArrow()) {
+      if (this.cur().kind === "!" && !this.cur().newlineBefore) {
         this.pos += 1
-        const arrow = this.parseAssign()
-        if (arrow.kind !== "arrow") {
-          throw makeError("INTERNAL_ERROR", "Expected an async arrow.")
+      }
+      if (this.cur().kind === ":") {
+        this.pos += 1
+        this.skipType()
+      }
+      if (this.cur().kind === "=" && this.isWord(this.peek(1), "async")) {
+        this.pos += 1
+        if (this.hasAsyncReturnType()) {
+          this.fail("UNSUPPORTED_TYPE", NO_RETURN_TYPE, this.cur())
         }
-        this.consumeSemi()
-        this.count(start)
-        const { body } = arrow
-        this.functions.push({
-          name,
-          exported: true,
-          task: true,
-          params: arrow.params,
-          body: isStmtList(body)
-            ? body
-            : [{ kind: "return", value: body, offset: body.offset }],
-          offset: start.start,
-        })
-        return
+        if (this.isAsyncArrow()) {
+          this.pos += 1
+          const arrow = this.parseAssign()
+          if (arrow.kind !== "arrow") {
+            throw makeError("INTERNAL_ERROR", "Expected an async arrow.")
+          }
+          this.consumeSemi()
+          this.count(start)
+          const { body } = arrow
+          this.functions.push({
+            name,
+            exported: true,
+            task: true,
+            params: arrow.params,
+            body: isStmtList(body)
+              ? body
+              : [{ kind: "return", value: body, offset: body.offset }],
+            offset: start.start,
+          })
+          return
+        }
       }
       this.pos = at
     }
@@ -86,10 +97,24 @@ class TaskParser extends Parser {
 
   protected override parseAssign(): ParsedExpr {
     const tok = this.cur()
-    if (this.isWord(tok, "async") && this.isAsyncArrow()) {
-      return this.fail("DISALLOWED_SYNTAX", ONLY_TASK, tok)
+    if (
+      this.isWord(tok, "async") &&
+      (this.isAsyncArrow() || this.hasAsyncReturnType())
+    ) {
+      return this.fail("DISALLOWED_SYNTAX", NO_ASYNC_CALLBACK, tok)
     }
     return super.parseAssign()
+  }
+
+  /** At `async`, detects `async (...): T =>`, which isAsyncArrow misses. */
+  private hasAsyncReturnType(): boolean {
+    const open = this.peek(1)
+    return (
+      this.colonCtx === 0 &&
+      open.kind === "(" &&
+      !open.newlineBefore &&
+      this.at(this.closeOf(this.pos + 1) + 1).kind === ":"
+    )
   }
 
   protected override parseUnaryOperand(): ParsedExpr {
