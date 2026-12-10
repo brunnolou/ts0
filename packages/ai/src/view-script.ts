@@ -31,6 +31,7 @@ import {
   ownModule,
   parseElementEdit,
   readFiles,
+  readSnapshot,
   replaceSourceSpan,
   sourceLines,
   toolFailure as failure,
@@ -694,7 +695,11 @@ function captureLimits({ maxCaptures, maxCaptureBytes }: CaptureLimits = {}) {
   }
 }
 
-/** Keeps only well-formed captures within the count and byte limits. */
+/**
+ * Keeps only well-formed captures. It inspects at most `maxCaptures`
+ * candidates, and each one's base64 counts toward `maxCaptureBytes` before it
+ * is decoded, whether or not it is admitted.
+ */
 function admitCapturedImages(
   captures: unknown,
   limits?: CaptureLimits
@@ -702,12 +707,14 @@ function admitCapturedImages(
   const { maxCaptures, maxCaptureBytes } = captureLimits(limits)
   const admitted: CapturedImage[] = []
   let bytes = 0
-  for (const entry of Array.isArray(captures) ? captures : []) {
-    if (admitted.length >= maxCaptures) {
-      break
-    }
+  const candidates = Array.isArray(captures) ? captures : []
+  for (const entry of candidates.slice(0, maxCaptures)) {
     if (!isRecord(entry)) {
       continue
+    }
+    const remaining = maxCaptureBytes - bytes
+    if (typeof entry.data === "string") {
+      bytes += entry.data.length
     }
     const { id, label } = entry
     if (
@@ -718,11 +725,10 @@ function admitCapturedImages(
     ) {
       continue
     }
-    const image = imageOf(entry, maxCaptureBytes - bytes)
+    const image = imageOf(entry, remaining)
     if (!image) {
       continue
     }
-    bytes += image.data.length
     admitted.push({ id, ...(label !== undefined && { label }), ...image })
   }
   return admitted
@@ -813,6 +819,10 @@ function boundedJsonValue(
         const out: Record<string, JSONValue> = {}
         let count = 0
         for (const [key, entry] of Object.entries(value)) {
+          // Assigning it to the clone would set the clone's prototype.
+          if (key === "__proto__") {
+            return invalidJson
+          }
           if (
             entry === undefined ||
             typeof entry === "function" ||
@@ -1190,27 +1200,7 @@ function createTs0ViewScriptTools({
     }
 
     try {
-      // Install the abort listener before target.read() begins so synchronous
-      // cancellation inside read() cannot be missed.
-      let onReadAbort: (() => void) | undefined
-      const abortedRead = new Promise<never>((_, reject) => {
-        if (runSignal.aborted) {
-          reject(runSignal.reason)
-          return
-        }
-        onReadAbort = () => reject(runSignal.reason)
-        runSignal.addEventListener("abort", onReadAbort, { once: true })
-      })
-      abortedRead.catch(() => {})
-      let snapshot: Awaited<ReturnType<ViewDocument["read"]>>
-      try {
-        snapshot = await Promise.race([target.read(), abortedRead])
-      } finally {
-        if (onReadAbort) {
-          runSignal.removeEventListener("abort", onReadAbort)
-        }
-      }
-      runSignal.throwIfAborted()
+      const snapshot = await readSnapshot(target, runSignal)
       const baseRevision = snapshot.revision
       if (snapshot.modules) {
         const moduleNames = Object.keys(snapshot.modules)
@@ -1244,8 +1234,8 @@ function createTs0ViewScriptTools({
       let evaluated: { version: number; result: Evaluation } | undefined
       let evaluations = 0
       let mountedVersion: number | undefined
-      // The first render error of the mounted draft, if any.
-      let mountFailure: { ok: false; error: Data } | undefined
+      // The first render error of the last mount or interaction.
+      let renderFailure: { ok: false; error: Data } | undefined
       let lastViewport: ViewportSize | undefined
       let pendingCommit: Files | undefined
       const checkpoints = new Map<string, Files>()
@@ -1575,7 +1565,11 @@ function createTs0ViewScriptTools({
           module === undefined
             ? [undefined, ...Object.keys(draft.modules ?? {})]
             : [module]
-        const needle = caseSensitive ? query : query.toLowerCase()
+        // Offsets come from the original line: case folding can change lengths.
+        const pattern = new RegExp(
+          query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+          caseSensitive ? "g" : "gi"
+        )
         const matches: {
           module?: string
           line: number
@@ -1586,19 +1580,14 @@ function createTs0ViewScriptTools({
           const lines = sourceLines(file(name)!)
           for (let index = 0; index < lines.length; index++) {
             const line = lines[index]!
-            const haystack = caseSensitive ? line : line.toLowerCase()
-            for (
-              let at = haystack.indexOf(needle);
-              at >= 0;
-              at = haystack.indexOf(needle, at + needle.length)
-            ) {
+            for (const found of line.matchAll(pattern)) {
               if (matches.length === maxSearchMatches) {
                 return { ok: true as const, matches, truncated: true as const }
               }
               matches.push({
                 ...(name !== undefined && { module: name }),
                 line: index + 1,
-                column: at + 1,
+                column: found.index + 1,
                 text: line.length > 200 ? `${line.slice(0, 199)}…` : line,
               })
             }
@@ -1753,10 +1742,7 @@ function createTs0ViewScriptTools({
           signal,
         })
         mountedVersion = reply.ok ? version : undefined
-        mountFailure =
-          reply.ok && reply.errors.length > 0
-            ? { ok: false, error: plainData(reply.errors[0]) }
-            : undefined
+        renderFailure = reply.ok ? failureOf(reply.errors) : undefined
         return plainData(reply)
       }
 
@@ -1765,8 +1751,15 @@ function createTs0ViewScriptTools({
         return request.ok ? mountDraft(signal, request.data) : request
       }
 
+      function failureOf(errors: readonly RenderErrorInfo[]) {
+        return errors.length > 0
+          ? { ok: false as const, error: plainData(errors[0]) }
+          : undefined
+      }
+
       // Mounts the current draft when the preview is missing or stale. A
-      // draft that rendered with errors has no session to inspect.
+      // view left in a render error has no session to inspect until a later
+      // mount renders without errors.
       async function freshSession(signal: AbortSignal | undefined) {
         if (!turn.session || mountedVersion !== draftVersion) {
           const reply = (await mountDraft(signal, {})) as {
@@ -1776,7 +1769,7 @@ function createTs0ViewScriptTools({
             return reply
           }
         }
-        return mountFailure ?? turn.session!
+        return renderFailure ?? turn.session!
       }
 
       async function auditLayout(
@@ -1804,9 +1797,12 @@ function createTs0ViewScriptTools({
         if ("ok" in session) {
           return session
         }
-        return plainData(
-          await session.interact(request.data as InteractAction, signal)
+        const reply = await session.interact(
+          request.data as InteractAction,
+          signal
         )
+        renderFailure = failureOf(reply.errors)
+        return plainData(reply)
       }
 
       async function query(
@@ -1867,16 +1863,10 @@ function createTs0ViewScriptTools({
           )
         }
         captureBytes += pixels.data.length
-        const { id: hostId, label: hostLabel } = reply.image
-        const label = request.data.label ?? hostLabel
+        const label = request.data.label ?? reply.image.label
         const { width, height, skippedAssets } = pixels
-        const id =
-          typeof hostId === "string" &&
-          hostId !== "" &&
-          hostId.length <= 200 &&
-          !captures.some((saved) => saved.id === hostId)
-            ? hostId
-            : `cap_${captures.length + 1}`
+        // The script names every capture; adapter IDs could collide.
+        const id = `cap_${captures.length + 1}`
         captures.push({ id, ...(label && { label }), ...pixels })
         return {
           ok: true as const,
@@ -2007,10 +1997,11 @@ function createTs0ViewScriptTools({
       clearTimeout(timer)
       signal?.removeEventListener("abort", stop)
       turn.closed = true
+      // Disposal never delays or replaces the script result.
       try {
-        await turn.session?.dispose()
+        void Promise.resolve(turn.session?.dispose()).catch(() => {})
       } catch {
-        // Disposal failures never replace the script result.
+        // A synchronous disposal failure is ignored too.
       }
     }
   }

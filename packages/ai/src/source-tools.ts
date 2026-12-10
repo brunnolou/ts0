@@ -624,6 +624,34 @@ function componentList(catalog: Catalog, notes: readonly string[]) {
   }
 }
 
+/**
+ * Reads the document, or rejects with the signal's reason once it aborts. The
+ * listener is in place before `read()` starts, so a synchronous abort inside
+ * it is seen.
+ */
+async function readSnapshot(
+  document: ViewDocument,
+  signal: AbortSignal | undefined
+): Promise<ViewSnapshot> {
+  if (!signal) {
+    return document.read()
+  }
+  signal.throwIfAborted()
+  let onAbort = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+  aborted.catch(() => {})
+  try {
+    const snapshot = await Promise.race([document.read(), aborted])
+    signal.throwIfAborted()
+    return snapshot
+  } finally {
+    signal.removeEventListener("abort", onAbort)
+  }
+}
+
 // Reads a slice of the entry or a module, with the render budget when it compiles.
 function readFiles(
   { source, modules }: Omit<ViewSnapshot, "revision">,
@@ -678,6 +706,7 @@ export {
   ownModule,
   parseElementEdit,
   readFiles,
+  readSnapshot,
   readSourceSlice,
   rejectedWrite,
   replaceSourceSpan,

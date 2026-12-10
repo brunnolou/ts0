@@ -8,6 +8,7 @@ import {
   ownModule,
   parseElementEdit,
   readFiles,
+  readSnapshot,
   rejectedWrite,
   replaceSourceSpan,
   sourceLines,
@@ -106,7 +107,7 @@ function createTs0ViewTools({
       return aborted()
     }
     try {
-      const snapshot = await target.read()
+      const snapshot = await readSnapshot(target, signal)
       const { source, modules, revision } = snapshot
 
       function file(module: string | undefined) {
@@ -222,6 +223,9 @@ function createTs0ViewTools({
         }
       }
     } catch (error) {
+      if (signal?.aborted) {
+        return aborted()
+      }
       const { code, message, span } = formatRenderError(error)
       return { ok: false as const, error: { code, message, ...span } }
     }
