@@ -9,7 +9,8 @@ import type {
   RenderErrorInfo,
   ValidatedElementNode,
 } from "@ts0/react"
-import { createElement } from "react"
+import { Component, createElement } from "react"
+import type { ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 import type { Root } from "react-dom/client"
@@ -78,6 +79,8 @@ type Mounted = {
   readonly data?: Arg
   readonly resolveElementId?: (span: SourceSpan) => string | undefined
   readonly key: number
+  /** Reduces and rerenders while this mount is current. */
+  readonly dispatch: (action: Action) => boolean
   state?: Data
 }
 
@@ -217,6 +220,9 @@ function createSession({
   let teardown: (() => void) | undefined
   let unguard: (() => void) | undefined
   let mounted: Mounted | undefined
+  let mounts = 0
+  // The default target of a key without one.
+  let lastTarget: Element | undefined
   let disposed = false
   let commands: Command[] = []
   let errors: RenderErrorInfo[] = []
@@ -357,35 +363,42 @@ function createSession({
     instanceIds = new WeakMap()
   }
 
-  function onAction(action: Action) {
-    const current = mounted
-    if (!current || current.view.reducer === undefined) {
-      return false
+  // A callback kept from an earlier mount changes nothing.
+  function dispatcher(key: number) {
+    return (action: Action) => {
+      const current = mounted
+      if (current?.key !== key || current.view.reducer === undefined) {
+        return false
+      }
+      try {
+        current.state = current.view.reducer(current.state!, action)
+      } catch (error) {
+        onError(formatRenderError(error))
+        return false
+      }
+      render(false)
+      return true
     }
-    try {
-      current.state = current.view.reducer(current.state!, action)
-    } catch (error) {
-      onError(formatRenderError(error))
-      return false
-    }
-    render(false)
-    return true
   }
 
   function render(sync = true) {
-    const { view, components, data, state, key } = mounted!
+    const { view, components, data, state, key, dispatch } = mounted!
     forget()
-    const element = createElement(PreviewView, {
-      key,
-      view,
-      ...(data !== undefined && { data }),
-      ...(state !== undefined && { state }),
-      components,
-      nodeAttributes,
-      onAction,
-      onCommand,
-      onError,
-    })
+    // A new state object retries a tree that failed to render.
+    const element = createElement(
+      PreviewBoundary,
+      { key, onError, retry: state },
+      createElement(PreviewView, {
+        view,
+        ...(data !== undefined && { data }),
+        ...(state !== undefined && { state }),
+        components,
+        nodeAttributes,
+        onAction: dispatch,
+        onCommand,
+        onError,
+      })
+    )
     if (sync) {
       flushSync(() => root!.render(element))
     } else {
@@ -537,7 +550,8 @@ function createSession({
     const element = requireHost()
     const contains = (target: Element) =>
       text === undefined || (target.textContent ?? "").includes(text)
-    const known = instances.get(ref)
+    // The audit names the preview root `:scope`.
+    const known = ref === ":scope" ? element : instances.get(ref)
     if (!known && /^inst_\d+$/.test(ref)) {
       return failure(
         "STALE_INSTANCE",
@@ -819,6 +833,7 @@ function createSession({
       if (!found.ok) {
         return found
       }
+      lastTarget = found.target
       found.target.dispatchEvent(
         new win.MouseEvent("click", { bubbles: true, cancelable: true })
       )
@@ -843,7 +858,8 @@ function createSession({
         )
       }
       const field = target as HTMLInputElement | HTMLTextAreaElement
-      field.focus()
+      // Focus would leave the host page for the hidden iframe.
+      lastTarget = field
       const next =
         action.clear === false ? `${field.value}${action.value}` : action.value
       // React tracks the value through the prototype setter.
@@ -861,6 +877,7 @@ function createSession({
         return found
       }
       const { target } = found
+      lastTarget = target
       if (action.top !== undefined) {
         target.scrollTop = action.top
       }
@@ -877,8 +894,9 @@ function createSession({
         return found
       }
       target = found.target
-    } else if (doc.activeElement && element.contains(doc.activeElement)) {
-      target = doc.activeElement
+      lastTarget = target
+    } else if (lastTarget?.isConnected && element.contains(lastTarget)) {
+      target = lastTarget
     }
     for (const type of ["keydown", "keyup"]) {
       target.dispatchEvent(
@@ -937,14 +955,17 @@ function createSession({
         size()
       }
       applyStyles(styles)
+      const key = ++mounts
       mounted = {
         view,
         components: input.components ?? components,
         ...(data !== undefined && { data }),
         ...(resolveElementId && { resolveElementId }),
-        key: (mounted?.key ?? 0) + 1,
+        key,
+        dispatch: dispatcher(key),
         ...(initial !== undefined && { state: initial }),
       }
+      lastTarget = undefined
       commands = []
       errors = []
       nodes.clear()
@@ -990,8 +1011,7 @@ function createSession({
         }
       }
       if ("dispatch" in action) {
-        const { view } = current
-        if (view.reducer === undefined) {
+        if (current.view.reducer === undefined) {
           return {
             ok: false,
             commands: [],
@@ -1002,15 +1022,9 @@ function createSession({
             },
           }
         }
-        let next: Data
-        try {
-          next = view.reducer(current.state!, action.dispatch)
-        } catch (error) {
-          errors.push(formatRenderError(error))
+        if (!current.dispatch(action.dispatch)) {
           return outcome()
         }
-        mounted = { ...current, state: next }
-        render()
         await settle(element, clock(), signal)
         prune()
         return outcome()
@@ -1099,6 +1113,39 @@ function createSession({
       disposed = true
       resetFrame()
     },
+  }
+}
+
+// Reports a registered component that throws while rendering.
+class PreviewBoundary extends Component<
+  {
+    readonly onError: (error: RenderErrorInfo) => void
+    readonly retry: unknown
+    readonly children?: ReactNode
+  },
+  { readonly failed: boolean; readonly retry: unknown }
+> {
+  override state = { failed: false, retry: this.props.retry }
+
+  static getDerivedStateFromProps(
+    props: { readonly retry: unknown },
+    state: { readonly retry: unknown }
+  ) {
+    return props.retry === state.retry
+      ? null
+      : { failed: false, retry: props.retry }
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  override componentDidCatch(error: unknown) {
+    this.props.onError(formatRenderError(error))
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children
   }
 }
 
