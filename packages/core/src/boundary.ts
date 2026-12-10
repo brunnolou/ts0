@@ -1043,15 +1043,21 @@ function invokeHost<A extends readonly unknown[], R>(
   source: DiagnosticSource,
   offset: number
 ): R {
+  // A task effect may enter another program, so restore the outer call site.
+  const outerSource = activeCallSource
+  const outerOffset = activeCallOffset
+  const outerSpan = activeSpan
   activeCallSource = source
   activeCallOffset = offset
+  activeSpan = undefined
   try {
     return applyHost(fn, args)
   } catch (error) {
     throw new HostErrorBox(error)
   } finally {
-    activeCallSource = undefined
-    activeSpan = undefined
+    activeCallSource = outerSource
+    activeCallOffset = outerOffset
+    activeSpan = outerSpan
   }
 }
 
@@ -1409,8 +1415,15 @@ function createTaskAdapter(
       const hostArgs = marshalHostArgs(args, budget, source, offset)
       return {
         args: hostArgs,
-        invoke: (context: EffectContext): ReturnType<Effect> =>
-          invokeHost(handler, [context, ...hostArgs], source, offset),
+        // Runs outside a guest turn: the continuation is suspended, so the
+        // effect may enter ts0 again.
+        invoke: (context: EffectContext): ReturnType<Effect> => {
+          try {
+            return invokeHost(handler, [context, ...hostArgs], source, offset)
+          } catch (error) {
+            throw error instanceof HostErrorBox ? error.inner : error
+          }
+        },
         accept: (reply: unknown) =>
           readHostResult(reply, budget, source, offset),
       }

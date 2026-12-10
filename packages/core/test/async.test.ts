@@ -8,7 +8,7 @@ import {
   type MemoryEffectContext,
 } from "../src/async.js"
 import type { DurableEffectContext } from "../src/durable.js"
-import { compile, Ts0Error } from "../src/index.js"
+import { compile, currentCallSpan, Ts0Error } from "../src/index.js"
 import * as journal from "../src/task-journal.js"
 
 vi.mock("../src/task-journal.js", { spy: true })
@@ -164,7 +164,7 @@ it.each([
   }
 )
 
-it("interleaves calls with independent occurrence indexes and active turns", async () => {
+it("interleaves calls with independent occurrence indexes and synchronous entry", async () => {
   const first = Promise.withResolvers<number>()
   const second = Promise.withResolvers<number>()
   const controller = new AbortController()
@@ -175,9 +175,7 @@ it("interleaves calls with independent occurrence indexes and active turns", asy
       host: {
         effect(context, value) {
           expect(Object.keys(context)).toEqual(["index", "signal"])
-          expect(() => sync.call("view")).toThrow(
-            expect.objectContaining({ code: "REENTRY_FORBIDDEN" })
-          )
+          expect(sync.call("view")).toBe(7)
           expect(context.signal).toBe(
             value === 1 || value === 10 ? controller.signal : undefined
           )
@@ -205,7 +203,7 @@ it("interleaves calls with independent occurrence indexes and active turns", asy
   ])
 })
 
-it("rejects re-entry into async calls from root and async callbacks", async () => {
+it("rejects async entry from a root import and allows it from an effect", async () => {
   const leaf = compileAsync("export async function run() { return 1 }")
   const root = compile(
     'import { go } from "host"; export function run() { go() }',
@@ -225,9 +223,99 @@ it("rejects re-entry into async calls from root and async callbacks", async () =
   const program = compileAsync(source, {
     effects: { host: { effect: () => leaf.call("run") as Promise<number> } },
   })
+  await expect(program.call("run", [1])).resolves.toBe(1)
+})
+
+it("lets an effect compile and call programs before its first await", async () => {
+  const program = compileAsync(source, {
+    effects: {
+      host: {
+        effect(_context, value) {
+          const sync = compile("export function add(x) { return x + 1 }")
+          const task = compileAsync(
+            'import { twice } from "math"; export async function run(x) { return await twice(x) }',
+            { effects: { math: { twice: (_inner, x) => Number(x) * 2 } } }
+          )
+          const pending = task.call("run", [sync.call("add", [value])])
+          return pending as Promise<number>
+        },
+      },
+    },
+  })
+  // (1 + 1) * 2 = 4, then (4 + 1) * 2 = 10.
+  await expect(program.call("run", [1])).resolves.toBe(10)
+})
+
+it.each([false, true])(
+  "keeps the effect's call site after a nested host import (throws: %s)",
+  async (throws) => {
+    const text = [
+      'import { effect } from "host"',
+      "export async function run() {",
+      "  return await effect()",
+      "}",
+    ].join("\n")
+    const marker = new Error("inner")
+    let inner: ReturnType<typeof currentCallSpan>
+    const nested = compile(
+      'import { read } from "data"\nexport function view() { return read() }',
+      {
+        imports: {
+          data: {
+            read: () => {
+              inner = currentCallSpan()
+              if (throws) {
+                throw marker
+              }
+              return 1
+            },
+          },
+        },
+      }
+    )
+    let before: ReturnType<typeof currentCallSpan>
+    let after: ReturnType<typeof currentCallSpan>
+    let caught: unknown
+    const program = compileAsync(text, {
+      effects: {
+        host: {
+          effect() {
+            before = currentCallSpan()
+            try {
+              return nested.call("view")
+            } catch (error) {
+              caught = error
+              return 2
+            } finally {
+              after = currentCallSpan()
+            }
+          },
+        },
+      },
+    })
+    await expect(program.call("run")).resolves.toBe(throws ? 2 : 1)
+    expect(before).toMatchObject({ line: 3 })
+    expect(inner).toMatchObject({ line: 2 })
+    expect(inner).not.toBe(before)
+    expect(after).toBe(before)
+    expect(caught).toBe(throws ? marker : undefined)
+    expect(currentCallSpan()).toBeUndefined()
+  }
+)
+
+it("still rejects entry from a root import during an effect's nested call", async () => {
+  const leaf = compile("export function view() { return 7 }")
+  const root = compile(
+    'import { go } from "host"; export function run() { return go() }',
+    { imports: { host: { go: () => leaf.call("view") } } }
+  )
+  const program = compileAsync(source, {
+    effects: { host: { effect: () => root.call("run") } },
+  })
   await expect(program.call("run", [1])).rejects.toMatchObject({
     code: "REENTRY_FORBIDDEN",
   })
+  expect(leaf.call("view")).toBe(7)
 })
 
 it("rejects guest errors as Ts0Error and avoids the journal codec", async () => {

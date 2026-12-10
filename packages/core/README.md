@@ -210,7 +210,7 @@ export { ready, tree }
 
 Use `compileAsync` from `@ts0/core/async` for exported async guest functions. Call `program.call(name, args, { signal })` or `program.callWithMetrics(name, args, { signal })` in memory. Both return promises. Guest errors reject with `Ts0Error`, handler failures reject with the original thrown value, and cancellation rejects with the signal's reason.
 
-In an async guest function, every host call is awaited as a statement or as a whole initializer, assignment or return value. Effect grants are functions. Effects can return plain data or ordinary native promises from the current realm. Inputs and replies cross by value. The in-memory effect context contains the zero-based occurrence index and signal. Each call shares one fuel, memory, stack and effect budget across all awaits. No journal is needed for an in-memory call.
+In an async guest function, every host call is awaited as a statement or as a whole initializer, assignment or return value. Effect grants are functions. Effects can return plain data or ordinary native promises from the current realm. Inputs and replies cross by value. The in-memory effect context contains the zero-based occurrence index and signal. An effect may call ts0 again at any point, even before its first `await`: compile a program, call one, or start another task. A synchronous root import cannot (`REENTRY_FORBIDDEN`), because guest frames are still on the stack. Limits apply per call or activation, so a nested program or task gets its own fuel, memory, stack and effect budget and runs on native frames the host owns. Each call shares one fuel, memory, stack and effect budget across all awaits. No journal is needed for an in-memory call.
 
 This example uses a native dialog with a `method="dialog"` form and a confirmation button with `value="delete"`.
 
@@ -273,7 +273,7 @@ The runner requires authoritative, correctly keyed history. Equivalent resume be
 
 A committed terminal receipt closes the run. `terminal: false` covers an effect throw or rejection, an activation abort, and failed or refused journal storage, including an unknown commit outcome. Reload authoritative history before retrying or reconciling. Effects may run again if their reply was never committed. Deduplicate writes at their destination using the effect key. The host owns the journal, current authorization, exclusive ownership, and decisions about when to wake, abandon, or retry.
 
-The runner accepts up to 8 MiB of UTF-8 journal text. It charges the compact encoding against a separate 8 MiB run budget and reserves room for a terminal failure. Use compact JSON in storage. The direct ESM entries share the same execution guard. The [approval example](../../examples/durable-approval) shows a file-backed adapter and restart tests.
+The runner accepts up to 8 MiB of UTF-8 journal text. It charges the compact encoding against a separate 8 MiB run budget and reserves room for a terminal failure. Use compact JSON in storage. The direct ESM entries share the same execution guard: a root import cannot start a task or a run, while an effect may call any program. The [approval example](../../examples/durable-approval) shows a file-backed adapter and restart tests.
 
 <!-- consumer: core-durable.ts -->
 
@@ -286,12 +286,17 @@ async function verifyDurable(compileSync: typeof compile) {
   const { createRun, runDurable } = await import("@ts0/core/durable")
   const task = compileAsync(
     'import { read } from "tools"; export async function run() { return await read() }',
+    { effects: { tools: { read: () => view.call("view") } } }
+  )
+  const identity = { runId: "example-run", scope: "example:policy-v1" }
+  const root = compileSync(
+    'import { start } from "host"; export function run() { return start() }',
     {
-      effects: {
-        tools: {
-          read: () => {
+      imports: {
+        host: {
+          start: () => {
             try {
-              view.call("view")
+              createRun(task, "run", [], identity)
             } catch (error) {
               if (error instanceof Error && "code" in error) {
                 return String(error.code)
@@ -303,9 +308,11 @@ async function verifyDurable(compileSync: typeof compile) {
       },
     }
   )
-  const identity = { runId: "example-run", scope: "example:policy-v1" }
-  if ((await task.call("run")) !== "REENTRY_FORBIDDEN") {
-    throw new Error("The in-memory call must use the shared execution guard.")
+  if (root.call("run") !== "REENTRY_FORBIDDEN") {
+    throw new Error("The packed entries must share the active execution guard.")
+  }
+  if ((await task.call("run")) !== 7) {
+    throw new Error("An in-memory effect may call a program.")
   }
   const journal = createRun(task, "run", [], identity)
   const records = JSON.parse(journal) as unknown[]
@@ -320,8 +327,8 @@ async function verifyDurable(compileSync: typeof compile) {
       return true
     },
   })
-  if (result.status !== "done" || result.value !== "REENTRY_FORBIDDEN") {
-    throw new Error("The packed entries must share the active execution guard.")
+  if (result.status !== "done" || result.value !== 7) {
+    throw new Error("A durable effect may call a program.")
   }
 }
 
