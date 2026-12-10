@@ -10,15 +10,17 @@ Ready-to-use [Vercel AI SDK](https://ai-sdk.dev/) tools for `@ts0/core` and `@ts
 pnpm add @ts0/core @ts0/ai ai zod
 ```
 
-Add `@ts0/react` if you use `@ts0/ai/react`.
+Add `@ts0/react` if you use `@ts0/ai/react`, `@ts0/ai/view-script` or `@ts0/ai/preview`. The preview also needs `react-dom`.
 
 ## Entry points
 
-| Entry           | Exports                                        | Use when                                                                                                                             |
-| --------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `@ts0/ai`       | `createTs0Tools`                               | Let an agent compile and run bounded synchronous TypeScript with host-granted imports (`run_ts`).                                    |
-| `@ts0/ai/async` | `createTs0AsyncTools`                          | Let an agent await host-registered async effects with `abortSignal` forwarding (`run_ts_async`).                                     |
-| `@ts0/ai/react` | `createTs0ViewTools`, `formatSelectionContext` | Let an agent inspect and edit a catalog-backed TSX view (`read_view`, `edit_element`, `edit_view`, `write_view`, `list_components`). |
+| Entry                 | Exports                                                                              | Use when                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ts0/ai`             | `createTs0Tools`                                                                     | Let an agent compile and run bounded synchronous TypeScript with host-granted imports (`run_ts`).                                    |
+| `@ts0/ai/async`       | `createTs0AsyncTools`                                                                | Let an agent await host-registered async effects with `abortSignal` forwarding (`run_ts_async`).                                     |
+| `@ts0/ai/react`       | `createTs0ViewTools`, `formatSelectionContext`                                       | Let an agent inspect and edit a catalog-backed TSX view (`read_view`, `edit_element`, `edit_view`, `write_view`, `list_components`). |
+| `@ts0/ai/view-script` | `createTs0ViewAuthoringTools`, `createTs0ViewScriptTools`, `viewScriptToModelOutput` | Let an agent run one bounded script that makes several dependent edits, checks them and commits once (`run_view_script`).            |
+| `@ts0/ai/preview`     | `createDomPreviewAdapter`, `createSnapdomCapture`                                    | Mount a draft in the browser so a script can audit its layout, interact with it and capture screenshots.                             |
 
 ## Run TypeScript (`@ts0/ai`)
 
@@ -50,6 +52,32 @@ Pass `exportName` to select a named export when the guest has more than one. Omi
 ### Selection context without full-file reads
 
 When a user clicks an element in an inspector, pass the `view.sourceOf()` target (and enclosing call site when `jsxCallSites: true`) as `target: { position: span }` alongside the source and any modules in `formatSelectionContext()`. The returned `context` includes the clicked element, its enclosing usage, literal/dynamic prop capabilities, and bounded line-numbered JSX snippets so the model calls `edit_element` directly with zero `read_view` calls.
+
+## Script view edits (`@ts0/ai/view-script`)
+
+`createTs0ViewAuthoringTools({ catalog, document?, preview?, compileView? })` returns the direct view tools plus `run_view_script`, with one `execute` and one `instructions` string. `createTs0ViewScriptTools` returns `run_view_script` alone.
+
+`run_view_script` runs a `compileAsync` guest over an in-memory draft of the view:
+
+- `"ts0:view"` effects read, search, list elements, edit by stable `elementId`, checkpoint, restore, run diagnostics and `commit()`. Every effect returns `{ ok, ... }` data and never throws into the guest.
+- `commit()` checks the draft and stages it. The host calls `document.commit()` once, only after the script returns successfully, before its deadline and without an abort. The result's `committed` field says whether the view changed.
+- `"ts0:preview"` effects exist only when the host passes a `preview` adapter: `mount`, `auditLayout`, `interact`, `query` and `capture`. Each one mounts the current draft first when it changed.
+- Captures stay outside the VM. `toModelOutput` admits each one after checking its image header and size, and sends it to the model as an image part beside the JSON result.
+- `snippets` carries multi-line JSX out of band, so the guest reads it with `getSnippet(name)` instead of escaping template literals.
+
+Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too.
+
+For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
+
+## Browser preview (`@ts0/ai/preview`)
+
+`createDomPreviewAdapter({ components, capture?, setupDocument?, container? })` renders each session in an off-screen same-origin `<iframe>` sized to the requested viewport. Guest DOM, styles and focus stay out of the host document. `setupDocument(doc)` adds the host's CSS and fonts to the frame.
+
+- `auditLayout()` reports horizontal overflow, clipped content, zero-size controls and overlapping controls. Each issue maps back to its source `line`, `column`, `expectedTag` and call site through `nodeAttributes` and `view.sourceOf()`.
+- `interact()` clicks, types, scrolls, presses keys or dispatches a reducer action, then waits for React to commit and layout to settle.
+- `capture()` calls the injected capture function. `createSnapdomCapture(snapdom)` adapts [SnapDOM](https://github.com/zumerlab/snapdom) without adding it as a dependency.
+
+The entry reads no browser globals at import time, so a server can import it to share types.
 
 ## Non-goals
 

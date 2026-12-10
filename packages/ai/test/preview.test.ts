@@ -1,0 +1,1094 @@
+// @vitest-environment jsdom
+import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+import type { CatalogComponentProps } from "@ts0/react"
+import { createElement } from "react"
+import type { ReactNode } from "react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import {
+  createDomPreviewAdapter,
+  createSnapdomCapture,
+} from "../src/preview.js"
+import type {
+  CaptureFn,
+  DomPreviewAdapterOptions,
+  PreviewSession,
+} from "../src/preview.js"
+import type { ViewDocument, ViewSnapshot } from "../src/react.js"
+import { createTs0ViewScriptTools } from "../src/view-script.js"
+import type { PreviewAdapter, ViewScriptOutput } from "../src/view-script.js"
+import { png } from "./images.js"
+
+const place = {
+  x: prop.optional(prop.number()),
+  y: prop.optional(prop.number()),
+  w: prop.optional(prop.number()),
+  h: prop.optional(prop.number()),
+}
+const catalog = defineCatalog({
+  commands: { open: {} },
+  components: {
+    Box: { children: true, props: place },
+    Button: {
+      children: true,
+      props: {
+        ...place,
+        onPress: prop.optional(prop.action()),
+        onOpen: prop.optional(prop.command(["open"])),
+      },
+    },
+    Field: {
+      props: {
+        ...place,
+        value: prop.string(),
+        onChange: prop.action(prop.string()),
+      },
+    },
+    Tag: {
+      children: true,
+      props: {
+        "data-ts0-preview-node": prop.optional(prop.string()),
+        "data-custom-marker": prop.optional(prop.string()),
+      },
+    },
+    Link: { children: true },
+    Form: { children: true },
+    Entry: {},
+  },
+})
+type Props<Name extends "Box" | "Button" | "Field"> = CatalogComponentProps<
+  typeof catalog,
+  Name
+>
+
+// Lays elements out at absolute preview coordinates.
+function layout({
+  x = 0,
+  y = 0,
+  w = 0,
+  h = 0,
+}: {
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+}) {
+  return { position: "absolute", left: x, top: y, width: w, height: h }
+}
+
+const components = {
+  Box: ({ x, y, w, h, children, ...rest }: Props<"Box">) =>
+    createElement("div", { ...rest, style: layout({ x, y, w, h }) }, children),
+  Button: ({
+    x,
+    y,
+    w,
+    h,
+    onPress,
+    onOpen,
+    children,
+    ...rest
+  }: Props<"Button">) =>
+    createElement(
+      "button",
+      {
+        ...rest,
+        style: layout({ x, y, w, h }),
+        onClick: () => {
+          onPress?.()
+          onOpen?.()
+        },
+      },
+      children
+    ),
+  Field: ({ x, y, w, h, value, onChange, ...rest }: Props<"Field">) =>
+    createElement("input", {
+      ...rest,
+      style: layout({ x, y, w, h }),
+      value,
+      onChange: (event: { target: { value: string } }) =>
+        onChange(event.target.value),
+    }),
+  Tag: ({ children, ...rest }: { children?: ReactNode }) =>
+    createElement(
+      "span",
+      { ...rest, style: layout({ w: 40, h: 10 }) },
+      children
+    ),
+  Link: ({ children }: { children?: ReactNode }) =>
+    createElement("a", { href: "https://example.com/" }, children),
+  Form: ({ children }: { children?: ReactNode }) =>
+    createElement("form", { action: "https://example.com/" }, children),
+  Entry: () => createElement("input", { "data-testid": "entry" }),
+}
+
+// jsdom has no layout: an element's box is its inline position and size.
+function fakeRect(this: Element) {
+  const { style } = this as HTMLElement
+  const fixed = style.position === "fixed"
+  return rect(
+    fixed ? 0 : parseFloat(style.left) || 0,
+    fixed ? 0 : parseFloat(style.top) || 0,
+    parseFloat(style.width) || 0,
+    parseFloat(style.height) || 0
+  )
+}
+
+function rect(x: number, y: number, width: number, height: number) {
+  return {
+    x,
+    y,
+    left: x,
+    top: y,
+    width,
+    height,
+    right: x + width,
+    bottom: y + height,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+// Gives a preview iframe the same fake layout.
+function geometry(doc: Document) {
+  const spy = vi
+    .spyOn(doc.defaultView!.Element.prototype, "getBoundingClientRect")
+    .mockImplementation(fakeRect)
+  return () => spy.mockRestore()
+}
+
+function previewAdapter(options: Partial<DomPreviewAdapterOptions> = {}) {
+  return createDomPreviewAdapter({
+    components,
+    setupDocument: geometry,
+    ...options,
+  })
+}
+
+function frameDocument() {
+  return document.querySelector("iframe")!.contentDocument!
+}
+
+beforeAll(() => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    fakeRect
+  )
+})
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
+
+const execution = { toolCallId: "test", messages: [], context: {} }
+// A real 320 x 200 PNG of about 200 KB base64.
+const large = png(320, 200, 150_000)
+
+function setup(
+  source: string,
+  preview: PreviewAdapter,
+  options: {
+    limits?: { maxMemory?: number; maxFuel?: number }
+    maxResultBytes?: number
+  } = {}
+) {
+  const snapshot: ViewSnapshot = { revision: 1, source }
+  const document: ViewDocument = { read: () => snapshot, commit: () => true }
+  const { tools } = createTs0ViewScriptTools({
+    catalog,
+    document,
+    preview,
+    ...options,
+  })
+  return (script: string, signal?: AbortSignal) =>
+    tools.run_view_script!.execute!(
+      { source: script },
+      { ...execution, ...(signal && { abortSignal: signal }) }
+    ) as Promise<ViewScriptOutput>
+}
+
+// Counts sessions and their disposals.
+function tracked(adapter: PreviewAdapter) {
+  const sessions: PreviewSession[] = []
+  const dispose = vi.fn()
+  return {
+    sessions,
+    dispose,
+    adapter: {
+      async createSession() {
+        const session = await adapter.createSession()
+        sessions.push(session)
+        const close = session.dispose.bind(session)
+        session.dispose = () => {
+          dispose()
+          return close()
+        }
+        return session
+      },
+    },
+  }
+}
+
+const viewport = { width: 320, height: 200 }
+
+const brokenSource = `function Action(p) {
+  return <Button x={p.x} y={10} w={80} h={30}>{p.label}</Button>
+}
+export function View() {
+  return <Box x={0} y={0} w={320} h={200}>
+    <Box x={0} y={50} w={500} h={20}>Wide</Box>
+    <Button x={10} y={100} w={0} h={20}>Ghost</Button>
+    <Action x={10} label="One" />
+    <Action x={50} label="Two" />
+  </Box>
+}`
+
+describe("createDomPreviewAdapter", () => {
+  it("audits overflow, zero-size and overlap with resolved sources", async () => {
+    const run = setup(brokenSource, previewAdapter())
+    const result = await run(`
+import { listElements } from "ts0:view"
+import { mount, auditLayout } from "ts0:preview"
+export async function run() {
+  const m = await mount({ viewport: { width: 320, height: 200 } })
+  const listed = await listElements({})
+  const a = await auditLayout({})
+  return { m, ids: listed.elements.map((e) => [e.elementId, e.line, e.name]), issues: a.issues }
+}`)
+    expect(result.ok).toBe(true)
+    const { value } = result as { value: Record<string, unknown> }
+    const ids = new Map(
+      (value.ids as [string, number, string][]).map(([id, line, name]) => [
+        `${line}:${name}`,
+        id,
+      ])
+    )
+    expect(value.m).toEqual({ ok: true, viewport, errors: [] })
+    expect(value.issues).toEqual([
+      {
+        kind: "overflow-x",
+        severity: "error",
+        message: "<div> extends 180px past the 320px preview width.",
+        selector: ":scope > div > div",
+        instanceId: expect.stringMatching(/^inst_\d+$/),
+        rect: { x: 0, y: 50, width: 500, height: 20 },
+        source: {
+          line: 6,
+          column: 5,
+          expectedTag: "Box",
+          elementId: ids.get("6:Box"),
+        },
+      },
+      {
+        kind: "zero-size",
+        severity: "error",
+        message: "<button> renders at 0px x 20px.",
+        selector: ":scope > div > button:nth-of-type(1)",
+        instanceId: expect.stringMatching(/^inst_\d+$/),
+        rect: { x: 10, y: 100, width: 0, height: 20 },
+        source: {
+          line: 7,
+          column: 5,
+          expectedTag: "Button",
+          elementId: ids.get("7:Button"),
+        },
+      },
+      {
+        kind: "overlap",
+        severity: "error",
+        message:
+          "<button> overlaps :scope > div > button:nth-of-type(2) by 40px x 30px.",
+        selector: ":scope > div > button:nth-of-type(3)",
+        instanceId: expect.stringMatching(/^inst_\d+$/),
+        rect: { x: 50, y: 10, width: 80, height: 30 },
+        source: {
+          line: 2,
+          column: 10,
+          expectedTag: "Button",
+          elementId: ids.get("2:Button"),
+          callSite: {
+            line: 9,
+            column: 5,
+            expectedTag: "Action",
+            elementId: ids.get("9:Action"),
+          },
+        },
+      },
+    ])
+  })
+
+  it("caps issues and answers queries", async () => {
+    const adapter = previewAdapter()
+    const session = await adapter.createSession()
+    const view = compileTsxView(brokenSource, { catalog, jsxCallSites: true })
+    await session.mount({ view, viewport })
+    expect((await session.auditLayout({ maxIssues: 1 })).issues).toHaveLength(1)
+    expect(await session.query("button", { limit: 1 })).toEqual({
+      ok: true,
+      count: 3,
+      matches: [
+        {
+          instanceId: expect.stringMatching(/^inst_\d+$/),
+          tag: "button",
+          text: "Ghost",
+          visible: false,
+          rect: { x: 10, y: 100, width: 0, height: 20 },
+          source: { line: 7, column: 5, expectedTag: "Button" },
+        },
+      ],
+    })
+    await session.dispose()
+    await session.dispose()
+    expect(document.body.children).toHaveLength(0)
+  })
+
+  it("leaves guest-owned marker attributes alone", async () => {
+    const source = `export const View = () => <Box x={0} y={0} w={100} h={50}>
+  <Tag data-ts0-preview-node="n1" data-custom-marker="n1">Hi</Tag>
+</Box>`
+    const view = compileTsxView(source, { catalog })
+    for (const nodeAttribute of [undefined, "data-custom-marker"] as const) {
+      const session = await previewAdapter({
+        ...(nodeAttribute && { nodeAttribute }),
+      }).createSession()
+      expect(await session.mount({ view, viewport })).toMatchObject({
+        ok: true,
+        errors: [],
+      })
+      const tag = await session.query("span")
+      expect(tag).toMatchObject({ matches: [{ text: "Hi" }] })
+      expect(tag.ok && tag.matches[0]).not.toHaveProperty("source")
+      expect(await session.query(":scope > div")).toMatchObject({
+        matches: [{ source: { expectedTag: "Box" } }],
+      })
+      await session.dispose()
+    }
+    expect(document.body.innerHTML.includes("data-ts0-preview-node")).toBe(
+      false
+    )
+    expect(() =>
+      createDomPreviewAdapter({
+        components,
+        nodeAttribute: "data-Bad" as `data-${string}`,
+      })
+    ).toThrow(TypeError)
+  })
+
+  it("interacts with a stateful view through clicks, typing and dispatch", async () => {
+    const source = `export const initialState = () => ({ count: 0, text: "" })
+export const reducer = (state, action) =>
+  action.type === "inc" ? { ...state, count: state.count + 1 }
+  : action.type === "text" ? { ...state, text: action.value }
+  : state
+export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
+  <Button x={0} y={0} w={80} h={30} onPress={{ type: "inc" }} onOpen={{ type: "open" }}>Add</Button>
+  <Field x={0} y={40} w={100} h={20} value={state.text} onChange={{ type: "text" }} />
+  {state.count > 0 ? <Button x={0} y={80} w={0} h={30}>Count {state.count}</Button> : null}
+</Box>`
+    const run = setup(source, previewAdapter())
+    const result = await run(`
+import { mount, auditLayout, interact, query } from "ts0:preview"
+export async function run() {
+  const m = await mount({ viewport: { width: 320, height: 200 } })
+  const before = await auditLayout({})
+  const click = await interact({ click: "button", text: "Add" })
+  const after = await auditLayout({})
+  const typed = await interact({ type: "input", value: "hi" })
+  const more = await interact({ type: "input", value: "!", clear: false })
+  const dispatched = await interact({ dispatch: { type: "inc" } })
+  const label = await query("button:nth-of-type(2)")
+  const missing = await interact({ click: "a" })
+  const same = await interact({ key: "Enter" })
+  return { m: m.state, before: before.issues.length, click, after: after.issues.map((i) => i.kind), typed, more: more.state, dispatched, label: label.matches[0].text, missing: missing.error.code, same: same.stateChanged }
+}`)
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        m: { count: 0, text: "" },
+        before: 0,
+        click: {
+          ok: true,
+          state: { count: 1, text: "" },
+          stateChanged: true,
+          commands: [{ type: "open" }],
+          errors: [],
+        },
+        after: ["zero-size"],
+        typed: {
+          ok: true,
+          state: { count: 1, text: "hi" },
+          stateChanged: true,
+        },
+        more: { count: 1, text: "hi!" },
+        dispatched: {
+          ok: true,
+          state: { count: 2, text: "hi!" },
+          stateChanged: true,
+          commands: [],
+        },
+        label: "Count 2",
+        missing: "TARGET_NOT_FOUND",
+        same: false,
+      },
+    })
+  })
+
+  it("reports a stateless dispatch and reducer failures", async () => {
+    const session = await previewAdapter().createSession()
+    const stateless = compileTsxView("export const View = () => <Box />", {
+      catalog,
+    })
+    await session.mount({ view: stateless, viewport })
+    const invalid = compileTsxView(
+      'export const View = () => <Button onOpen={{ type: "close" }}>x</Button>',
+      { catalog }
+    )
+    expect(await session.mount({ view: invalid, viewport })).toMatchObject({
+      ok: true,
+      errors: [{ code: "UNKNOWN_COMMAND" }],
+    })
+    expect(await session.interact({ dispatch: { type: "x" } })).toEqual({
+      ok: false,
+      commands: [],
+      errors: [],
+      error: {
+        code: "NOT_STATEFUL",
+        message: "The mounted view has no reducer.",
+      },
+    })
+    const failing = compileTsxView(
+      `export const initialState = () => 0
+export const reducer = (state, action) => action.payload.missing.value
+export const View = (data, state) => <Box />`,
+      { catalog }
+    )
+    await session.mount({ view: failing, viewport })
+    expect(await session.interact({ dispatch: { type: "x" } })).toMatchObject({
+      ok: false,
+      state: 0,
+      stateChanged: false,
+      errors: [{ code: "TYPE_ERROR" }],
+    })
+    await session.dispose()
+  })
+
+  it("keeps a large capture outside VM memory", async () => {
+    const capture = vi.fn<CaptureFn>(async (_element, { label }) => ({
+      ok: true,
+      image: {
+        id: "",
+        ...(label && { label }),
+        mediaType: "image/png",
+        data: large,
+        width: 320,
+        height: 200,
+      },
+    }))
+    const run = setup(
+      "export const View = () => <Box x={0} y={0} w={320} h={200}>Hi</Box>",
+      previewAdapter({ capture }),
+      { limits: { maxMemory: 16_384 }, maxResultBytes: 8_192 }
+    )
+    const result = await run(`
+import { mount, capture } from "ts0:preview"
+export async function run() {
+  const m = await mount({ viewport: { width: 320, height: 200 } })
+  const c = await capture({ label: "hero" })
+  return c
+}`)
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        ok: true,
+        captureId: "cap_1",
+        label: "hero",
+        width: 320,
+        height: 200,
+      },
+      captures: [
+        {
+          id: "cap_1",
+          label: "hero",
+          mediaType: "image/png",
+          data: large,
+        },
+      ],
+    })
+    expect(capture.mock.calls[0]![1]).toMatchObject({
+      dpr: 1,
+      format: "webp",
+      quality: 0.8,
+    })
+    const session = await previewAdapter().createSession()
+    expect(await session.capture()).toMatchObject({
+      ok: false,
+      error: { code: "CAPTURE_UNAVAILABLE" },
+    })
+  })
+
+  it.each([
+    ["success", "return m.ok", { ok: true, value: true }],
+    [
+      "fuel exhaustion",
+      "const xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]\n  let n = 0\n  for (const a of xs) { for (const b of xs) { for (const c of xs) { for (const d of xs) { for (const e of xs) { n = n + e } } } } }\n  return n",
+      { ok: false, error: { code: "FUEL_EXCEEDED" } },
+    ],
+    [
+      "abort",
+      "const a = await auditLayout({})\n  return a.ok",
+      { ok: false, error: { code: "TASK_ABORTED" } },
+    ],
+  ])("disposes the session after %s", async (kind, body, expected) => {
+    const { adapter, dispose, sessions } = tracked(previewAdapter())
+    const controller = new AbortController()
+    const original = adapter.createSession
+    adapter.createSession = async () => {
+      const session = await original()
+      if (kind === "abort") {
+        const mount = session.mount.bind(session)
+        session.mount = async (input) => {
+          const reply = await mount(input)
+          controller.abort()
+          return reply
+        }
+      }
+      return session
+    }
+    const run = setup(brokenSource, adapter, {
+      limits: { maxFuel: 200_000 },
+    })
+    expect(
+      await run(
+        `import { mount, auditLayout } from "ts0:preview"
+export async function run() {
+  const m = await mount({})
+  ${body}
+}`,
+        controller.signal
+      )
+    ).toMatchObject(expected)
+    expect(sessions).toHaveLength(1)
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(document.body.children).toHaveLength(0)
+  })
+})
+
+describe("preview isolation and targets", () => {
+  it("mounts in an off-screen iframe with styles and a document setup", async () => {
+    const teardown = vi.fn()
+    const setupDocument = vi.fn((doc: Document) => {
+      doc.documentElement.lang = "en"
+      return teardown
+    })
+    const session = await createDomPreviewAdapter({
+      components,
+      setupDocument,
+    }).createSession()
+    const view = compileTsxView(
+      "export const View = () => <Box x={0} y={0} w={100} h={50}>Inside</Box>",
+      { catalog }
+    )
+    expect(
+      await session.mount({ view, viewport, styles: "div { color: red }" })
+    ).toMatchObject({ ok: true, errors: [] })
+    const frame = document.body.querySelector("iframe")!
+    expect(frame.getAttribute("aria-hidden")).toBe("true")
+    expect(frame.tabIndex).toBe(-1)
+    expect(frame.style).toMatchObject({ width: "320px", height: "200px" })
+    const doc = frame.contentDocument!
+    expect(doc.compatMode).toBe("CSS1Compat")
+    expect(setupDocument).toHaveBeenCalledExactlyOnceWith(doc)
+    expect(doc.head.querySelector("style")!.textContent).toBe(
+      "div { color: red }"
+    )
+    expect(doc.body.textContent).toBe("Inside")
+    expect(document.body.textContent).toBe("")
+    expect(await session.query("div")).toMatchObject({
+      count: 1,
+      matches: [{ tag: "div", text: "Inside" }],
+    })
+    await session.mount({ view, viewport: { width: 640, height: 480 } })
+    expect(frame.style.width).toBe("640px")
+    expect(doc.head.querySelector("style")).toBeNull()
+    await session.dispose()
+    expect(teardown).toHaveBeenCalledOnce()
+    expect(document.body.children).toHaveLength(0)
+  })
+
+  it("places the iframe in a container and keeps guest DOM and styles inside it", async () => {
+    const container = document.createElement("section")
+    document.body.append(container)
+    const setupDocument = vi.fn(geometry)
+    const session = await previewAdapter({
+      container,
+      setupDocument,
+    }).createSession()
+    const view = compileTsxView("export const View = () => <Box>Guest</Box>", {
+      catalog,
+    })
+    await session.mount({ view, viewport, styles: "p { margin: 0 }" })
+    const frame = container.querySelector("iframe")!
+    const doc = frame.contentDocument!
+    expect(setupDocument).toHaveBeenCalledExactlyOnceWith(doc)
+    expect(doc.head.querySelector("style")!.textContent).toBe("p { margin: 0 }")
+    expect(document.querySelector("style")).toBeNull()
+    expect(container.children).toHaveLength(1)
+    expect(container.textContent).toBe("")
+    expect(doc.body.textContent).toBe("Guest")
+    await session.dispose()
+    expect(container.children).toHaveLength(0)
+  })
+
+  it("fails a mount when the iframe has no document", async () => {
+    const contentDocument = vi
+      .spyOn(HTMLIFrameElement.prototype, "contentDocument", "get")
+      .mockReturnValue(null)
+    try {
+      const session = await previewAdapter().createSession()
+      expect(
+        await session.mount({
+          view: compileTsxView("export const View = () => <Box>Hi</Box>", {
+            catalog,
+          }),
+          viewport,
+        })
+      ).toEqual({
+        ok: false,
+        error: {
+          code: "PREVIEW_ISOLATION_UNAVAILABLE",
+          message: "Preview iframe document is unavailable.",
+        },
+      })
+      expect(document.body.children).toHaveLength(0)
+      expect(document.body.textContent).toBe("")
+      await session.dispose()
+    } finally {
+      contentDocument.mockRestore()
+    }
+  })
+
+  it("never follows a link or submits a form", async () => {
+    const prevented: string[] = []
+    // Bubbling listeners run after the preview's capturing guard.
+    const setupDocument = (doc: Document) => {
+      for (const type of ["click", "submit"]) {
+        doc.addEventListener(type, (event) => {
+          prevented.push(`${type}:${event.defaultPrevented}`)
+        })
+      }
+      return geometry(doc)
+    }
+    const run = setup(
+      `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Link>Away</Link>
+  <Form><Button>Send</Button></Form>
+  <Button>Plain</Button>
+</Box>`,
+      previewAdapter({ setupDocument })
+    )
+    const result = await run(`
+import { interact } from "ts0:preview"
+export async function run() {
+  const link = await interact({ click: "a" })
+  const send = await interact({ click: "button", text: "Send" })
+  const plain = await interact({ click: "button", text: "Plain" })
+  return [link.ok, send.ok, plain.ok]
+}`)
+    expect(result).toMatchObject({ ok: true, value: [true, true, true] })
+    expect(prevented).toEqual([
+      "click:true",
+      "click:false",
+      "submit:true",
+      "click:false",
+    ])
+  })
+
+  it("names repeated elements by instanceId and refuses ambiguous targets", async () => {
+    const source = `export const initialState = () => ({ picked: "" })
+export const reducer = (state, action) => ({ picked: action.payload })
+export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
+  {["a", "b"].map((name) => <Button x={0} y={0} w={40} h={20} onPress={{ type: "pick", payload: name }}>Pick</Button>)}
+  <Box>{state.picked}</Box>
+</Box>`
+    const run = setup(source, previewAdapter())
+    const result = await run(`
+import { query, interact } from "ts0:preview"
+export async function run() {
+  const q = await query("button")
+  const ambiguous = await interact({ click: "button", text: "Pick" })
+  const picked = await interact({ click: q.matches[1].instanceId })
+  const typed = await interact({ type: "button" })
+  const scrolled = await interact({ scroll: "button" })
+  const keyed = await interact({ key: "Enter", target: "button" })
+  const invalid = await interact({ click: "[" })
+  const badQuery = await query("[")
+  return { ids: q.matches.map((m) => m.instanceId), sources: q.matches.map((m) => m.source.line), ambiguous: ambiguous.error.code, picked: picked.state, scrolled: scrolled.error.code, keyed: keyed.error.code, invalid: invalid.error.code, badQuery: badQuery.error.code, typed: typed.ok }
+}`)
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        sources: [4, 4],
+        ambiguous: "AMBIGUOUS_TARGET",
+        picked: { picked: "b" },
+        scrolled: "AMBIGUOUS_TARGET",
+        keyed: "AMBIGUOUS_TARGET",
+        invalid: "INVALID_SELECTOR",
+        badQuery: "INVALID_SELECTOR",
+        typed: false,
+      },
+    })
+    const { ids } = (result as { value?: { ids: string[] } }).value!
+    expect(new Set(ids).size).toBe(2)
+  })
+
+  it("never attributes a guest marker value to a host node", async () => {
+    const source = `export const View = () => <Box x={0} y={0} w={100} h={50}>
+  <Tag data-ts0-preview-node="n1">Hi</Tag>
+  <Tag data-ts0-preview-node="n2"><Box>Inner</Box></Tag>
+</Box>`
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(source, { catalog, jsxCallSites: true }),
+      viewport,
+    })
+    const spans = await session.query("span")
+    expect(spans.ok && spans.matches.map((match) => match.source)).toEqual([
+      undefined,
+      undefined,
+    ])
+    const marks = Array.from(
+      frameDocument().querySelectorAll("[data-ts0-preview-node]"),
+      (element) => element.getAttribute("data-ts0-preview-node")
+    )
+    expect(marks.filter((mark) => mark!.startsWith("ts0p_"))).toHaveLength(2)
+    await session.dispose()
+  })
+
+  it("bounds the audited elements", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(brokenSource, { catalog }),
+      viewport,
+    })
+    expect(await session.auditLayout({ maxAuditNodes: 2 })).toMatchObject({
+      ok: true,
+      truncated: true,
+    })
+    expect(await session.auditLayout()).not.toHaveProperty("truncated")
+    await session.dispose()
+  })
+
+  it("audits the edited draft without a second mount", async () => {
+    const run = setup(
+      "export const View = () => <Box x={0} y={0} w={320} h={200}>Hi</Box>",
+      previewAdapter()
+    )
+    expect(
+      await run(`
+import { editView } from "ts0:view"
+import { mount, auditLayout, query } from "ts0:preview"
+export async function run() {
+  const m = await mount({ viewport: { width: 320, height: 200 } })
+  const before = await auditLayout({})
+  const e = await editView({ old_string: "w={320}", new_string: "w={500}" })
+  const after = await auditLayout({})
+  const t = await editView({ old_string: "Hi", new_string: "Hello" })
+  const q = await query(":scope > div")
+  return [before.issues.length, after.issues.map((i) => i.kind), q.matches[0].text]
+}`)
+    ).toMatchObject({ ok: true, value: [0, ["overflow-x"], "Hello"] })
+  })
+})
+
+describe("preview bounds and lifetimes", () => {
+  it("stops the audit once the issue list is full", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(brokenSource, { catalog }),
+      viewport,
+    })
+    const win = frameDocument().defaultView!
+    const styles = vi.spyOn(win, "getComputedStyle")
+    const capped = await session.auditLayout({ maxIssues: 1 })
+    const cappedCalls = styles.mock.calls.length
+    styles.mockClear()
+    const all = await session.auditLayout({ maxIssues: 50 })
+    expect(capped).toMatchObject({ ok: true, truncated: true })
+    expect(capped.issues).toHaveLength(1)
+    expect(all.issues).toHaveLength(3)
+    expect(all).not.toHaveProperty("truncated")
+    expect(cappedCalls).toBeLessThan(styles.mock.calls.length)
+    const [issue] = all.issues
+    expect(
+      await session.interact({ scroll: issue!.instanceId!, left: 0 })
+    ).toMatchObject({ ok: true })
+    await session.dispose()
+  })
+
+  it("refuses a capture larger than maxCapturePixels before encoding", async () => {
+    const capture = vi.fn<CaptureFn>()
+    const session = await previewAdapter({
+      capture,
+      maxCapturePixels: 320 * 200,
+    }).createSession()
+    await session.mount({
+      view: compileTsxView("export const View = () => <Box />", { catalog }),
+      viewport,
+    })
+    expect(await session.capture({ dpr: 2 })).toMatchObject({
+      ok: false,
+      error: { code: "CAPTURE_TOO_LARGE" },
+    })
+    expect(capture).not.toHaveBeenCalled()
+    capture.mockResolvedValue({
+      ok: false,
+      error: { code: "CAPTURE_FAILED", message: "x" },
+    })
+    expect(await session.capture({ dpr: 1 })).toMatchObject({
+      error: { code: "CAPTURE_FAILED" },
+    })
+    expect(capture).toHaveBeenCalledOnce()
+    await session.dispose()
+    expect(() =>
+      createDomPreviewAdapter({ components, maxCapturePixels: 0 })
+    ).toThrow(RangeError)
+  })
+
+  it("ends instanceIds at each interaction and resets fields on remount", async () => {
+    const source = `export const initialState = () => ({ count: 0 })
+export const reducer = (state, action) => ({ count: state.count + 1 })
+export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
+  <Entry />
+  <Button x={0} y={40} w={80} h={30} onPress={{ type: "inc" }}>Add {state.count}</Button>
+</Box>`
+    const view = compileTsxView(source, { catalog })
+    const session = await previewAdapter().createSession()
+    await session.mount({ view, viewport })
+    // The first match of a selector.
+    const first = async (selector: string) => {
+      const reply = await session.query(selector)
+      if (!reply.ok) {
+        throw new Error(reply.error.message)
+      }
+      return reply.matches[0]!
+    }
+    const entry = await first("input")
+    expect(
+      await session.interact({
+        type: entry.instanceId,
+        value: "hi",
+      })
+    ).toMatchObject({ ok: true })
+    const button = await first("button")
+    expect(await session.interact({ click: button.instanceId })).toMatchObject({
+      ok: true,
+      state: { count: 1 },
+      stateChanged: true,
+    })
+    expect(await session.interact({ click: button.instanceId })).toMatchObject({
+      ok: false,
+      error: { code: "STALE_INSTANCE" },
+    })
+    const input = () =>
+      frameDocument().querySelector("input") as HTMLInputElement
+    // An uncontrolled field keeps its text across state renders.
+    expect(input().value).toBe("hi")
+    const again = await first("button")
+    expect(again.text).toBe("Add 1")
+    expect(await session.interact({ click: again.instanceId })).toMatchObject({
+      ok: true,
+      state: { count: 2 },
+    })
+    // A remount starts the view and its fields over.
+    expect(await session.mount({ view, viewport })).toMatchObject({
+      ok: true,
+      state: { count: 0 },
+    })
+    expect(input().value).toBe("")
+    // Direct dispatch updates state in place without clearing uncontrolled fields.
+    const freshInput = await first("input")
+    await session.interact({ type: freshInput.instanceId, value: "kept" })
+    expect(await session.interact({ dispatch: { type: "inc" } })).toMatchObject(
+      { ok: true, state: { count: 1 }, stateChanged: true }
+    )
+    expect(input().value).toBe("kept")
+    await session.dispose()
+  })
+
+  it("cleans up iframe when setupDocument throws, checks measured capture size, and sets truncated on final-pair overlap", async () => {
+    let failOnce = true
+    const session = await createDomPreviewAdapter({
+      components,
+      setupDocument: () => {
+        if (failOnce) {
+          failOnce = false
+          throw new Error("boom")
+        }
+      },
+    }).createSession()
+    const simpleView = compileTsxView("export const View = () => <Box />", {
+      catalog,
+    })
+    expect(await session.mount({ view: simpleView, viewport })).toMatchObject({
+      ok: false,
+      error: { code: "PREVIEW_SETUP_FAILED", message: "boom" },
+    })
+    expect(document.querySelectorAll("iframe")).toHaveLength(0)
+    // Subsequent mount retries cleanly.
+    expect(await session.mount({ view: simpleView, viewport })).toMatchObject({
+      ok: true,
+    })
+    await session.dispose()
+
+    // Measured capture element larger than requested viewport fails maxCapturePixels.
+    const capture = vi.fn<CaptureFn>()
+    const sized = await createDomPreviewAdapter({
+      components,
+      capture,
+      maxCapturePixels: 100,
+    }).createSession()
+    await sized.mount({ view: simpleView, viewport: { width: 10, height: 10 } })
+    const hostEl = frameDocument().body.firstElementChild as HTMLElement
+    vi.spyOn(hostEl, "getBoundingClientRect").mockReturnValue(
+      rect(0, 0, 15, 15)
+    )
+    expect(await sized.capture({ dpr: 1 })).toMatchObject({
+      ok: false,
+      error: { code: "CAPTURE_TOO_LARGE" },
+    })
+    expect(capture).not.toHaveBeenCalled()
+    await sized.dispose()
+
+    // Overlap filling maxIssues on the final pair still reports truncated: true.
+    const overlapSource = `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Button x={10} y={10} w={80} h={30}>A</Button>
+  <Button x={20} y={15} w={80} h={30}>B</Button>
+</Box>`
+    const overlapSession = await previewAdapter().createSession()
+    await overlapSession.mount({
+      view: compileTsxView(overlapSource, { catalog }),
+      viewport,
+    })
+    expect(await overlapSession.auditLayout({ maxIssues: 1 })).toMatchObject({
+      ok: true,
+      truncated: true,
+      issues: [expect.objectContaining({ kind: "overlap" })],
+    })
+    await overlapSession.dispose()
+  })
+
+  it("names an aliased element by its source spelling for edits", async () => {
+    const source = `import { Box, Button as Action } from "${catalog.module}"
+export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Action x={10} y={10} w={0} h={20}>Go</Action>
+</Box>`
+    const snapshot = { revision: 1, source }
+    const commit = vi.fn<ViewDocument["commit"]>(() => true)
+    const { tools } = createTs0ViewScriptTools({
+      catalog,
+      document: { read: () => snapshot, commit },
+      preview: previewAdapter(),
+    })
+    const result = await tools.run_view_script!.execute!(
+      {
+        source: `import { editElement, commit } from "ts0:view"
+import { auditLayout, query } from "ts0:preview"
+export async function run() {
+  const a = await auditLayout({})
+  const q = await query("button")
+  const s = a.issues[0].source
+  const e = await editElement({ elementId: s.elementId, expected_tag: s.expectedTag, action: "set_prop", prop: "w", value: 40 })
+  const c = await commit()
+  return [s.expectedTag, q.matches[0].source.expectedTag, e.ok, c.ok]
+}`,
+      },
+      execution
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      committed: true,
+      value: ["Action", "Action", true, true],
+    })
+    expect(commit.mock.calls[0]![1].source).toContain(
+      "<Action x={10} y={10} w={40} h={20}>"
+    )
+  })
+
+  it("reports render errors instead of auditing a failed render", async () => {
+    const run = setup(
+      'export const View = () => <Button onOpen={{ type: "close" }}>x</Button>',
+      previewAdapter()
+    )
+    expect(
+      await run(`
+import { auditLayout, query } from "ts0:preview"
+export async function run() {
+  const a = await auditLayout({})
+  const q = await query("button")
+  return [a.ok, a.error.code, q.error.code]
+}`)
+    ).toMatchObject({
+      ok: true,
+      value: [false, "UNKNOWN_COMMAND", "UNKNOWN_COMMAND"],
+    })
+  })
+})
+
+describe("createSnapdomCapture", () => {
+  function element() {
+    const host = document.createElement("div")
+    host.style.width = "100px"
+    host.style.height = "50px"
+    host.append(document.createElement("img"))
+    return host
+  }
+
+  it("falls back from webp to jpeg and strips the data URL prefix", async () => {
+    const snapdom = vi.fn(async () => ({
+      toWebp: async () => ({ src: "data:image/png;base64,UE5H" }),
+      toJpg: async () => ({
+        src: "data:image/jpeg;base64,SlBFRw==",
+        naturalWidth: 200,
+        naturalHeight: 100,
+      }),
+      skippedAssets: 2,
+    }))
+    const capture = createSnapdomCapture(snapdom, { useProxy: "/proxy?url=" })
+    expect(await capture(element(), { label: "a", dpr: 2 })).toEqual({
+      ok: true,
+      image: {
+        id: "snap_1",
+        label: "a",
+        mediaType: "image/jpeg",
+        data: "SlBFRw==",
+        width: 200,
+        height: 100,
+        skippedAssets: 3,
+      },
+    })
+    expect(snapdom.mock.calls[0]).toMatchObject([
+      expect.any(HTMLElement),
+      { dpr: 2, scale: 1, embedFonts: true, useProxy: "/proxy?url=" },
+    ])
+  })
+
+  it("accepts a data URL and sizes it from the element", async () => {
+    const capture = createSnapdomCapture(() => "data:image/png;base64,UE5H")
+    expect(await capture(element(), { format: "png" })).toMatchObject({
+      ok: true,
+      image: { mediaType: "image/png", data: "UE5H", width: 100, height: 50 },
+    })
+  })
+
+  it("never throws", async () => {
+    const throwing = createSnapdomCapture(() => {
+      throw new Error("tainted canvas")
+    })
+    expect(await throwing(element(), {})).toEqual({
+      ok: false,
+      error: { code: "CAPTURE_FAILED", message: "tainted canvas" },
+    })
+    const empty = createSnapdomCapture(() => ({ src: "blob:x" }))
+    expect(await empty(element(), {})).toMatchObject({
+      ok: false,
+      error: { code: "CAPTURE_FAILED" },
+    })
+  })
+})

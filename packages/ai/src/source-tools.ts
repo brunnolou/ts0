@@ -7,6 +7,8 @@ import {
   setLiteralProp,
 } from "@ts0/core/source"
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
+import type { CallMetrics } from "@ts0/core"
+import type { Catalog } from "@ts0/react"
 
 type ElementAction =
   | {
@@ -47,6 +49,22 @@ type ReadSliceInput = {
 }
 
 type SourceDiagnostic = { ok: false; code: string; message: string }
+
+type ViewSnapshot = {
+  readonly revision: string | number
+  readonly source: string
+  readonly modules?: Readonly<Record<string, string>>
+}
+
+type ViewDocument = {
+  read(): ViewSnapshot | Promise<ViewSnapshot>
+  /** Atomically commit if the revision still matches. Every change must advance it. */
+  commit(
+    expectedRevision: ViewSnapshot["revision"],
+    next: Omit<ViewSnapshot, "revision">,
+    options?: { readonly signal?: AbortSignal }
+  ): boolean | Promise<boolean>
+}
 
 const topLevelDeclaration =
   /^(?:export\s+)?(?:(?:async\s+)?function(?:\s*\*\s*|\s+)|(?:const|let|var|type)\s+)([A-Za-z_$][\w$]*)/
@@ -98,6 +116,29 @@ function declarationAtLine(
   return declarations.find(
     ({ startLine, endLine }) => startLine <= line && line <= endLine
   )?.name
+}
+
+// UTF-8 length of text without encoding it. Lone surrogates count 3.
+function utf8Length(text: string) {
+  let bytes = 0
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00
+    ) {
+      bytes += 4
+      index++
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
 }
 
 function numberLines(lines: readonly string[], startLine = 1) {
@@ -571,18 +612,83 @@ function replaceSourceSpan(
   }
 }
 
+function toolFailure(code: string, message: string) {
+  return { ok: false as const, error: { code, message } }
+}
+
+function componentList(catalog: Catalog, notes: readonly string[]) {
+  return {
+    ok: true as const,
+    module: catalog.module,
+    components: Object.fromEntries(
+      Object.keys(catalog.imports).map((name) => [
+        name,
+        catalog.componentOf(name),
+      ])
+    ),
+    notes,
+  }
+}
+
+// Reads a slice of the entry or a module, with the render budget when it compiles.
+function readFiles(
+  { source, modules }: Omit<ViewSnapshot, "revision">,
+  input: ReadSliceInput,
+  budgetOf: () => CallMetrics
+) {
+  const { module, full } = input
+  const text = module === undefined ? source : ownModule(modules, module)
+  if (text === undefined) {
+    return toolFailure(
+      "UNKNOWN_MODULE",
+      "Read the entry outline for available modules."
+    )
+  }
+  const slice = readSourceSlice(text, input)
+  if (!slice.ok) {
+    return toolFailure(slice.code, slice.message)
+  }
+  const availableModules = Object.keys(modules ?? {})
+  // Invalid drafts can still be read and repaired.
+  let budget: CallMetrics | undefined
+  try {
+    budget = budgetOf()
+  } catch {
+    // The read itself requires only source.
+  }
+  const fullRead = full === true && module === undefined
+  return {
+    ...slice,
+    ...(budget && { budget }),
+    ...(availableModules.length > 0 && { availableModules }),
+    ...(fullRead &&
+      availableModules.length > 0 && {
+        modules: Object.fromEntries(
+          availableModules.map((name) => [
+            name,
+            numberLines(sourceLines(modules![name]!)),
+          ])
+        ),
+      }),
+  }
+}
+
 export {
   applyElementEdit,
   canSetElementText,
+  componentList,
   declarationAtLine,
   listDeclarations,
   literalText,
   numberLines,
   ownModule,
   parseElementEdit,
+  readFiles,
   readSourceSlice,
   rejectedWrite,
   replaceSourceSpan,
   sourceLines,
+  toolFailure,
+  utf8Length,
 }
-export type { ElementEdit, SourceDiagnostic }
+export type { ElementEdit, SourceDiagnostic, ViewDocument, ViewSnapshot }
