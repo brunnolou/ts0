@@ -22,6 +22,14 @@ const sitePolicy = deployment.headers
 
 async function serveAsset(route) {
   const { pathname } = new URL(route.request().url())
+  // Vercel serves these scripts at deployment time, outside the static export.
+  if (
+    pathname === "/_vercel/insights/script.js" ||
+    pathname === "/_vercel/speed-insights/script.js"
+  ) {
+    await route.fulfill({ contentType: "application/javascript", body: "" })
+    return
+  }
   if (pathname === "/api/chat/") {
     assert.equal(route.request().method(), "GET")
     await route.fulfill({ json: { enabled: true }, headers })
