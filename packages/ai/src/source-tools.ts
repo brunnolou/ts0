@@ -54,6 +54,8 @@ const defaultSliceLimit = 120
 const lineBreakGlobal = /\r\n|[\r\n\u2028\u2029]/g
 const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
 const nonLfLineBreak = /\r|[\u2028\u2029]/
+const lineNumberPrefix = /^\s*\d+\| /m
+const maxExcerptChars = 2000
 
 function ownModule(
   modules: Readonly<Record<string, string>> | undefined,
@@ -104,8 +106,7 @@ function numberLines(lines: readonly string[], startLine = 1) {
 function rejectedWrite<T extends { ok: false }>(failure: T) {
   return {
     ...failure,
-    retry:
-      "Nothing was applied. Fix the reported error, then retry the intended change.",
+    retry: "Nothing was saved. Fix the error, then retry the intended change.",
   }
 }
 
@@ -396,7 +397,7 @@ function replaceNormalizedLineBreaks(
   const target = oldString.replace(lineBreakGlobal, "\n")
   const first = normalized.indexOf(target)
   if (first < 0) {
-    return noSpanMatch()
+    return noSpanMatch(source, oldString)
   }
   if (!replaceAll && normalized.indexOf(target, first + 1) >= 0) {
     return multipleSpanMatches()
@@ -426,8 +427,48 @@ function replaceNormalizedLineBreaks(
     : { ok: true, source: next }
 }
 
-function noSpanMatch() {
-  return diagnostic("EDIT_MATCH", "old_string was not found in the source.")
+// The saved lines that old_string's unique lines all place at one offset.
+function nearestSpan(lines: readonly string[], wanted: readonly string[]) {
+  // Each trimmed source line maps to its index, or -1 when it repeats.
+  const once = new Map<string, number>()
+  for (const [index, line] of lines.entries()) {
+    const text = line.trim()
+    once.set(text, once.has(text) ? -1 : index)
+  }
+  const offsets = new Set<number>()
+  for (const [index, line] of wanted.entries()) {
+    const at = once.get(line.trim()) ?? -1
+    if (line.trim() !== "" && at >= 0) {
+      offsets.add(at - index)
+    }
+  }
+  if (offsets.size !== 1) {
+    return undefined
+  }
+  const [offset] = offsets
+  const start = Math.max(0, offset)
+  const end = Math.min(lines.length, offset + wanted.length)
+  const text = lines.slice(start, end).join("\n")
+  return text.length > maxExcerptChars
+    ? undefined
+    : `lines ${start + 1}-${end}:\n${text}`
+}
+
+function noSpanMatch(source: string, oldString: string) {
+  const wanted = sourceLines(
+    oldString.replace(/(?:\r\n|[\r\n\u2028\u2029])$/, "")
+  )
+  const span = nearestSpan(sourceLines(source), wanted)
+  return diagnostic(
+    "EDIT_MATCH",
+    `old_string was not found. ${
+      lineNumberPrefix.test(oldString)
+        ? 'Remove line-number prefixes such as "12| ".'
+        : span
+          ? `Copy it exactly from the closest saved text, ${span}`
+          : "Reread the code you are editing and copy old_string exactly."
+    }`
+  )
 }
 
 function multipleSpanMatches() {
@@ -458,7 +499,7 @@ function replaceSourceSpan(
   }
   const index = source.indexOf(oldString)
   if (index < 0) {
-    return noSpanMatch()
+    return noSpanMatch(source, oldString)
   }
   if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
     return multipleSpanMatches()

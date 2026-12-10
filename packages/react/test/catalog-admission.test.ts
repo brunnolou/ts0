@@ -47,7 +47,7 @@ describe("catalog admission", () => {
     [
       '<Card title="x" onPress={{type: "approve", payload: {id: "x"}}} />',
       "INVALID_PROP",
-      'invalid value for prop "id": Expected a finite number.',
+      'invalid value for prop "id": Expected a finite number. Write {10}, not "10".',
     ],
     [
       '<Card title="x"><Other /></Card>',

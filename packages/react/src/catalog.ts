@@ -557,14 +557,20 @@ const prop = Object.freeze({
   number: () =>
     builtin({ kind: "builtin", type: "number" }, (value) => {
       if (typeof value !== "number" || !Number.isFinite(value)) {
-        fail("INVALID_PROP", "Expected a finite number.")
+        fail(
+          "INVALID_PROP",
+          `Expected a finite number.${typeof value === "string" ? ' Write {10}, not "10".' : ""}`
+        )
       }
       return value
     }),
   boolean: () =>
     builtin({ kind: "builtin", type: "boolean" }, (value) => {
       if (typeof value !== "boolean") {
-        fail("INVALID_PROP", "Expected a boolean.")
+        fail(
+          "INVALID_PROP",
+          `Expected a boolean.${typeof value === "string" ? ' Write {true}, not "true".' : ""}`
+        )
       }
       return value
     }),
@@ -683,6 +689,26 @@ function applySchema(
   }
 }
 
+// Names the admitted spelling of a prop written with other case, hyphens or a
+// namespace colon, and says to drop a namespace declaration from a tag.
+function unknownPropHint(
+  name: string,
+  allowed: Iterable<string>,
+  include: (name: string) => boolean,
+  tag: boolean
+): string {
+  const plain = (key: string) => key.toLowerCase().replace(/[-:]/g, "")
+  const wanted = plain(name)
+  for (const key of allowed) {
+    if (plain(key) === wanted && include(key)) {
+      return ` Write ${quotedName(key)}.`
+    }
+  }
+  return tag && /^xmlns(?::|$)/i.test(name)
+    ? " Omit it: the tag's namespace is implicit."
+    : ""
+}
+
 function isForbiddenProp(name: string, schema?: PropSchema): boolean {
   const lower = name.toLowerCase()
   return (
@@ -718,15 +744,15 @@ function validateShape(
       }
     }
     if (schema === undefined) {
-      const allowed = allowedNames(
-        shape.keys(),
-        component === undefined
-          ? undefined
-          : (key) => !isForbiddenProp(key, shape.get(key))
-      )
+      // A tag also refuses document-reference props after validation.
+      const tag = component !== undefined && /^[a-z]/.test(component)
+      const include = (key: string) =>
+        component === undefined ||
+        (!isForbiddenProp(key, shape.get(key)) &&
+          !(tag && DOCUMENT_PROPS.has(key.toLowerCase().replace(":", ""))))
       fail(
         "INVALID_PROP",
-        `${componentPrefix(component)}unknown prop ${quotedName(name)}. Allowed props: ${allowed}`
+        `${componentPrefix(component)}unknown prop ${quotedName(name)}.${unknownPropHint(name, shape.keys(), include, tag)} Allowed props: ${allowedNames(shape.keys(), include)}`
       )
     }
     output[name] = applySchema(schema, raw, name, walk, depth, component)

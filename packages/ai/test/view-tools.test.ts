@@ -199,6 +199,57 @@ describe("view authoring tools", () => {
     })
   })
 
+  it("shows the closest saved text when old_string is not found", () => {
+    const view = `export function View() {
+  return <Card>
+    <Text title="old">Hello</Text>
+    <Label>Done</Label>
+  </Card>
+}`
+    const closest =
+      "old_string was not found. Copy it exactly from the closest saved text, "
+    const reread =
+      "old_string was not found. Reread the code you are editing and copy old_string exactly."
+    const miss = (oldString: string, text = view) =>
+      replaceSourceSpan(text, oldString, "x")
+    expect(
+      miss('  <Text title="new">Hello</Text>\n    <Label>Done</Label>')
+    ).toEqual({
+      ok: false,
+      code: "EDIT_MATCH",
+      message: `${closest}lines 3-4:\n    <Text title="old">Hello</Text>\n    <Label>Done</Label>`,
+    })
+    // A trailing line break does not widen the excerpt to the next line.
+    expect(miss("    <Label>Done</Label>\n  </Cards>\n")).toMatchObject({
+      message: `${closest}lines 4-5:\n    <Label>Done</Label>\n  </Card>`,
+    })
+    expect(
+      miss("<Label>Done</Label>\r\n  </Cards>", view.replaceAll("\n", "\r\n"))
+    ).toMatchObject({
+      message: `${closest}lines 4-5:\n    <Label>Done</Label>\n  </Card>`,
+    })
+    expect(miss("  </Card>\n}\nextra")).toMatchObject({
+      message: `${closest}lines 5-6:\n  </Card>\n}`,
+    })
+    expect(
+      miss('  <Card>\n3|     <Text title="old">Hello</Text>')
+    ).toMatchObject({
+      message:
+        'old_string was not found. Remove line-number prefixes such as "12| ".',
+    })
+    // Unique lines that place old_string at different offsets.
+    expect(
+      miss('    <Label>Done</Label>\n    <Text title="old">Hello</Text>')
+    ).toMatchObject({
+      message: reread,
+    })
+    expect(miss("  <Missing />\n  <Gone />")).toMatchObject({ message: reread })
+    const long = `const a = 1\nconst b = "${"x".repeat(5000)}"`
+    expect(miss("const a = 1\nconst b = 2", long)).toMatchObject({
+      message: reread,
+    })
+  })
+
   it("validates the catalog before commit and requires a full read of the current revision", async () => {
     const { execute, document, commit, read } = setup()
     expect(await execute("write_view", { source })).toMatchObject({
@@ -232,7 +283,7 @@ describe("view authoring tools", () => {
       initial: `${source}\n\nfunction Extra() {\n  return <Text title={1}>Hi</Text>\n}`,
     })
     const retry =
-      "Nothing was applied. Fix the reported error, then retry the intended change."
+      "Nothing was saved. Fix the error, then retry the intended change."
     const insert = {
       old_string: "  </Card>",
       new_string: "    <Extra />\n  </Card>",
