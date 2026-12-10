@@ -1,4 +1,7 @@
 import "./host.css"
+import { inject } from "@vercel/analytics"
+
+inject()
 
 const empty = document.querySelector<HTMLElement>("#empty")!
 let frame: HTMLIFrameElement | undefined
