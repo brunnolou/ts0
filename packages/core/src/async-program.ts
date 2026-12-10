@@ -177,7 +177,7 @@ async function drive(
         )
         return settle(
           signal,
-          () => taskTurn(() => effect.invoke(context)),
+          () => effect.invoke(context),
           (value): VMValue | typeof SUSPENDED =>
             value === pending && runId !== undefined
               ? SUSPENDED

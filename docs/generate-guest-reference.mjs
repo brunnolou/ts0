@@ -193,7 +193,7 @@ const coreDiagnostics = diagnostics(
     EFFECT_LIMIT: "Call fewer host effects or increase maxEffects.",
     STACK_OVERFLOW: "Use a shallow call chain or bounded iteration.",
     REENTRY_FORBIDDEN:
-      "Avoid calling the active program again from a host import.",
+      "Avoid calling ts0 again from a synchronous host import.",
     TYPE_ERROR: "Check operand, receiver, argument and return shapes.",
     RANGE_ERROR: "Clamp numbers and size arguments to the allowed range.",
     DISALLOWED_CALL:

@@ -666,7 +666,7 @@ it("preserves main's synchronous identity, metrics, receiver, span and error beh
   expect(reads).toBe(0)
 })
 
-it("shares the active execution guard across both entries and releases it during a wait", async () => {
+it("shares the active execution guard across both entries and releases it for effects", async () => {
   const view = compile("export function view() { return 7 }")
   const syncHost = compile(
     'import { call } from "host"; export function run() { return call() }',
@@ -685,9 +685,7 @@ it("shares the active execution guard across both entries and releases it during
   )
   const result = Promise.withResolvers<Data>()
   const task = prepare(() => {
-    expect(() => view.call("view")).toThrow(
-      expect.objectContaining({ code: "REENTRY_FORBIDDEN" })
-    )
+    expect(view.call("view")).toBe(7)
     return result.promise
   })
   const journal = store(createRun(task, "task", [], owner))
@@ -695,6 +693,22 @@ it("shares the active execution guard across both entries and releases it during
   expect(view.call("view")).toBe(7)
   result.resolve(7)
   expect(await activation).toMatchObject({ status: "done", value: 7 })
+})
+
+it("lets a durable effect compile and call programs before its first await", async () => {
+  const task = prepare((_context, value) => {
+    const sync = compile("export function add(x) { return x + 1 }")
+    const nested = compileAsync(
+      'import { twice } from "math"; export async function run(x) { return await twice(x) }',
+      { effects: { math: { twice: (_inner, x) => Number(x) * 2 } } }
+    )
+    return nested.call("run", [sync.call("add", [value])]) as Promise<Data>
+  })
+  const journal = store(createRun(task, "task", [3], owner))
+  expect(await activate(task, journal)).toMatchObject({
+    status: "done",
+    value: 8,
+  })
 })
 
 it("finishes a zero-effect task and does not reopen a terminal run", async () => {
