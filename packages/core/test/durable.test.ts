@@ -596,6 +596,162 @@ it.each([
   ).toThrow(expect.objectContaining({ code: "DISALLOWED_SYNTAX" }))
 })
 
+const repair = "`const result = await f(...)`, then use `result`"
+const onlyTask =
+  "Only an exported task may be async: `export async function name(...)` or `export const name = async (...) => { ... }`."
+
+it.each([
+  ["return 1 + await run(1)", "DISALLOWED_SYNTAX", "Move this await"],
+  ["if (!await run(1)) { return 1 }", "DISALLOWED_SYNTAX", "Move this await"],
+  ["return (await run(1)).x", "DISALLOWED_SYNTAX", "Move this await"],
+  ["const ok = !await run(1)", "DISALLOWED_SYNTAX", "Move this await"],
+  ["return await run(1).x", "DISALLOWED_SYNTAX", "Await a direct call"],
+  ["return await id(1)", "DISALLOWED_CALL", "Await only a direct call"],
+  ["return run(1)", "DISALLOWED_CALL", "Await each effect"],
+  [
+    "return [1].map(n => { return await run(n) })",
+    "DISALLOWED_SYNTAX",
+    "Await only in the exported async task, not in helpers or callbacks",
+  ],
+])("names the repair for a misplaced await: %s", (body, code, prefix) => {
+  const text = `import { effect as run } from "host"; function id(x) { return x } export async function task() { ${body} }`
+  const error = (() => {
+    try {
+      prepare(() => 1, text)
+    } catch (caught) {
+      return caught
+    }
+    throw new Error("Expected a compile error.")
+  })()
+  expect(error).toMatchObject({ code })
+  const { message } = error as Ts0Error
+  expect(message.startsWith(prefix)).toBe(true)
+  expect(message.endsWith(`: ${repair}.`)).toBe(true)
+})
+
+it.each([
+  "const helper = async () => 1; export async function task() { return 1 }",
+  "export async function task() { const helper = async (x) => x; return 1 }",
+  "export async function task() { [1].map(async (x): Promise<number> => x); return 1 }",
+  "async function task() { return 1 }",
+])("rejects an async function that is not an exported task: %s", (text) => {
+  expect(() => prepare(() => 1, text)).toThrow(
+    expect.objectContaining({
+      code: "DISALLOWED_SYNTAX",
+      message: expect.stringMatching(/^Only an exported task may be async: /),
+    })
+  )
+})
+
+it("points an async callback to for...of", () => {
+  expect(() =>
+    prepare(
+      () => 1,
+      `import { effect as run } from "host"
+      export async function task() { return [1].map(async (x) => await run(x)) }`
+    )
+  ).toThrow(
+    expect.objectContaining({
+      message: `${onlyTask} Loop with \`for...of\` in the task body instead of an async callback.`,
+    })
+  )
+})
+
+it.each([
+  "export const task: (x: number) => Promise<number> = async (x) => await run(x)",
+  "export const task: Task = async x => { return await run(x) }",
+])("accepts a typed async arrow export: %s", async (text) => {
+  const task = prepare(
+    (_context, value) => Number(value) + 1,
+    `import { effect as run } from "host"; type Task = (x: number) => Promise<number>; ${text}`
+  )
+  expect(task.exports).toEqual(["task"])
+  await expect(task.call("task", [1])).resolves.toBe(2)
+})
+
+it("names the function form for an async arrow return type", () => {
+  expect(() =>
+    prepare(
+      () => 1,
+      "export const task = async (x: number): Promise<number> => x"
+    )
+  ).toThrow(
+    expect.objectContaining({
+      code: "UNSUPPORTED_TYPE",
+      message:
+        "Async arrow return type annotations are not supported; use `export async function name(...): T`.",
+    })
+  )
+})
+
+it("keeps the sync await diagnostic for the root compiler", () => {
+  expect(() => compile("export function f(x) { return !await x }")).toThrow(
+    expect.objectContaining({
+      code: "DISALLOWED_SYNTAX",
+      message: '"await" is not supported.',
+    })
+  )
+})
+
+it.each([
+  [
+    "export const task = async (x) => { const y = await run(x); return await run(y + 1) }",
+    "export async function task(x) { const y = await run(x); return await run(y + 1) }",
+  ],
+  [
+    "export const task = async x => await run(x)",
+    "export async function task(x) { return await run(x) }",
+  ],
+])(
+  "runs an async arrow export like its task function in memory and durably: %s",
+  async (arrow, fn) => {
+    const runs = []
+    for (const body of [arrow, fn]) {
+      const text = `import { effect as run } from "host"\n${body}`
+      const effect = vi.fn((_context: EffectContext, x: Arg) => x)
+      const task = prepare(effect, text)
+      expect(task.exports).toEqual(["task"])
+      const memory = await task.callWithMetrics("task", [2])
+      const saved = store(createRun(task, "task", [2], owner))
+      const controller = new AbortController()
+      // Suspends after the first acknowledged effect, then resumes by replay.
+      await expect(
+        activate(task, saved, {
+          signal: controller.signal,
+          append: async (write) => {
+            const ok = await saved.append(write)
+            controller.abort("cut")
+            return ok
+          },
+        })
+      ).resolves.toMatchObject({ status: "failed", terminal: false })
+      const durable = await activate(task, saved)
+      expect(durable).toEqual({
+        status: "done",
+        value: memory.value,
+        metrics: memory.metrics,
+      })
+      runs.push({
+        memory,
+        calls: effect.mock.calls.map((call) => call.slice(1)),
+        records: saved.records.length,
+      })
+    }
+    expect(runs[0]).toEqual(runs[1])
+  }
+)
+
+it("names an async arrow task in the export map", () => {
+  const task = prepare(
+    () => 1,
+    `import { effect as run } from "host"
+    export const first = async () => { return await run(1) }
+    export async function second() { return await run(2) }
+    export const view = () => 1`
+  )
+  expect(task.exports).toEqual(["first", "second"])
+})
+
 it("keeps the root compiler sync-typed and preserves the runtime diagnostic", () => {
   const sync = compile(
     'import { effect } from "host"; export function task() { return effect() }',

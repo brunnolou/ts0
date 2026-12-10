@@ -101,6 +101,9 @@ describe("run_ts_async", () => {
       effects: { host: { fetchValue } },
     })
     expect(instructions).toContain('"host": fetchValue')
+    expect(instructions).toContain(
+      "Await each effect as its own statement, `const r = await effect(...)`"
+    )
     expect(await tools.run_ts_async.execute(request, execution)).toMatchObject({
       ok: true,
       value: { value: 21 },
@@ -110,6 +113,22 @@ describe("run_ts_async", () => {
       expect.objectContaining({ index: expect.any(Number) }),
       21
     )
+  })
+
+  it("runs an async arrow task export", async () => {
+    const { run_ts_async } = createTs0AsyncTools({
+      effects: { host: { fetchValue: async (_context, value) => value } },
+    }).tools
+    expect(
+      await run_ts_async.execute(
+        {
+          source:
+            'import { fetchValue } from "host"; export const run = async (n) => await fetchValue(n)',
+          args: [21],
+        },
+        execution
+      )
+    ).toMatchObject({ ok: true, value: 21 })
   })
 
   it("forwards the signal and stops a pending effect", async () => {

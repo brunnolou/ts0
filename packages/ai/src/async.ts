@@ -42,7 +42,7 @@ function createTs0AsyncTools(options: Ts0AsyncToolsOptions = {}): {
     tools: {
       run_ts_async: tool({
         description:
-          "Run bounded TypeScript with host-registered async effects. Await effects directly in the exported async function.",
+          "Run bounded TypeScript with host-registered async effects. Await each effect as its own statement in the exported async task.",
         inputSchema: runInput,
         async execute({ source, exportName, args }, execution) {
           const signal = execution?.abortSignal
@@ -65,7 +65,7 @@ function createTs0AsyncTools(options: Ts0AsyncToolsOptions = {}): {
     instructions: runInstructions(
       "run_ts_async",
       effects,
-      "run TypeScript and await host effects directly in a named async function",
+      "run TypeScript in an exported async task. Await each effect as its own statement, `const r = await effect(...)`, in the task body, never in map callbacks or helpers",
       options
     ),
   }
