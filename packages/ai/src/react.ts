@@ -1,34 +1,21 @@
 import type { Arg, CallMetrics, Limits } from "@ts0/core"
 import { compileTsxView, formatRenderError } from "@ts0/react"
-import type { Catalog } from "@ts0/react"
+import type { Catalog, CompiledTsxView } from "@ts0/react"
 import type { ToolSet } from "ai"
 import {
   applyElementEdit,
-  numberLines,
+  componentList,
   ownModule,
   parseElementEdit,
-  readSourceSlice,
+  readFiles,
   rejectedWrite,
   replaceSourceSpan,
   sourceLines,
+  toolFailure,
 } from "./source-tools.js"
+import type { ViewDocument, ViewSnapshot } from "./source-tools.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 import type { ViewToolNames } from "./view-tool-schemas.js"
-
-type ViewSnapshot = {
-  readonly revision: string | number
-  readonly source: string
-  readonly modules?: Readonly<Record<string, string>>
-}
-
-type ViewDocument = {
-  read(): ViewSnapshot | Promise<ViewSnapshot>
-  /** Atomically commit if the revision still matches. Every change must advance it. */
-  commit(
-    expectedRevision: ViewSnapshot["revision"],
-    next: Omit<ViewSnapshot, "revision">
-  ): boolean | Promise<boolean>
-}
 
 type Ts0ViewToolsOptions = {
   readonly catalog: Catalog
@@ -38,6 +25,10 @@ type Ts0ViewToolsOptions = {
   readonly toolNames?: ViewToolNames
   readonly componentNotes?: readonly string[]
   readonly guestReference?: string
+  /** Defaults to `compileTsxView` with the catalog, limits and modules. */
+  readonly compileView?: (files: Omit<ViewSnapshot, "revision">) => {
+    readonly view: CompiledTsxView
+  }
 }
 
 type ViewToolKey = keyof typeof viewToolSchemas
@@ -48,8 +39,8 @@ const writeKeys: ReadonlySet<ViewToolKey> = new Set([
   "edit_element",
 ])
 
-function viewFailure(code: string, message: string) {
-  return { ok: false as const, error: { code, message } }
+function aborted() {
+  return toolFailure("TASK_ABORTED", "Task activation aborted.")
 }
 
 function createTs0ViewTools({
@@ -60,6 +51,9 @@ function createTs0ViewTools({
   toolNames,
   componentNotes = [],
   guestReference = "Export View(data) and import catalog names from the provided module. For an interactive view, also export initialState(data) and reducer(state, action), then use View(data, state). Describe an action with { type, payload? }.",
+  compileView = ({ source, modules }) => ({
+    view: compileTsxView(source, { catalog, limits, modules }),
+  }),
 }: Ts0ViewToolsOptions) {
   const keys = Object.keys(viewToolSchemas) as ViewToolKey[]
   const names = new Map(keys.map((key) => [key, toolNames?.[key] ?? key]))
@@ -69,19 +63,21 @@ function createTs0ViewTools({
   }
   const fullReads = new WeakMap<ViewDocument, ViewSnapshot["revision"]>()
 
-  function renderBudget({
-    source,
-    modules,
-  }: Omit<ViewSnapshot, "revision">): CallMetrics {
-    const view = compileTsxView(source, { catalog, limits, modules })
+  function renderBudget(files: Omit<ViewSnapshot, "revision">): CallMetrics {
+    const { view } = compileView(files)
     return view.initialState === undefined
       ? view.renderWithMetrics(data).metrics
       : view.renderWithMetrics(data, view.initialState(data)).metrics
   }
 
-  async function execute(name: string, input: unknown, target = document) {
+  async function execute(
+    name: string,
+    input: unknown,
+    target = document,
+    signal?: AbortSignal
+  ) {
     const key = byName.get(name)
-    const result = await run(key, input, target)
+    const result = await run(key, input, target, signal)
     return result.ok || key === undefined || !writeKeys.has(key)
       ? result
       : rejectedWrite(result)
@@ -90,30 +86,24 @@ function createTs0ViewTools({
   async function run(
     key: ViewToolKey | undefined,
     input: unknown,
-    target: ViewDocument | undefined
+    target: ViewDocument | undefined,
+    signal: AbortSignal | undefined
   ) {
     if (key === undefined) {
-      return viewFailure("UNKNOWN_TOOL", "This tool is unavailable.")
+      return toolFailure("UNKNOWN_TOOL", "This tool is unavailable.")
     }
     if (key === "list_components") {
       const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
       if (!parsed.success) {
-        return viewFailure("INVALID_TOOL_INPUT", parsed.error.message)
+        return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
       }
-      return {
-        ok: true as const,
-        module: catalog.module,
-        components: Object.fromEntries(
-          Object.keys(catalog.imports).map((name) => [
-            name,
-            catalog.componentOf(name),
-          ])
-        ),
-        notes: componentNotes,
-      }
+      return componentList(catalog, componentNotes)
     }
     if (!target) {
-      return viewFailure("NO_DOCUMENT", "Supply the active view document.")
+      return toolFailure("NO_DOCUMENT", "Supply the active view document.")
+    }
+    if (signal?.aborted) {
+      return aborted()
     }
     try {
       const snapshot = await target.read()
@@ -125,66 +115,46 @@ function createTs0ViewTools({
 
       async function commit(next: Omit<ViewSnapshot, "revision">) {
         const budget = renderBudget(next)
-        return (await target!.commit(revision, next))
-          ? { ok: true as const, budget }
-          : viewFailure(
-              "STALE_VIEW",
-              "The view changed. Read the current source and retry."
-            )
+        if (signal?.aborted) {
+          return aborted()
+        }
+        const saved = await target!.commit(revision, next, { signal })
+        if (!saved) {
+          return signal?.aborted
+            ? aborted()
+            : toolFailure(
+                "STALE_VIEW",
+                "The view changed. Read the current source and retry."
+              )
+        }
+        return { ok: true as const, budget }
       }
 
       switch (key) {
         case "read_view": {
           const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
           if (!parsed.success) {
-            return viewFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
           }
-          const { module, full } = parsed.data
-          const text = file(module)
-          if (text === undefined) {
-            return viewFailure(
-              "UNKNOWN_MODULE",
-              "Read the entry outline for available modules."
-            )
-          }
-          const slice = readSourceSlice(text, parsed.data)
-          if (!slice.ok) {
-            return viewFailure(slice.code, slice.message)
-          }
-          const availableModules = Object.keys(modules ?? {})
-          // Invalid drafts can still be read and repaired.
-          let budget: CallMetrics | undefined
-          try {
-            budget = renderBudget(snapshot)
-          } catch {
-            // The read itself requires only source.
-          }
-          const fullRead = full === true && module === undefined
-          if (fullRead) {
+          const result = readFiles(snapshot, parsed.data, () =>
+            renderBudget(snapshot)
+          )
+          if (
+            result.ok &&
+            parsed.data.full === true &&
+            parsed.data.module === undefined
+          ) {
             fullReads.set(target, revision)
           }
-          return {
-            ...slice,
-            ...(budget && { budget }),
-            ...(availableModules.length > 0 && { availableModules }),
-            ...(fullRead &&
-              availableModules.length > 0 && {
-                modules: Object.fromEntries(
-                  availableModules.map((name) => [
-                    name,
-                    numberLines(sourceLines(modules![name]!)),
-                  ])
-                ),
-              }),
-          }
+          return result
         }
         case "write_view": {
           const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
           if (!parsed.success) {
-            return viewFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
           }
           if (fullReads.get(target) !== revision) {
-            return viewFailure(
+            return toolFailure(
               "STALE_VIEW",
               `Call ${names.get("read_view")}({ full: true }) before rewriting the view.`
             )
@@ -196,12 +166,12 @@ function createTs0ViewTools({
           const schema = viewToolSchemas[key].inputSchema
           const parsed = schema.safeParse(input)
           if (!parsed.success) {
-            return viewFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
           }
           const { module, ...edit } = parsed.data
           const text = file(module)
           if (text === undefined) {
-            return viewFailure(
+            return toolFailure(
               "UNKNOWN_MODULE",
               "Read the entry outline for available modules."
             )
@@ -220,19 +190,19 @@ function createTs0ViewTools({
             )
             return match.ok
               ? await commit(nextFile(match.source))
-              : viewFailure(match.code, match.message)
+              : toolFailure(match.code, match.message)
           }
           const action = parseElementEdit(edit)
           if (!action.ok) {
-            return viewFailure(action.code, action.message)
+            return toolFailure(action.code, action.message)
           }
           const applied = applyElementEdit(text, action.edit)
           if (!applied.ok) {
-            return viewFailure(applied.code, applied.message)
+            return toolFailure(applied.code, applied.message)
           }
           const next = applied.edit.source
           if (next === text) {
-            return viewFailure(
+            return toolFailure(
               "EDIT_NOOP",
               "The JSX edit leaves the source unchanged."
             )
@@ -271,7 +241,10 @@ function createTs0ViewTools({
           description,
           inputSchema: schema.inputSchema,
           ...(document && {
-            execute: (input: unknown) => execute(name, input),
+            execute: (
+              input: unknown,
+              execution?: { readonly abortSignal?: AbortSignal }
+            ) => execute(name, input, document, execution?.abortSignal),
           }),
         },
       ]

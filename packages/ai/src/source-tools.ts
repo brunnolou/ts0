@@ -7,6 +7,8 @@ import {
   setLiteralProp,
 } from "@ts0/core/source"
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
+import type { CallMetrics } from "@ts0/core"
+import type { Catalog } from "@ts0/react"
 
 type ElementAction =
   | {
@@ -47,6 +49,22 @@ type ReadSliceInput = {
 }
 
 type SourceDiagnostic = { ok: false; code: string; message: string }
+
+type ViewSnapshot = {
+  readonly revision: string | number
+  readonly source: string
+  readonly modules?: Readonly<Record<string, string>>
+}
+
+type ViewDocument = {
+  read(): ViewSnapshot | Promise<ViewSnapshot>
+  /** Atomically commit if the revision still matches. Every change must advance it. */
+  commit(
+    expectedRevision: ViewSnapshot["revision"],
+    next: Omit<ViewSnapshot, "revision">,
+    options?: { readonly signal?: AbortSignal }
+  ): boolean | Promise<boolean>
+}
 
 const topLevelDeclaration =
   /^(?:export\s+)?(?:(?:async\s+)?function(?:\s*\*\s*|\s+)|(?:const|let|var|type)\s+)([A-Za-z_$][\w$]*)/
@@ -96,6 +114,29 @@ function declarationAtLine(
   return declarations.find(
     ({ startLine, endLine }) => startLine <= line && line <= endLine
   )?.name
+}
+
+// UTF-8 length of text without encoding it. Lone surrogates count 3.
+function utf8Length(text: string) {
+  let bytes = 0
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00
+    ) {
+      bytes += 4
+      index++
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
 }
 
 function numberLines(lines: readonly string[], startLine = 1) {
@@ -361,11 +402,19 @@ function applyElementEdit(
 
 type SpanReplacement = { ok: true; source: string } | SourceDiagnostic
 
+function tooLarge(maxBytes: number) {
+  return diagnostic(
+    "DRAFT_TOO_LARGE",
+    `The edit would make the file larger than ${maxBytes} UTF-8 bytes.`
+  )
+}
+
 function replaceNormalizedLineBreaks(
   source: string,
   oldString: string,
   newString: string,
-  replaceAll: boolean
+  replaceAll: boolean,
+  maxBytes: number
 ): SpanReplacement {
   const map: number[] = []
   const chunks: string[] = []
@@ -402,20 +451,34 @@ function replaceNormalizedLineBreaks(
   if (!replaceAll && normalized.indexOf(target, first + 1) >= 0) {
     return multipleSpanMatches()
   }
-  const output: string[] = []
-  let cursor = 0
-  let hit = first
-  while (hit >= 0) {
-    const start = map[hit]
-    const end = map[hit + target.length]
+  // Each hit takes newString with the hit's own line ending.
+  const breaks = newString.match(lineBreakGlobal) ?? []
+  const textLength = newString.length - breaks.join("").length
+  const hits: { start: number; end: number; eol: string }[] = []
+  let length = source.length
+  for (
+    let hit = first;
+    hit >= 0;
+    hit = replaceAll ? normalized.indexOf(target, hit + target.length) : -1
+  ) {
+    const start = map[hit]!
+    const end = map[hit + target.length]!
     const eol =
       firstLineBreak.exec(source.slice(start, end))?.[0] ?? fallbackEol
+    hits.push({ start, end, eol })
+    length += textLength + breaks.length * eol.length - (end - start)
+  }
+  if (length > maxBytes) {
+    return tooLarge(maxBytes)
+  }
+  const output: string[] = []
+  let cursor = 0
+  for (const { start, end, eol } of hits) {
     output.push(
       source.slice(cursor, start),
       newString.replace(lineBreakGlobal, eol)
     )
     cursor = end
-    hit = replaceAll ? normalized.indexOf(target, hit + target.length) : -1
   }
   output.push(source.slice(cursor))
   const next = output.join("")
@@ -478,11 +541,18 @@ function multipleSpanMatches() {
   )
 }
 
+/**
+ * Replaces one exact span, or every span with `replaceAll`. A result longer
+ * than `maxBytes` UTF-16 code units is over `maxBytes` UTF-8 bytes too, so it
+ * fails with DRAFT_TOO_LARGE before it is built. The caller checks the exact
+ * UTF-8 size of a result it accepts.
+ */
 function replaceSourceSpan(
   source: string,
   oldString: string,
   newString: string,
-  replaceAll = false
+  replaceAll = false,
+  maxBytes = Infinity
 ): SpanReplacement {
   if (!oldString) {
     return diagnostic("EDIT_MATCH", "old_string must be nonempty.")
@@ -495,7 +565,13 @@ function replaceSourceSpan(
     nonLfLineBreak.test(oldString) ||
     nonLfLineBreak.test(newString)
   ) {
-    return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
+    return replaceNormalizedLineBreaks(
+      source,
+      oldString,
+      newString,
+      replaceAll,
+      maxBytes
+    )
   }
   const index = source.indexOf(oldString)
   if (index < 0) {
@@ -503,6 +579,22 @@ function replaceSourceSpan(
   }
   if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
     return multipleSpanMatches()
+  }
+  if (maxBytes !== Infinity) {
+    let hits = 0
+    for (
+      let at = index;
+      at >= 0;
+      at = replaceAll ? source.indexOf(oldString, at + oldString.length) : -1
+    ) {
+      hits++
+    }
+    if (
+      source.length + hits * (newString.length - oldString.length) >
+      maxBytes
+    ) {
+      return tooLarge(maxBytes)
+    }
   }
   return {
     ok: true,
@@ -514,18 +606,83 @@ function replaceSourceSpan(
   }
 }
 
+function toolFailure(code: string, message: string) {
+  return { ok: false as const, error: { code, message } }
+}
+
+function componentList(catalog: Catalog, notes: readonly string[]) {
+  return {
+    ok: true as const,
+    module: catalog.module,
+    components: Object.fromEntries(
+      Object.keys(catalog.imports).map((name) => [
+        name,
+        catalog.componentOf(name),
+      ])
+    ),
+    notes,
+  }
+}
+
+// Reads a slice of the entry or a module, with the render budget when it compiles.
+function readFiles(
+  { source, modules }: Omit<ViewSnapshot, "revision">,
+  input: ReadSliceInput,
+  budgetOf: () => CallMetrics
+) {
+  const { module, full } = input
+  const text = module === undefined ? source : ownModule(modules, module)
+  if (text === undefined) {
+    return toolFailure(
+      "UNKNOWN_MODULE",
+      "Read the entry outline for available modules."
+    )
+  }
+  const slice = readSourceSlice(text, input)
+  if (!slice.ok) {
+    return toolFailure(slice.code, slice.message)
+  }
+  const availableModules = Object.keys(modules ?? {})
+  // Invalid drafts can still be read and repaired.
+  let budget: CallMetrics | undefined
+  try {
+    budget = budgetOf()
+  } catch {
+    // The read itself requires only source.
+  }
+  const fullRead = full === true && module === undefined
+  return {
+    ...slice,
+    ...(budget && { budget }),
+    ...(availableModules.length > 0 && { availableModules }),
+    ...(fullRead &&
+      availableModules.length > 0 && {
+        modules: Object.fromEntries(
+          availableModules.map((name) => [
+            name,
+            numberLines(sourceLines(modules![name]!)),
+          ])
+        ),
+      }),
+  }
+}
+
 export {
   applyElementEdit,
   canSetElementText,
+  componentList,
   declarationAtLine,
   listDeclarations,
   literalText,
   numberLines,
   ownModule,
   parseElementEdit,
+  readFiles,
   readSourceSlice,
   rejectedWrite,
   replaceSourceSpan,
   sourceLines,
+  toolFailure,
+  utf8Length,
 }
-export type { ElementEdit, SourceDiagnostic }
+export type { ElementEdit, SourceDiagnostic, ViewDocument, ViewSnapshot }

@@ -150,6 +150,7 @@ const ALLOWED_STYLE_IMPORTS = {
 const ALLOWED_AI_IMPORTS = {
   "async.ts": new Set(["run-tool.ts"]),
   "index.ts": new Set(["run-tool.ts"]),
+  "preview.ts": new Set(["view-script.ts"]),
   "react.ts": new Set([
     "selection-context.ts",
     "source-tools.ts",
@@ -158,19 +159,49 @@ const ALLOWED_AI_IMPORTS = {
   "run-tool.ts": new Set(),
   "selection-context.ts": new Set(["source-tools.ts", "view-tool-schemas.ts"]),
   "source-tools.ts": new Set(),
+  "view-script.ts": new Set([
+    "react.ts",
+    "run-tool.ts",
+    "source-tools.ts",
+    "view-tool-schemas.ts",
+  ]),
   "view-tool-schemas.ts": new Set(),
+}
+
+// Local imports a file may use only for types.
+const TYPE_ONLY_LAYER_IMPORTS = {
+  "@ts0/ai": { "preview.ts": new Set(["view-script.ts"]) },
 }
 
 const AI_EXTERNALS = {
   "async.ts": { "@ts0/core/async": "runtime", ai: "runtime" },
   "index.ts": { "@ts0/core": "runtime", ai: "runtime" },
+  "preview.ts": {
+    "@ts0/core": "type",
+    "@ts0/react": "runtime",
+    react: "runtime",
+    "react-dom": "runtime",
+    "react-dom/client": "runtime",
+  },
   "react.ts": { "@ts0/core": "type", "@ts0/react": "runtime", ai: "type" },
   "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "runtime" },
   "selection-context.ts": {
     "@ts0/core/source": "runtime",
     "@ts0/react": "type",
   },
-  "source-tools.ts": { "@ts0/core/source": "runtime" },
+  "source-tools.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "type",
+  },
+  "view-script.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/async": "runtime",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "runtime",
+    ai: "type",
+    zod: "runtime",
+  },
   "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
 }
 
@@ -510,6 +541,13 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
         if (!allowed.has(target)) {
           errors.push(
             `${pkgLabel}/${file}: disallowed layer import or re-export "${spec}" (resolved ${target})`
+          )
+        } else if (
+          !typeOnly &&
+          TYPE_ONLY_LAYER_IMPORTS[pkgLabel]?.[file]?.has(target)
+        ) {
+          errors.push(
+            `${pkgLabel}/${file}: "${spec}" may be imported only for types`
           )
         }
       }
