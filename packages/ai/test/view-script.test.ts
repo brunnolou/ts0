@@ -1797,3 +1797,155 @@ describe("createTs0ViewAuthoringTools", () => {
     })
   })
 })
+
+describe("browser output and preview review fixes", () => {
+  const budget = { fuelUsed: 1, peakMemory: 1, committedEffects: 0 }
+  const small = pngOf(4, 3)
+  const valid = (id: string) => ({
+    id,
+    mediaType: "image/png",
+    data: small,
+    width: 4,
+    height: 3,
+  })
+
+  it("charges every inspected capture and inspects at most maxCaptures", () => {
+    // A well-formed PNG that claims the wrong size fails after decoding.
+    const wrong = { ...valid("x"), width: 5 }
+    const decode = vi.spyOn(globalThis, "atob")
+    expect(
+      admitCapturedImages(
+        [...Array.from({ length: 1000 }, () => wrong), valid("late")],
+        { maxCaptures: 3 }
+      )
+    ).toEqual([])
+    expect(decode).toHaveBeenCalledTimes(3)
+    decode.mockRestore()
+    expect(
+      admitCapturedImages([wrong, valid("a")], {
+        maxCaptureBytes: small.length * 2 - 1,
+      })
+    ).toEqual([])
+  })
+
+  it("rejects an own __proto__ key in a returned value", () => {
+    const output = JSON.parse(
+      `{"ok":true,"committed":false,"value":{"a":{"__proto__":{"x":1}}},"budget":${JSON.stringify(budget)}}`
+    )
+    expect(viewScriptToModelOutput(output)).toMatchObject({
+      type: "json",
+      value: { ok: false, error: { code: "INVALID_TOOL_OUTPUT" } },
+    })
+  })
+
+  it("reports a failed interaction to later inspections until a clean mount", async () => {
+    const error = { code: "RENDER_ERROR", category: "runtime", message: "x" }
+    const session = mockSession({
+      interact: vi.fn(async () => ({
+        ok: false,
+        commands: [],
+        errors: [error as never],
+      })),
+    })
+    const { run } = setup({ preview: { createSession: () => session } })
+    expect(
+      await run(`import { auditLayout, interact, query, capture, mount } from "ts0:preview"
+export async function run() {
+  const i = await interact({ click: "button" })
+  const a = await auditLayout({})
+  const q = await query("p")
+  const c = await capture({})
+  const again = await interact({ click: "button" })
+  const m = await mount({})
+  const after = await auditLayout({})
+  return [i.ok, a.error.code, q.error.code, c.error.code, again.error.code, m.ok, after.ok]
+}`)
+    ).toMatchObject({
+      ok: true,
+      value: [
+        false,
+        "RENDER_ERROR",
+        "RENDER_ERROR",
+        "RENDER_ERROR",
+        "RENDER_ERROR",
+        true,
+        true,
+      ],
+    })
+    expect(session.interact).toHaveBeenCalledOnce()
+    expect(session.auditLayout).toHaveBeenCalledOnce()
+  })
+
+  it("stops a pending direct read when the call aborts", async () => {
+    const { tools } = createTs0ViewTools({
+      catalog,
+      document: { read: () => new Promise<never>(() => {}), commit: vi.fn() },
+    })
+    const controller = new AbortController()
+    const pending = tools.read_view!.execute!(
+      {},
+      { ...execution, abortSignal: controller.signal }
+    )
+    controller.abort()
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { code: "TASK_ABORTED" },
+    })
+  })
+
+  it("returns without waiting for a stalled dispose", async () => {
+    const session = mockSession({
+      dispose: vi.fn(() => new Promise<never>(() => {})),
+    })
+    const { run, read } = setup({ preview: { createSession: () => session } })
+    const result = run(`import { editView, commit } from "ts0:view"
+import { mount } from "ts0:preview"
+export async function run() {
+  const m = await mount({})
+  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const c = await commit()
+  return c.ok
+}`)
+    const timeout = new Promise((resolve) => setTimeout(resolve, 500, "hung"))
+    expect(await Promise.race([result, timeout])).toMatchObject({
+      ok: true,
+      committed: true,
+      value: true,
+    })
+    expect(session.dispose).toHaveBeenCalledOnce()
+    expect(read().source).toContain("Uno")
+  })
+
+  it("reports case-insensitive search columns in the original line", async () => {
+    const { run } = setup({
+      initial: `export function View() {
+  return <Card><Text title="İx">İx One</Text></Card>
+}`,
+    })
+    expect(
+      await run(`import { search } from "ts0:view"
+export async function run() {
+  const r = await search({ query: "one" })
+  const s = await search({ query: "(x", caseSensitive: true })
+  return [r.matches.map((m) => m.column), s.matches.length]
+}`)
+    ).toMatchObject({ ok: true, value: [[36], 0] })
+  })
+
+  it("names every capture with the script's own ID", async () => {
+    const reply = {
+      ok: true as const,
+      image: { ...valid("cap_2"), mediaType: "image/png" as const },
+    }
+    const session = mockSession({ capture: vi.fn(async () => reply) })
+    const { run } = setup({ preview: { createSession: () => session } })
+    const result = await run(`import { capture } from "ts0:preview"
+export async function run() {
+  const a = await capture({})
+  const b = await capture({})
+  return [a.captureId, b.captureId]
+}`)
+    expect(result).toMatchObject({ ok: true, value: ["cap_1", "cap_2"] })
+    expect(result.captures!.map(({ id }) => id)).toEqual(["cap_1", "cap_2"])
+  })
+})

@@ -1092,3 +1092,128 @@ describe("createSnapdomCapture", () => {
     })
   })
 })
+
+describe("preview render failures and interaction targets", () => {
+  const stateful = `export const initialState = () => ({ text: "" })
+export const reducer = (state, action) => ({
+  text: action.payload === undefined ? action.value : action.payload,
+})
+export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
+  <Field x={0} y={0} w={100} h={20} value={state.text} onChange={{ type: "text" }} />
+  <Button x={0} y={40} w={80} h={30} onPress={{ type: "text", payload: "pressed" }}>Go</Button>
+</Box>`
+
+  // A Field that throws while it renders the value "boom".
+  const fragile = {
+    ...components,
+    Field: (props: Props<"Field">) => {
+      if (props.value === "boom") {
+        throw new Error("boom")
+      }
+      return components.Field(props)
+    },
+  }
+
+  it("reports a registered component that throws as a failed render", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    const view = compileTsxView(stateful, { catalog })
+    const session = await previewAdapter({
+      components: fragile,
+    }).createSession()
+    expect(
+      await session.mount({ view, viewport, state: { text: "boom" } })
+    ).toMatchObject({ ok: true, errors: [{ code: expect.any(String) }] })
+    expect(await session.mount({ view, viewport })).toMatchObject({
+      ok: true,
+      errors: [],
+    })
+    expect(
+      await session.interact({ type: "input", value: "boom" })
+    ).toMatchObject({ ok: false, errors: [{ code: expect.any(String) }] })
+    // A new state renders the tree again.
+    expect(
+      await session.interact({ dispatch: { type: "text", value: "fine" } })
+    ).toMatchObject({ ok: true, errors: [], state: { text: "fine" } })
+    expect(frameDocument().querySelector("input")!.value).toBe("fine")
+    await session.dispose()
+    quiet.mockRestore()
+  })
+
+  it("reports a failed rerender to later audits, queries and captures", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    const run = setup(stateful, previewAdapter({ components: fragile }))
+    const result = await run(`
+import { auditLayout, interact, query, capture, mount } from "ts0:preview"
+export async function run() {
+  const clean = await auditLayout({})
+  const typed = await interact({ type: "input", value: "boom" })
+  const a = await auditLayout({})
+  const q = await query("input")
+  const c = await capture({})
+  const m = await mount({})
+  const after = await auditLayout({})
+  return [clean.ok, typed.ok, a.ok, q.ok, c.ok, m.ok, after.ok]
+}`)
+    quiet.mockRestore()
+    expect(result).toMatchObject({
+      ok: true,
+      value: [true, false, false, false, false, true, true],
+    })
+  })
+
+  it("ignores an action callback kept from an earlier mount", async () => {
+    let kept: (() => unknown) | undefined
+    const keeping = {
+      ...components,
+      Button: (props: Props<"Button">) => {
+        kept ??= props.onPress
+        return components.Button(props)
+      },
+    }
+    const view = compileTsxView(stateful, { catalog })
+    const session = await previewAdapter({
+      components: keeping,
+    }).createSession()
+    await session.mount({ view, viewport })
+    const stale = kept!
+    await session.mount({ view, viewport })
+    expect(stale()).toBe(false)
+    // An unchanged state reports the reducer's own result only.
+    expect(
+      await session.interact({ dispatch: { type: "text", value: "" } })
+    ).toMatchObject({ ok: true, state: { text: "" }, stateChanged: false })
+    await session.dispose()
+  })
+
+  it("types without moving focus and keys the last target", async () => {
+    const view = compileTsxView(stateful, { catalog })
+    const session = await previewAdapter().createSession()
+    await session.mount({ view, viewport })
+    const keyed: string[] = []
+    frameDocument().addEventListener("keydown", (event) =>
+      keyed.push((event.target as Element).tagName.toLowerCase())
+    )
+    const outer = document.activeElement
+    expect(
+      await session.interact({ type: "input", value: "hi" })
+    ).toMatchObject({ ok: true, state: { text: "hi" } })
+    expect(document.activeElement).toBe(outer)
+    expect(frameDocument().activeElement).toBe(frameDocument().body)
+    await session.interact({ key: "Enter" })
+    await session.interact({ click: "button" })
+    await session.interact({ key: "Enter" })
+    expect(keyed).toEqual(["input", "button"])
+    await session.dispose()
+  })
+
+  it("resolves the audit's :scope selector to the preview root", async () => {
+    const view = compileTsxView(stateful, { catalog })
+    const session = await previewAdapter().createSession()
+    await session.mount({ view, viewport })
+    expect(await session.interact({ scroll: ":scope", top: 12 })).toMatchObject(
+      { ok: true }
+    )
+    expect(frameDocument().body.firstElementChild!.scrollTop).toBe(12)
+    await session.dispose()
+  })
+})
