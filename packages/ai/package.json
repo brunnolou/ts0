@@ -20,7 +20,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./async": "./src/async.ts",
-    "./react": "./src/react.ts"
+    "./react": "./src/react.ts",
+    "./view-script": "./src/view-script.ts",
+    "./preview": "./src/preview.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -36,6 +38,14 @@
       "./react": {
         "types": "./dist/react.d.ts",
         "default": "./dist/react.js"
+      },
+      "./view-script": {
+        "types": "./dist/view-script.d.ts",
+        "default": "./dist/view-script.js"
+      },
+      "./preview": {
+        "types": "./dist/preview.d.ts",
+        "default": "./dist/preview.js"
       }
     }
   },
@@ -43,10 +53,18 @@
     "@ts0/core": "workspace:*",
     "@ts0/react": "workspace:*",
     "ai": "^7.0.0",
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "peerDependenciesMeta": {
     "@ts0/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },
@@ -54,14 +72,19 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "size": "node benchmark/size.mjs",
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts src/async.ts src/react.ts --bundle --packages=external --format=esm --platform=neutral --target=es2022 --outdir=dist && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && esbuild src/index.ts src/async.ts src/react.ts src/view-script.ts src/preview.ts --bundle --packages=external --format=esm --platform=neutral --target=es2022 --outdir=dist && tsc -p tsconfig.build.json",
     "prepack": "pnpm build"
   },
   "devDependencies": {
     "@ts0/core": "workspace:*",
     "@ts0/react": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "ai": "7.0.188",
     "esbuild": "^0.28.2",
+    "jsdom": "30.1.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "typescript": "catalog:",
     "vitest": "5.1.2",
     "zod": "4.6.7"
