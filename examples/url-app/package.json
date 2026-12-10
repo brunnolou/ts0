@@ -15,6 +15,7 @@
     "@ts0/example-story": "workspace:*",
     "@ts0/react": "workspace:*",
     "@ts0/style": "workspace:*",
+    "@vercel/analytics": "^2.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5"
