@@ -186,28 +186,42 @@ function renderWithHandlers<C extends CatalogConfig>(
   return render(node)
 }
 
-// A host mark is a data-* primitive that never shares a guest prop's name.
+// A host mark is a lowercase data-* primitive that no guest name shares in any case.
 function addNodeAttributes(
   props: Record<string, unknown>,
   node: ValidatedElementNode,
-  attributes: object | undefined
+  attributes: unknown
 ): void {
-  for (const name of Object.keys(attributes ?? {})) {
+  if (attributes === undefined) {
+    return
+  }
+  const proto =
+    typeof attributes === "object" && attributes !== null
+      ? Object.getPrototypeOf(attributes)
+      : undefined
+  if (proto !== Object.prototype && proto !== null) {
+    throw new CatalogError(
+      "INVALID_CATALOG_INPUT",
+      `<${node.type}>: nodeAttributes must return a plain object or undefined.`
+    )
+  }
+  const guest = [node.props, node.commands, node.actions ?? {}].flatMap(
+    (group) => Object.keys(group).map((key) => key.toLowerCase())
+  )
+  for (const name of Object.keys(attributes!)) {
     const value: unknown = Reflect.get(attributes!, name)
     if (
-      !name.startsWith("data-") ||
+      !/^data-[a-z0-9._-]+$/.test(name) ||
       !(
         typeof value === "string" ||
         typeof value === "boolean" ||
         Number.isFinite(value)
       ) ||
-      Object.hasOwn(node.props, name) ||
-      Object.hasOwn(node.commands, name) ||
-      Object.hasOwn(node.actions ?? {}, name)
+      guest.includes(name)
     ) {
       throw new CatalogError(
         "INVALID_CATALOG_INPUT",
-        `<${node.type}>: nodeAttributes cannot set ${JSON.stringify(name)}: use a data-* primitive that is not a guest prop.`
+        `<${node.type}>: nodeAttributes cannot set ${JSON.stringify(name)}: use a lowercase data-* primitive that is not a guest prop.`
       )
     }
     props[name] = value

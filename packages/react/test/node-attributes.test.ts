@@ -76,6 +76,13 @@ describe("nodeAttributes", () => {
     [{ "data-x": { a: 1 } }, 'cannot set "data-x"'],
     [{ "data-x": undefined }, 'cannot set "data-x"'],
     [{ "data-x": Number.NaN }, 'cannot set "data-x"'],
+    [{ "data-Line": "x" }, 'cannot set "data-Line"'],
+    [{ "data-x y": "x" }, 'cannot set "data-x y"'],
+    [5, "must return a plain object or undefined"],
+    ["ab", "must return a plain object or undefined"],
+    [null, "must return a plain object or undefined"],
+    [[], "must return a plain object or undefined"],
+    [new Map(), "must return a plain object or undefined"],
   ])("rejects %j", (attributes, message) => {
     const render = () =>
       renderTree(tree, components, {
