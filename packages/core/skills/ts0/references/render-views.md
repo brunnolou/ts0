@@ -37,6 +37,7 @@ A guest that keeps local state exports `initialState(data)` and `reducer(state, 
 
 - `view.render(data)` returns the validated tree, and `view.renderWithMetrics(data)` returns it with the call's fuel and memory.
 - `renderTree(tree, components, { onAction, onCommand, onError })` renders a tree its catalog already admitted.
+- `nodeAttributes(node)` on `Ts0View`, `SectionStream` or `renderTree` returns a plain object of lowercase `data-*` attributes for each rendered element, such as the line and column from `view.sourceOf(node)`. Values are strings, finite numbers or booleans. A name the node already has as a prop, action or command, in any letter case, throws, so keep host attribute names out of the catalog's prop schemas. Fragments get none, and a function component must forward them to its root element. Pass a stable function, since a new one re-renders the whole tree.
 - `actionFor(node, prop, value)` rebuilds an action from a recorded control input, for replay without a DOM.
 - `serializeTree(tree)` gives an inert descriptor for SSR. The client validates it again before rendering it.
 

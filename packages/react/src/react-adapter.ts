@@ -50,6 +50,7 @@ import {
   type Ts0ViewProps,
   type TsxChunkSource,
   type TsxSection,
+  type ValidatedElementNode,
   type ValidatedTreeNode,
 } from "./types.js"
 
@@ -82,6 +83,7 @@ function renderWithHandlers<C extends CatalogConfig>(
   observers?: ErrorObservers
 ): ReactNode {
   let onControlError: ((error: unknown) => void) | undefined
+  const nodeAttributes = options?.nodeAttributes
   function render(value: ValidatedTreeNode<C>, index?: number): ReactNode {
     if (value === null || typeof value === "string") {
       return value
@@ -168,6 +170,9 @@ function renderWithHandlers<C extends CatalogConfig>(
         })
       }
     }
+    if (nodeAttributes !== undefined) {
+      addNodeAttributes(props, value, nodeAttributes(value))
+    }
     const children = value.children.map(render)
     if (children.length === 0) {
       return createElement(component, props)
@@ -179,6 +184,48 @@ function renderWithHandlers<C extends CatalogConfig>(
     )
   }
   return render(node)
+}
+
+// A host mark is a lowercase data-* primitive that no guest name shares in any case.
+function addNodeAttributes(
+  props: Record<string, unknown>,
+  node: ValidatedElementNode,
+  attributes: unknown
+): void {
+  if (attributes === undefined) {
+    return
+  }
+  const proto =
+    typeof attributes === "object" && attributes !== null
+      ? Object.getPrototypeOf(attributes)
+      : undefined
+  if (proto !== Object.prototype && proto !== null) {
+    throw new CatalogError(
+      "INVALID_CATALOG_INPUT",
+      `<${node.type}>: nodeAttributes must return a plain object or undefined.`
+    )
+  }
+  const guest = [node.props, node.commands, node.actions ?? {}].flatMap(
+    (group) => Object.keys(group).map((key) => key.toLowerCase())
+  )
+  for (const name of Object.keys(attributes!)) {
+    const value: unknown = Reflect.get(attributes!, name)
+    if (
+      !/^data-[a-z0-9._-]+$/.test(name) ||
+      !(
+        typeof value === "string" ||
+        typeof value === "boolean" ||
+        Number.isFinite(value)
+      ) ||
+      guest.includes(name)
+    ) {
+      throw new CatalogError(
+        "INVALID_CATALOG_INPUT",
+        `<${node.type}>: nodeAttributes cannot set ${JSON.stringify(name)}: use a lowercase data-* primitive that is not a guest prop.`
+      )
+    }
+    props[name] = value
+  }
 }
 
 type Result<T> = { value: T } | { error: unknown }
@@ -281,7 +328,12 @@ function useViewEvaluation(view: object, data: ViewData) {
 
 type ViewRendering<C extends CatalogConfig> = Pick<
   Ts0ViewProps<C>,
-  "components" | "onAction" | "onCommand" | "onError" | "fallback"
+  | "components"
+  | "onAction"
+  | "onCommand"
+  | "onError"
+  | "nodeAttributes"
+  | "fallback"
 >
 
 type SavedState = Ts0ViewProps["defaultState"]
@@ -291,7 +343,14 @@ type StateSnapshot =
 
 function useRenderedView<C extends CatalogConfig>(
   evaluated: Result<ValidatedTreeNode<C>>,
-  { components, onAction, onCommand, onError, fallback }: ViewRendering<C>,
+  {
+    components,
+    onAction,
+    onCommand,
+    onError,
+    nodeAttributes,
+    fallback,
+  }: ViewRendering<C>,
   observers?: ErrorObservers
 ): ReactNode {
   const result = useMemo(
@@ -302,11 +361,19 @@ function useRenderedView<C extends CatalogConfig>(
             renderWithHandlers<C>(
               evaluated.value,
               components,
-              { onAction, onCommand, onError },
+              { onAction, onCommand, onError, nodeAttributes },
               observers
             )
           ),
-    [evaluated, components, onAction, onCommand, onError, observers]
+    [
+      evaluated,
+      components,
+      onAction,
+      onCommand,
+      onError,
+      nodeAttributes,
+      observers,
+    ]
   )
   useEffect(() => {
     if ("error" in result) {
@@ -511,6 +578,7 @@ function SlotView<C extends CatalogConfig>({
   components,
   onAction,
   onCommand,
+  nodeAttributes,
   placeholder,
   errorFallback,
   reportError,
@@ -520,6 +588,7 @@ function SlotView<C extends CatalogConfig>({
   | "components"
   | "onAction"
   | "onCommand"
+  | "nodeAttributes"
   | "placeholder"
   | "errorFallback"
 > & {
@@ -562,7 +631,11 @@ function SlotView<C extends CatalogConfig>({
       "error" in evaluated
         ? evaluated
         : capture(() =>
-            renderTree<C>(evaluated.value, components, { onAction, onCommand })
+            renderTree<C>(evaluated.value, components, {
+              onAction,
+              onCommand,
+              nodeAttributes,
+            })
           )
     return "error" in result
       ? {
@@ -570,7 +643,7 @@ function SlotView<C extends CatalogConfig>({
           reported: result === snapshot.result,
         }
       : result
-  }, [snapshot, evaluated, components, onAction, onCommand])
+  }, [snapshot, evaluated, components, onAction, onCommand, nodeAttributes])
   const previousFailure = useRef<
     | { id: string; source: string | undefined; error: RenderErrorInfo }
     | undefined
@@ -631,6 +704,7 @@ function SectionStream<C extends CatalogConfig>({
   errorFallback,
   onAction,
   onCommand,
+  nodeAttributes,
   onSectionError,
 }: SectionStreamProps<C>): ReactNode {
   const options = useMemo<CompileTsxOptions<C>>(
@@ -916,6 +990,7 @@ function SectionStream<C extends CatalogConfig>({
             components,
             onAction,
             onCommand,
+            nodeAttributes,
             placeholder,
             errorFallback,
             reportError,

@@ -555,7 +555,24 @@ type RenderTreeOptions<
   readonly onCommand?: (command: C, origin: DispatchOrigin<Config>) => unknown
   readonly onAction?: (action: A, origin: DispatchOrigin<Config>) => unknown
   readonly onError?: (error: RenderErrorInfo) => void
+  /**
+   * Host attributes for each rendered element, such as a mark that links the
+   * DOM back to `view.sourceOf(node)`. They are merged into the element's
+   * props. Fragments get none. Return a plain object or `undefined`. Each key
+   * must be a lowercase `data-` name and each value a string, a finite number
+   * or a boolean. A key that the node already has as a prop, action or command,
+   * in any letter case, also throws a `CatalogError`. A guest can pass a
+   * `data-*` prop only when its catalog declares that name, so keep host
+   * attribute names out of the catalog's prop schemas. Pass a stable function.
+   */
+  readonly nodeAttributes?: (
+    node: ValidatedElementNode<Config>
+  ) => NodeAttributes | undefined
 }
+
+type NodeAttributes = Readonly<
+  Record<`data-${string}`, string | number | boolean>
+>
 
 type CatalogRenderOptions<C extends CatalogConfig> = RenderTreeOptions<
   CatalogCommand<NoInfer<C>>,
@@ -656,6 +673,7 @@ export type {
   InferInput,
   InferInputShape,
   InferProp,
+  NodeAttributes,
   OptionalPropSchema,
   ParseTsxSectionsOptions,
   PropInfo,

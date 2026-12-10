@@ -15,7 +15,7 @@ import { resolveDraft, shouldAutoCommit, SourceView } from "../src/source-view"
 import { persist, restore } from "../src/storage"
 import { createStory, sourceAt } from "../src/story"
 import type { Story, StoryTree } from "../src/story"
-import { changedSourceLines, markStoryTree } from "../src/story-changes"
+import { changedSourceLines, storyMarks } from "../src/story-changes"
 import type { StorySites } from "../src/story-changes"
 import {
   inspectElement,
@@ -98,13 +98,9 @@ describe("Story Studio element inspection", () => {
     const origin = sourceOf(heading)!
     const sites: StorySites = new Map()
     const html = renderToStaticMarkup(
-      markStoryTree(
-        tree,
-        renderTree(tree, components),
-        undefined,
-        sourceOf,
-        sites
-      )
+      renderTree(tree, components, {
+        nodeAttributes: storyMarks(tree, undefined, sourceOf, sites),
+      })
     )
     const id =
       /<h2 [^>]*data-story-site="([a-z0-9]+)">The hours after sunset/.exec(

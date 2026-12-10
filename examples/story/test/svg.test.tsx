@@ -5,7 +5,7 @@ import { components } from "../src/catalog"
 import { createGuestCss } from "../src/guest-css"
 import { createStory } from "../src/story"
 import type { StoryTree } from "../src/story"
-import { markStoryTree } from "../src/story-changes"
+import { storyMarks } from "../src/story-changes"
 import { executeTool } from "../src/story-tools"
 
 function find(
@@ -96,7 +96,9 @@ describe("guest SVG", () => {
     expect(sourceOf(polyline)?.line).toBe(lineOf(source, "<polyline"))
     expect(sourceOf(find(svg, "circle")!)?.line).toBe(lineOf(source, "<circle"))
     const markup = renderToStaticMarkup(
-      markStoryTree(tree, renderTree(tree, components), changes, sourceOf)
+      renderTree(tree, components, {
+        nodeAttributes: storyMarks(tree, changes, sourceOf),
+      })
     )
     const opening = /<svg [^>]*>/.exec(markup)?.[0]
     expect(opening).toContain('viewBox="0 0 120 32" role="img"')

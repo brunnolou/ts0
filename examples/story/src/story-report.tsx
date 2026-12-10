@@ -18,7 +18,7 @@ import type {
 import { loadGuestFonts } from "./guest-fonts"
 import { errorText } from "./story"
 import type { Story, StoryError, StorySnapshot } from "./story"
-import { markStoryTree } from "./story-changes"
+import { storyMarks } from "./story-changes"
 import type { StorySites } from "./story-changes"
 import { literalText } from "@ts0/ai/react"
 import { elementAt, inspectionSpans } from "./story-elements"
@@ -216,7 +216,8 @@ function useStoryReport(
     if (frame) {
       return { preview: renderTree(frame.tree, frame.components), sites }
     }
-    const rendered = renderTree(tree, components, {
+    const preview = renderTree(tree, components, {
+      nodeAttributes: storyMarks(tree, changes, sourceOf, sites),
       onError: ({ code, message, span }) =>
         report({
           code,
@@ -239,10 +240,7 @@ function useStoryReport(
         })
       },
     })
-    return {
-      preview: markStoryTree(tree, rendered, changes, sourceOf, sites),
-      sites,
-    }
+    return { preview, sites }
   }, [frame, tree, components, changes, sourceOf, story, revision, report])
 
   const findSource = useCallback(

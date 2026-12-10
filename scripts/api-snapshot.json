@@ -1623,6 +1623,10 @@
       "};",
       "SourceSpan = @ts0/core.SourceSpan"
     ],
+    "NodeAttributes": [
+      "type",
+      "type NodeAttributes = Readonly<Record<`data-${string}`, string | number | boolean>>;"
+    ],
     "OptionalPropSchema": [
       "type",
       "const optionalProp: unique symbol;",
@@ -1692,6 +1696,7 @@
       "    readonly onCommand?: (command: C, origin: DispatchOrigin<Config>) => unknown;",
       "    readonly onAction?: (action: A, origin: DispatchOrigin<Config>) => unknown;",
       "    readonly onError?: (error: RenderErrorInfo) => void;",
+      "    readonly nodeAttributes?: (node: ValidatedElementNode<Config>) => NodeAttributes | undefined;",
       "};"
     ],
     "SafeUrlOptions": [
@@ -1720,7 +1725,7 @@
     ],
     "SectionStream": [
       "value",
-      "declare function SectionStream<C extends CatalogConfig>({ stream, slots, catalog, data, exportName, autoImport, jsxCallSites, limits, modules, extraImports, maxSectionBytes, signal, components, initialSlots, placeholder, errorFallback, onAction, onCommand, onSectionError, }: SectionStreamProps<C>): ReactNode;",
+      "declare function SectionStream<C extends CatalogConfig>({ stream, slots, catalog, data, exportName, autoImport, jsxCallSites, limits, modules, extraImports, maxSectionBytes, signal, components, initialSlots, placeholder, errorFallback, onAction, onCommand, nodeAttributes, onSectionError, }: SectionStreamProps<C>): ReactNode;",
       "ReactNode = react.ReactNode"
     ],
     "SectionStreamProps": [
