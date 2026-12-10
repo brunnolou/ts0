@@ -199,6 +199,60 @@ describe("view authoring tools", () => {
     })
   })
 
+  it("shows the closest saved text when old_string is not found", () => {
+    const view = `export function View() {
+  return <Card>
+    <Text title="old">Hello</Text>
+    <Label>Done</Label>
+  </Card>
+}`
+    expect(
+      replaceSourceSpan(
+        view,
+        '  <Text title="new">Hello</Text>\n    <Label>Done</Label>',
+        "  <Text>Bye</Text>"
+      )
+    ).toEqual({
+      ok: false,
+      code: "EDIT_MATCH",
+      message:
+        'old_string was not found in the source. The closest text is at lines 3-4:\n    <Text title="old">Hello</Text>\n    <Label>Done</Label>\nCopy old_string from it exactly.',
+    })
+    expect(
+      replaceSourceSpan(
+        view.replaceAll("\n", "\r\n"),
+        "<Label>Done</Label>\r\n  </Cards>",
+        ""
+      )
+    ).toMatchObject({
+      message: expect.stringContaining(
+        "at lines 4-5:\n    <Label>Done</Label>\n  </Card>\n"
+      ),
+    })
+    expect(
+      replaceSourceSpan(view, '3|     <Text title="old">Hello</Text>', "")
+    ).toMatchObject({
+      message:
+        'old_string was not found in the source. Remove the line-number prefixes such as "12| ".',
+    })
+    expect(replaceSourceSpan(view, "  </Card>\n}\n", "")).toMatchObject({
+      message: expect.stringContaining("at lines 5-6:"),
+    })
+    const long = Array.from({ length: 50 }, (_, index) => `line ${index}`)
+    expect(
+      replaceSourceSpan(long.join("\n"), [...long, "extra"].join("\n"), "")
+    ).toMatchObject({
+      message:
+        "old_string was not found in the source. The closest text is at lines 1-50. Read those lines again and copy old_string from them exactly.",
+    })
+    expect(
+      replaceSourceSpan(view, "  <Missing />\n  <Gone />", "")
+    ).toMatchObject({
+      message:
+        "old_string was not found in the source. Read the declaration you are editing again and copy old_string from it exactly.",
+    })
+  })
+
   it("validates the catalog before commit and requires a full read of the current revision", async () => {
     const { execute, document, commit, read } = setup()
     expect(await execute("write_view", { source })).toMatchObject({
@@ -232,7 +286,7 @@ describe("view authoring tools", () => {
       initial: `${source}\n\nfunction Extra() {\n  return <Text title={1}>Hi</Text>\n}`,
     })
     const retry =
-      "Nothing was applied. Fix the reported error, then retry the intended change."
+      "Nothing was saved. A line in the error points into the rejected result, not the saved source. Fix the error, then retry the intended change against the saved source."
     const insert = {
       old_string: "  </Card>",
       new_string: "    <Extra />\n  </Card>",

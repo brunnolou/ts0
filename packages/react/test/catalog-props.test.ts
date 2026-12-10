@@ -111,4 +111,52 @@ describe("catalog.propsOf", () => {
       '<Card>: invalid value for prop "mode": Expected one of "compact", "full".'
     )
   })
+
+  it("says how to write a prop the catalog would admit", () => {
+    const catalog = defineCatalog({
+      components: {
+        svg: {
+          props: {
+            "aria-hidden": prop.optional(prop.boolean()),
+            viewBox: prop.optional(prop.string()),
+          },
+        },
+        rect: {
+          props: {
+            x: prop.optional(prop.number()),
+            strokeWidth: prop.optional(prop.number()),
+            xlinkHref: prop.optional(prop.string()),
+          },
+        },
+      },
+    })
+    const check = (type: string, props: Record<string, unknown>) => () =>
+      catalog.validateTree({ type, props, children: [] })
+    expect(check("svg", { "aria-hidden": "true" })).toThrow(
+      '<svg>: invalid value for prop "aria-hidden": Expected a boolean. Write {true}, not "true".'
+    )
+    expect(check("svg", { "aria-hidden": "yes" })).toThrow(
+      '<svg>: invalid value for prop "aria-hidden": Expected a boolean.'
+    )
+    expect(check("rect", { x: "10" })).toThrow(
+      '<rect>: invalid value for prop "x": Expected a finite number. Write {10}, not "10".'
+    )
+    for (const x of ["10%", "", " "]) {
+      expect(check("rect", { x })).toThrow(/"x": Expected a finite number\.$/)
+    }
+    expect(check("svg", { xmlns: "http://www.w3.org/2000/svg" })).toThrow(
+      '<svg>: unknown prop "xmlns". Omit it: the tag\'s namespace is implicit. Allowed props: aria-hidden, viewBox.'
+    )
+    expect(check("svg", { "xmlns:xlink": "" })).toThrow(/Omit it/)
+    expect(check("svg", { viewbox: "0 0 1 1" })).toThrow(
+      '<svg>: unknown prop "viewbox". Write "viewBox". Allowed props: aria-hidden, viewBox.'
+    )
+    expect(check("rect", { "stroke-width": 2 })).toThrow(
+      /Write "strokeWidth"\./
+    )
+    expect(check("rect", { "xlink:href": "/a" })).toThrow(/Write "xlinkHref"\./)
+    expect(check("rect", { fill: "red" })).toThrow(
+      '<rect>: unknown prop "fill". Allowed props: x, strokeWidth, xlinkHref.'
+    )
+  })
 })
