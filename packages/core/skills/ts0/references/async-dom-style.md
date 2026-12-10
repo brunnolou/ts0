@@ -6,7 +6,7 @@ Each of these has its own section of a package README. Read it before writing co
 
 Use `compileAsync` when a guest must wait on the host mid-run, like asking the user to confirm before a delete. Read "Async calls" in `node_modules/@ts0/core/README.md`.
 
-- The guest writes `export async function`. Every host call is awaited as a whole statement, initializer, assignment or return value. Guest promises, async helpers and parallel awaits don't exist.
+- The guest writes `export async function name(...)` or `export const name = async (...) => ...`. Every host call is awaited as a whole statement, initializer, assignment or return value: write `const result = await f(...)`, then use `result`. Guest promises, async helpers and parallel awaits don't exist.
 - Effects are functions `(context, ...args)` that may return plain data or a native promise. `context` holds the zero-based occurrence index and the `signal`. An effect may compile or call programs, even before its first `await`. Each nested call gets its own budget, so the host bounds that work.
 - Call with `program.call(name, args, { signal })`. One call shares one fuel, memory and stack budget across all its awaits, and allows up to `maxEffects` effects (1,024 by default).
 - A view cannot `await`. For data a stateless view needs, suspend in a host import or a registered component instead (the React README's Suspense section).

@@ -1480,5 +1480,5 @@ function bind(
   ).bindModule()
 }
 
-export { bind, Binder, LinkState }
+export { bind, Binder, isStmtList, LinkState }
 export type { FnCtx }

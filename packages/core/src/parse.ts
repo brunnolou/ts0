@@ -327,7 +327,7 @@ class Parser {
     this.depth -= 1
   }
 
-  private count(tok?: Token): void {
+  protected count(tok?: Token): void {
     this.nodes += 1
     if (this.nodes > this.limits.maxNodes) {
       this.fail(
@@ -372,7 +372,7 @@ class Parser {
   }
 
   /** Terminates a statement with `;` or a safe automatic insertion point. */
-  private consumeSemi(): void {
+  protected consumeSemi(): void {
     const tok = this.cur()
     if (tok.kind === ";") {
       this.pos += 1
@@ -435,7 +435,7 @@ class Parser {
     return name
   }
 
-  private bindingName(): { name: string; offset: number } {
+  protected bindingName(): { name: string; offset: number } {
     const tok = this.cur()
     const name = this.checkBindingName(tok)
     this.pos += 1
@@ -1869,7 +1869,7 @@ class Parser {
   }
 
   /** AssignmentExpression level: arrows and conditionals (no assignment). */
-  private parseAssign(): ParsedExpr {
+  protected parseAssign(): ParsedExpr {
     this.enter()
     const tok = this.cur()
     let result: ParsedExpr
@@ -1916,7 +1916,7 @@ class Parser {
     return result!
   }
 
-  private isAsyncArrow(): boolean {
+  protected isAsyncArrow(): boolean {
     const next = this.peek(1)
     if (next.newlineBefore) {
       return false
@@ -2127,7 +2127,7 @@ class Parser {
     return operands[0]!
   }
 
-  protected parseUnary(): ParsedExpr {
+  private parseUnary(): ParsedExpr {
     const prefix: { op: UnaryOp; offset: number }[] = []
     for (;;) {
       const tok = this.cur()
@@ -2148,16 +2148,12 @@ class Parser {
           tok
         )
       }
-      if (
-        this.isWord(tok, "void") ||
-        this.isWord(tok, "delete") ||
-        this.isWord(tok, "await")
-      ) {
+      if (this.isWord(tok, "void") || this.isWord(tok, "delete")) {
         this.fail("DISALLOWED_SYNTAX", `"${tok.value}" is not supported.`, tok)
       }
       break
     }
-    let value = this.parsePostfix()
+    let value = this.parseUnaryOperand()
     for (let i = prefix.length - 1; i >= 0; i--) {
       const p = prefix[i]!
       value = this.expr(
@@ -2166,6 +2162,15 @@ class Parser {
       )
     }
     return value
+  }
+
+  /** Parses the operand after any prefix operators. */
+  protected parseUnaryOperand(): ParsedExpr {
+    const tok = this.cur()
+    if (this.isWord(tok, "await")) {
+      this.fail("DISALLOWED_SYNTAX", '"await" is not supported.', tok)
+    }
+    return this.parsePostfix()
   }
 
   private parsePostfix(): ParsedExpr {
