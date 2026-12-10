@@ -61,7 +61,7 @@ describe("nodeAttributes", () => {
           node.type === "div" ? { "data-line": "host" } : undefined,
       })
     expect(render).toThrow(CatalogError)
-    expect(render).toThrow('returned "data-line", which the guest already')
+    expect(render).toThrow('cannot set "data-line"')
   })
 
   it("renders exactly as before without the option", () => {
@@ -72,11 +72,10 @@ describe("nodeAttributes", () => {
   })
 
   it.each([
-    [{ title: "x" }, 'returned "title". Only data-* attributes are allowed.'],
-    [{ "data-x": { a: 1 } }, 'invalid value for "data-x"'],
-    [{ "data-x": undefined }, 'invalid value for "data-x"'],
-    [{ "data-x": Number.NaN }, 'invalid value for "data-x"'],
-    ["data-x", "must return an object or undefined"],
+    [{ title: "x" }, 'cannot set "title"'],
+    [{ "data-x": { a: 1 } }, 'cannot set "data-x"'],
+    [{ "data-x": undefined }, 'cannot set "data-x"'],
+    [{ "data-x": Number.NaN }, 'cannot set "data-x"'],
   ])("rejects %j", (attributes, message) => {
     const render = () =>
       renderTree(tree, components, {

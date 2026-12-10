@@ -186,47 +186,28 @@ function renderWithHandlers<C extends CatalogConfig>(
   return render(node)
 }
 
-// A host mark never shares a name with a guest prop, action or command.
+// A host mark is a data-* primitive that never shares a guest prop's name.
 function addNodeAttributes(
   props: Record<string, unknown>,
   node: ValidatedElementNode,
-  attributes: unknown
+  attributes: object | undefined
 ): void {
-  if (attributes === undefined) {
-    return
-  }
-  if (typeof attributes !== "object" || attributes === null) {
-    throw new CatalogError(
-      "INVALID_CATALOG_INPUT",
-      `<${node.type}>: nodeAttributes must return an object or undefined.`
-    )
-  }
-  for (const name of Object.keys(attributes)) {
-    const value: unknown = Reflect.get(attributes, name)
-    if (!name.startsWith("data-")) {
-      throw new CatalogError(
-        "INVALID_CATALOG_INPUT",
-        `<${node.type}>: nodeAttributes returned ${JSON.stringify(name)}. Only data-* attributes are allowed.`
-      )
-    }
+  for (const name of Object.keys(attributes ?? {})) {
+    const value: unknown = Reflect.get(attributes!, name)
     if (
-      typeof value !== "string" &&
-      typeof value !== "boolean" &&
-      !(typeof value === "number" && Number.isFinite(value))
-    ) {
-      throw new CatalogError(
-        "INVALID_CATALOG_INPUT",
-        `<${node.type}>: nodeAttributes returned an invalid value for ${JSON.stringify(name)}. Use a string, a finite number or a boolean.`
-      )
-    }
-    if (
+      !name.startsWith("data-") ||
+      !(
+        typeof value === "string" ||
+        typeof value === "boolean" ||
+        Number.isFinite(value)
+      ) ||
       Object.hasOwn(node.props, name) ||
       Object.hasOwn(node.commands, name) ||
-      (node.actions !== undefined && Object.hasOwn(node.actions, name))
+      Object.hasOwn(node.actions ?? {}, name)
     ) {
       throw new CatalogError(
         "INVALID_CATALOG_INPUT",
-        `<${node.type}>: nodeAttributes returned ${JSON.stringify(name)}, which the guest already passes as a prop. Keep host attribute names out of the catalog's prop schemas.`
+        `<${node.type}>: nodeAttributes cannot set ${JSON.stringify(name)}: use a data-* primitive that is not a guest prop.`
       )
     }
     props[name] = value
