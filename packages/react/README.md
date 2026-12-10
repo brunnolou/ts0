@@ -118,6 +118,29 @@ site inside `map` is shared by every row created at that site. To edit text
 forwarded through a prop, inspect the caller’s element at that point and read its typed `attributes`. Computed props require a
 source or input-data edit.
 
+To find an element's node from the DOM, pass `nodeAttributes` to `Ts0View`,
+`SectionStream` or `renderTree`. It runs once per rendered element and returns
+host attributes for it. Fragments get none. React receives them as props, so a
+function component must forward them to its root element. Use this instead of
+wrapper elements, which break flex, grid and child selectors.
+
+```ts
+const nodes = new Map<string, ValidatedElementNode>()
+const nodeAttributes = (node: ValidatedElementNode) => {
+  const id = String(nodes.size)
+  nodes.set(id, node)
+  return { "data-node": id }
+}
+// Later: view.sourceOf(nodes.get(element.dataset.node!)!)
+```
+
+Each key must start with `data-` and each value must be a string, a finite
+number or a boolean. Anything else throws a `CatalogError`, and so does a key
+the node already has as a prop, action or command. A guest can pass a `data-*`
+prop only when its catalog declares that name, so keep host attribute names out
+of the catalog's prop schemas and a guest cannot spoof them. Without the
+option, rendering does no extra work.
+
 Compiled views and resolver output go through catalog validation before React
 renders them. Hydration validates serialized slot trees before admission.
 `renderTree(tree, components, { onAction, onCommand })` takes a tree already

@@ -1,6 +1,4 @@
 import type { JsxElementSpan } from "@ts0/react"
-import { cloneElement, isValidElement } from "react"
-import type { ReactNode } from "react"
 import { intrinsicTags } from "./intrinsic-tags"
 import type { StoryTree } from "./story"
 
@@ -189,18 +187,15 @@ function isMarkable(node: Node) {
   return node.type !== null && markable.has(node.type)
 }
 
-function changedSourceLines(
+// Finds the nodes of this tree at the changed paths.
+function changedNodes(
   tree: StoryTree,
-  changes: ReadonlySet<string> | undefined,
-  sourceOf: SourceOf
-) {
-  const files = new Map<string | undefined, Set<number>>()
+  changes: ReadonlySet<string> | undefined
+): ReadonlySet<Node> {
+  const nodes = new Set<Node>()
   function visit(node: Node, path: string) {
-    const position = changes?.has(path) ? sourceOf(node) : undefined
-    if (position) {
-      const lines = files.get(position.module) ?? new Set<number>()
-      lines.add(position.line)
-      files.set(position.module, lines)
+    if (changes!.has(path)) {
+      nodes.add(node)
     }
     for (const [key, child] of childEntries(node)) {
       if (typeof child !== "string") {
@@ -211,6 +206,23 @@ function changedSourceLines(
   const root = nodeOf(tree)
   if (root && changes?.size) {
     visit(root, "$")
+  }
+  return nodes
+}
+
+function changedSourceLines(
+  tree: StoryTree,
+  changes: ReadonlySet<string> | undefined,
+  sourceOf: SourceOf
+) {
+  const files = new Map<string | undefined, Set<number>>()
+  for (const node of changedNodes(tree, changes)) {
+    const position = sourceOf(node)
+    if (position) {
+      const lines = files.get(position.module) ?? new Set<number>()
+      lines.add(position.line)
+      files.set(position.module, lines)
+    }
   }
   return files
 }
@@ -224,60 +236,35 @@ function changedLines(
 }
 
 // Marks each rendered element with its source line and any change.
-function markStoryTree(
+function storyMarks(
   tree: StoryTree,
-  rendered: ReactNode,
   changes: ReadonlySet<string> | undefined,
   sourceOf: SourceOf,
   sites?: StorySites
-): ReactNode {
-  function mark(node: Node, element: ReactNode, path: string): ReactNode {
-    if (!isValidElement<MarkProps & { children?: ReactNode }>(element)) {
-      return element
-    }
+): (node: Node) => MarkProps | undefined {
+  const changed = changedNodes(tree, changes)
+  return (node) => {
     // Host components that forward unknown props show their line too.
-    const position = node.type === null ? undefined : sourceOf(node)
-    const changed = isMarkable(node) && changes?.has(path) === true
-    // Keep the admitted descriptors intact. The React adapter already bound their actions.
-    const children = element.props.children
-    const current = Array.isArray(children) ? children : [children]
-    const marked = node.children.length
-      ? childEntries(node).map(([key, child], index) =>
-          typeof child === "string"
-            ? current[index]
-            : mark(child, current[index], `${path}/${key}`)
-        )
-      : current
-    const childrenChanged = marked.some(
-      (child, index) => child !== current[index]
-    )
-    if (position === undefined && !changed && !childrenChanged) {
-      return element
+    const position = sourceOf(node)
+    const change = isMarkable(node) && changed.has(node)
+    if (position === undefined && !change) {
+      return undefined
     }
     const marks: MarkProps = {
       ...(position && {
         "data-story-line": position.line,
         "data-story-column": position.column,
       }),
-      ...(changed && { "data-story-change": "" }),
+      ...(change && { "data-story-change": "" }),
     }
     if (position && sites) {
       const id = sites.size.toString(36)
       sites.set(id, { position, node })
       marks["data-story-site"] = id
     }
-    return childrenChanged
-      ? cloneElement(
-          element,
-          marks,
-          Array.isArray(children) ? marked : marked[0]
-        )
-      : cloneElement(element, marks)
+    return marks
   }
-
-  const root = nodeOf(tree)
-  return root ? mark(root, rendered, "$") : rendered
 }
 
-export { changedLines, changedSourceLines, markStoryTree, storyChanges }
+export { changedLines, changedSourceLines, storyChanges, storyMarks }
 export type { MarkProps, StorySites }

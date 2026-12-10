@@ -7,7 +7,7 @@ import { datasets } from "../src/datasets"
 import { htmlTags, svgTags, voidTags } from "../src/intrinsic-tags"
 import { createStory, seedSource } from "../src/story"
 import type { StoryTree } from "../src/story"
-import { changedLines, markStoryTree } from "../src/story-changes"
+import { changedLines, storyMarks } from "../src/story-changes"
 import { executeTool } from "../src/story-tools"
 import { svgGuidance } from "../src/tool-definitions"
 
@@ -151,7 +151,9 @@ describe("Story Studio", () => {
       expect(sourceOf(figure)?.line).toBe(figureLine)
     }
     const markup = renderToStaticMarkup(
-      markStoryTree(tree, renderTree(tree, components), changes, sourceOf)
+      renderTree(tree, components, {
+        nodeAttributes: storyMarks(tree, changes, sourceOf),
+      })
     )
     expect(markup.match(/<figure [^>]*data-story-line="(\d+)"/g)).toHaveLength(
       3
@@ -180,7 +182,9 @@ describe("Story Studio", () => {
       new Set([lineOf(source, '<h3 className="text-[19px]')])
     )
     const markup = renderToStaticMarkup(
-      markStoryTree(tree, renderTree(tree, components), changes, sourceOf)
+      renderTree(tree, components, {
+        nodeAttributes: storyMarks(tree, changes, sourceOf),
+      })
     )
     expect(markup.match(/data-story-change/g)).toHaveLength(3)
   })
@@ -285,7 +289,9 @@ describe("Story Studio", () => {
     })
     const { tree, changes, sourceOf } = story.read()
     const preview = renderToStaticMarkup(
-      markStoryTree(tree, renderTree(tree, components), changes, sourceOf)
+      renderTree(tree, components, {
+        nodeAttributes: storyMarks(tree, changes, sourceOf),
+      })
     )
     expect(preview.match(/data-story-change/g)).toHaveLength(3)
     expect(preview).toMatch(/<h1[^>]*data-story-change="">A report after dusk/)
@@ -321,12 +327,9 @@ describe("Story Studio", () => {
       ).toMatchObject({ ok: true })
       const { tree, changes } = story.read()
       const preview = renderToStaticMarkup(
-        markStoryTree(
-          tree,
-          renderTree(tree, components),
-          changes,
-          () => undefined
-        )
+        renderTree(tree, components, {
+          nodeAttributes: storyMarks(tree, changes, () => undefined),
+        })
       )
       expect(preview).toContain(
         '<section data-story-change=""><h2>Line chart</h2></section>' +
@@ -356,18 +359,57 @@ describe("Story Studio", () => {
     const { tree, changes } = story.read()
     expect(
       renderToStaticMarkup(
-        markStoryTree(
-          tree,
-          renderTree(tree, components),
-          changes,
-          () => undefined
-        )
+        renderTree(tree, components, {
+          nodeAttributes: storyMarks(tree, changes, () => undefined),
+        })
       )
     ).toBe(
       '<article><section data-story-change="">Moved</section>' +
         stable +
         "</article>"
     )
+  })
+
+  it("keeps highlights on swapped keyed sections after a reducer action", async () => {
+    const story = await createStory()
+    const first = '<section key="first"><h2>First</h2></section>'
+    const second = '<section key="second"><h2>Second</h2></section>'
+    story.readForModel()
+    expect(
+      await story.writeFromAssistant(
+        [
+          "export function initialState() { return { count: 0 } }",
+          "export function reducer(state, action) {",
+          '  return action.type === "add" ? { count: state.count + 1 } : state',
+          "}",
+          `export function View(data, state) { return <article><p>{state.count}</p>${first}${second}</article> }`,
+        ].join("\n")
+      )
+    ).toEqual({ ok: true })
+    expect(
+      await executeTool(story, "edit_story", {
+        old_string: first + second,
+        new_string: second + first,
+      })
+    ).toMatchObject({ ok: true })
+    const expected =
+      '<section data-story-change=""><h2>Second</h2></section>' +
+      '<section data-story-change=""><h2>First</h2></section>'
+    function preview() {
+      const { tree, changes } = story.read()
+      return renderToStaticMarkup(
+        renderTree(tree, components, {
+          nodeAttributes: storyMarks(tree, changes, () => undefined),
+        })
+      )
+    }
+    expect(preview()).toBe(`<article><p>0</p>${expected}</article>`)
+    const before = story.read()
+    expect(await story.dispatch(before.revision, { type: "add" })).toEqual({
+      ok: true,
+    })
+    expect(story.read().tree).not.toBe(before.tree)
+    expect(preview()).toBe(`<article><p>1</p>${expected}</article>`)
   })
 
   it("admits a fourth chart showing the average cooling sites by zone in 2024 under the default limits", async () => {
