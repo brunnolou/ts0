@@ -84,7 +84,7 @@ describe("defineCatalog", () => {
       [node("Card"), '<Card>: missing required prop "title".'],
       [
         node("Card", { title: "Hi", count: "one" }),
-        '<Card>: invalid value for prop "count": Expected a finite number.',
+        '<Card>: invalid value for prop "count": Expected a finite number. Write {10}, not "10".',
       ],
       [
         node("Button", { onPress: { type: "delete" } }),

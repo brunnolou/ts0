@@ -557,13 +557,9 @@ const prop = Object.freeze({
   number: () =>
     builtin({ kind: "builtin", type: "number" }, (value) => {
       if (typeof value !== "number" || !Number.isFinite(value)) {
-        const number =
-          typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
         fail(
           "INVALID_PROP",
-          Number.isFinite(number)
-            ? `Expected a finite number. Write {${number}}, not ${quotedName(value as string)}.`
-            : "Expected a finite number."
+          `Expected a finite number.${typeof value === "string" ? ' Write {10}, not "10".' : ""}`
         )
       }
       return value
@@ -573,9 +569,7 @@ const prop = Object.freeze({
       if (typeof value !== "boolean") {
         fail(
           "INVALID_PROP",
-          value === "true" || value === "false"
-            ? `Expected a boolean. Write {${value}}, not "${value}".`
-            : "Expected a boolean."
+          `Expected a boolean.${typeof value === "string" ? ' Write {true}, not "true".' : ""}`
         )
       }
       return value
@@ -695,23 +689,24 @@ function applySchema(
   }
 }
 
-// Names the allowed spelling of a prop written with other case, hyphens or a
-// namespace colon, and says to drop a namespace declaration.
+// Names the admitted spelling of a prop written with other case, hyphens or a
+// namespace colon, and says to drop a namespace declaration from a tag.
 function unknownPropHint(
   name: string,
   allowed: Iterable<string>,
-  include?: (name: string) => boolean
+  include: (name: string) => boolean,
+  tag: boolean
 ): string {
-  if (/^xmlns(?::|$)/i.test(name)) {
-    return " Omit it: the tag's namespace is implicit."
-  }
   const plain = (key: string) => key.toLowerCase().replace(/[-:]/g, "")
+  const wanted = plain(name)
   for (const key of allowed) {
-    if (plain(key) === plain(name) && (include === undefined || include(key))) {
+    if (plain(key) === wanted && include(key)) {
       return ` Write ${quotedName(key)}.`
     }
   }
-  return ""
+  return tag && /^xmlns(?::|$)/i.test(name)
+    ? " Omit it: the tag's namespace is implicit."
+    : ""
 }
 
 function isForbiddenProp(name: string, schema?: PropSchema): boolean {
@@ -749,13 +744,15 @@ function validateShape(
       }
     }
     if (schema === undefined) {
-      const include =
-        component === undefined
-          ? undefined
-          : (key: string) => !isForbiddenProp(key, shape.get(key))
+      // A tag also refuses document-reference props after validation.
+      const tag = component !== undefined && /^[a-z]/.test(component)
+      const include = (key: string) =>
+        component === undefined ||
+        (!isForbiddenProp(key, shape.get(key)) &&
+          !(tag && DOCUMENT_PROPS.has(key.toLowerCase().replace(":", ""))))
       fail(
         "INVALID_PROP",
-        `${componentPrefix(component)}unknown prop ${quotedName(name)}.${unknownPropHint(name, shape.keys(), include)} Allowed props: ${allowedNames(shape.keys(), include)}`
+        `${componentPrefix(component)}unknown prop ${quotedName(name)}.${unknownPropHint(name, shape.keys(), include, tag)} Allowed props: ${allowedNames(shape.keys(), include)}`
       )
     }
     output[name] = applySchema(schema, raw, name, walk, depth, component)

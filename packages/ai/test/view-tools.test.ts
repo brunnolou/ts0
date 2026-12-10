@@ -206,50 +206,47 @@ describe("view authoring tools", () => {
     <Label>Done</Label>
   </Card>
 }`
+    const closest =
+      "old_string was not found. Copy it exactly from the closest saved text, "
+    const reread =
+      "old_string was not found. Reread the code you are editing and copy old_string exactly."
+    const miss = (oldString: string, text = view) =>
+      replaceSourceSpan(text, oldString, "x")
     expect(
-      replaceSourceSpan(
-        view,
-        '  <Text title="new">Hello</Text>\n    <Label>Done</Label>',
-        "  <Text>Bye</Text>"
-      )
+      miss('  <Text title="new">Hello</Text>\n    <Label>Done</Label>')
     ).toEqual({
       ok: false,
       code: "EDIT_MATCH",
-      message:
-        'old_string was not found in the source. The closest text is at lines 3-4:\n    <Text title="old">Hello</Text>\n    <Label>Done</Label>\nCopy old_string from it exactly.',
+      message: `${closest}lines 3-4:\n    <Text title="old">Hello</Text>\n    <Label>Done</Label>`,
+    })
+    // A trailing line break does not widen the excerpt to the next line.
+    expect(miss("    <Label>Done</Label>\n  </Cards>\n")).toMatchObject({
+      message: `${closest}lines 4-5:\n    <Label>Done</Label>\n  </Card>`,
     })
     expect(
-      replaceSourceSpan(
-        view.replaceAll("\n", "\r\n"),
-        "<Label>Done</Label>\r\n  </Cards>",
-        ""
-      )
+      miss("<Label>Done</Label>\r\n  </Cards>", view.replaceAll("\n", "\r\n"))
     ).toMatchObject({
-      message: expect.stringContaining(
-        "at lines 4-5:\n    <Label>Done</Label>\n  </Card>\n"
-      ),
+      message: `${closest}lines 4-5:\n    <Label>Done</Label>\n  </Card>`,
+    })
+    expect(miss("  </Card>\n}\nextra")).toMatchObject({
+      message: `${closest}lines 5-6:\n  </Card>\n}`,
     })
     expect(
-      replaceSourceSpan(view, '3|     <Text title="old">Hello</Text>', "")
+      miss('  <Card>\n3|     <Text title="old">Hello</Text>')
     ).toMatchObject({
       message:
-        'old_string was not found in the source. Remove the line-number prefixes such as "12| ".',
+        'old_string was not found. Remove line-number prefixes such as "12| ".',
     })
-    expect(replaceSourceSpan(view, "  </Card>\n}\n", "")).toMatchObject({
-      message: expect.stringContaining("at lines 5-6:"),
-    })
-    const long = Array.from({ length: 50 }, (_, index) => `line ${index}`)
+    // Unique lines that place old_string at different offsets.
     expect(
-      replaceSourceSpan(long.join("\n"), [...long, "extra"].join("\n"), "")
+      miss('    <Label>Done</Label>\n    <Text title="old">Hello</Text>')
     ).toMatchObject({
-      message:
-        "old_string was not found in the source. The closest text is at lines 1-50. Read those lines again and copy old_string from them exactly.",
+      message: reread,
     })
-    expect(
-      replaceSourceSpan(view, "  <Missing />\n  <Gone />", "")
-    ).toMatchObject({
-      message:
-        "old_string was not found in the source. Read the declaration you are editing again and copy old_string from it exactly.",
+    expect(miss("  <Missing />\n  <Gone />")).toMatchObject({ message: reread })
+    const long = `const a = 1\nconst b = "${"x".repeat(5000)}"`
+    expect(miss("const a = 1\nconst b = 2", long)).toMatchObject({
+      message: reread,
     })
   })
 
@@ -286,7 +283,7 @@ describe("view authoring tools", () => {
       initial: `${source}\n\nfunction Extra() {\n  return <Text title={1}>Hi</Text>\n}`,
     })
     const retry =
-      "Nothing was saved. A line in the error points into the rejected result, not the saved source. Fix the error, then retry the intended change against the saved source."
+      "Nothing was saved. Fix the error, then retry the intended change."
     const insert = {
       old_string: "  </Card>",
       new_string: "    <Extra />\n  </Card>",

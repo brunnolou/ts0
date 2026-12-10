@@ -128,22 +128,26 @@ describe("catalog.propsOf", () => {
             xlinkHref: prop.optional(prop.string()),
           },
         },
+        div: { props: { id: prop.optional(prop.string()) } },
+        Shape: {
+          props: {
+            xmlNs: prop.optional(prop.string()),
+            settings: prop.optional(prop.object({ xmlNs: prop.string() })),
+          },
+        },
       },
     })
     const check = (type: string, props: Record<string, unknown>) => () =>
       catalog.validateTree({ type, props, children: [] })
-    expect(check("svg", { "aria-hidden": "true" })).toThrow(
+    expect(check("svg", { "aria-hidden": "yes" })).toThrow(
       '<svg>: invalid value for prop "aria-hidden": Expected a boolean. Write {true}, not "true".'
     )
-    expect(check("svg", { "aria-hidden": "yes" })).toThrow(
-      '<svg>: invalid value for prop "aria-hidden": Expected a boolean.'
-    )
-    expect(check("rect", { x: "10" })).toThrow(
+    expect(check("svg", { "aria-hidden": 1 })).toThrow(/Expected a boolean\.$/)
+    // A hint never repeats the value, which may be host data.
+    expect(check("rect", { x: "4512" })).toThrow(
       '<rect>: invalid value for prop "x": Expected a finite number. Write {10}, not "10".'
     )
-    for (const x of ["10%", "", " "]) {
-      expect(check("rect", { x })).toThrow(/"x": Expected a finite number\.$/)
-    }
+    expect(check("rect", { x: true })).toThrow(/Expected a finite number\.$/)
     expect(check("svg", { xmlns: "http://www.w3.org/2000/svg" })).toThrow(
       '<svg>: unknown prop "xmlns". Omit it: the tag\'s namespace is implicit. Allowed props: aria-hidden, viewBox.'
     )
@@ -158,5 +162,15 @@ describe("catalog.propsOf", () => {
     expect(check("rect", { fill: "red" })).toThrow(
       '<rect>: unknown prop "fill". Allowed props: x, strokeWidth, xlinkHref.'
     )
+    // A tag refuses id after validation, so it is never suggested or listed.
+    expect(check("div", { ID: "a" })).toThrow(
+      '<div>: unknown prop "ID". Allowed props: none.'
+    )
+    // Outside a tag, the admitted spelling wins and xmlns is a plain name.
+    expect(check("Shape", { XMLNS: "a" })).toThrow(/Write "xmlNs"\./)
+    expect(check("Shape", { settings: { XMLNS: "a" } })).toThrow(
+      'unknown prop "XMLNS". Write "xmlNs". Allowed props: xmlNs.'
+    )
+    expect(check("Shape", { xmlns: "a", xmlNs: "a" })).not.toThrow(/Omit/)
   })
 })

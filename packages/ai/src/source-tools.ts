@@ -54,8 +54,8 @@ const defaultSliceLimit = 120
 const lineBreakGlobal = /\r\n|[\r\n\u2028\u2029]/g
 const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
 const nonLfLineBreak = /\r|[\u2028\u2029]/
-const lineNumberPrefix = /^\s*\d+\| /
-const maxExcerptLines = 40
+const lineNumberPrefix = /^\s*\d+\| /m
+const maxExcerptChars = 2000
 
 function ownModule(
   modules: Readonly<Record<string, string>> | undefined,
@@ -103,12 +103,10 @@ function numberLines(lines: readonly string[], startLine = 1) {
 }
 
 // A rejected write changes nothing, so the model must still make its change.
-// Its error positions describe the rejected result, which was never saved.
 function rejectedWrite<T extends { ok: false }>(failure: T) {
   return {
     ...failure,
-    retry:
-      "Nothing was saved. A line in the error points into the rejected result, not the saved source. Fix the error, then retry the intended change against the saved source.",
+    retry: "Nothing was saved. Fix the error, then retry the intended change.",
   }
 }
 
@@ -429,7 +427,7 @@ function replaceNormalizedLineBreaks(
     : { ok: true, source: next }
 }
 
-// The source span that shares old_string's longest line found exactly once.
+// The saved lines that old_string's unique lines all place at one offset.
 function nearestSpan(lines: readonly string[], wanted: readonly string[]) {
   // Each trimmed source line maps to its index, or -1 when it repeats.
   const once = new Map<string, number>()
@@ -437,46 +435,39 @@ function nearestSpan(lines: readonly string[], wanted: readonly string[]) {
     const text = line.trim()
     once.set(text, once.has(text) ? -1 : index)
   }
-  let best: { at: number; length: number } | undefined
+  const offsets = new Set<number>()
   for (const [index, line] of wanted.entries()) {
-    const text = line.trim()
-    const at = once.get(text) ?? -1
-    if (text !== "" && at >= 0 && text.length > (best?.length ?? 0)) {
-      best = { at: at - index, length: text.length }
+    const at = once.get(line.trim()) ?? -1
+    if (line.trim() !== "" && at >= 0) {
+      offsets.add(at - index)
     }
   }
-  if (!best) {
+  if (offsets.size !== 1) {
     return undefined
   }
-  const start = Math.max(0, best.at)
-  const end = Math.min(lines.length, best.at + wanted.length)
-  return { startLine: start + 1, endLine: end, text: lines.slice(start, end) }
+  const [offset] = offsets
+  const start = Math.max(0, offset)
+  const end = Math.min(lines.length, offset + wanted.length)
+  const text = lines.slice(start, end).join("\n")
+  return text.length > maxExcerptChars
+    ? undefined
+    : `lines ${start + 1}-${end}:\n${text}`
 }
 
 function noSpanMatch(source: string, oldString: string) {
-  const wanted = sourceLines(oldString)
-  const written = wanted.filter((line) => line.trim() !== "")
-  if (
-    written.length > 0 &&
-    written.every((line) => lineNumberPrefix.test(line))
-  ) {
-    return diagnostic(
-      "EDIT_MATCH",
-      'old_string was not found in the source. Remove the line-number prefixes such as "12| ".'
-    )
-  }
+  const wanted = sourceLines(
+    oldString.replace(/(?:\r\n|[\r\n\u2028\u2029])$/, "")
+  )
   const span = nearestSpan(sourceLines(source), wanted)
-  if (!span || span.text.length > maxExcerptLines) {
-    return diagnostic(
-      "EDIT_MATCH",
-      span
-        ? `old_string was not found in the source. The closest text is at lines ${span.startLine}-${span.endLine}. Read those lines again and copy old_string from them exactly.`
-        : "old_string was not found in the source. Read the declaration you are editing again and copy old_string from it exactly."
-    )
-  }
   return diagnostic(
     "EDIT_MATCH",
-    `old_string was not found in the source. The closest text is at lines ${span.startLine}-${span.endLine}:\n${span.text.join("\n")}\nCopy old_string from it exactly.`
+    `old_string was not found. ${
+      lineNumberPrefix.test(oldString)
+        ? 'Remove line-number prefixes such as "12| ".'
+        : span
+          ? `Copy it exactly from the closest saved text, ${span}`
+          : "Reread the code you are editing and copy old_string exactly."
+    }`
   )
 }
 

@@ -531,7 +531,7 @@ describe("edit_story", () => {
   it("keeps a rejected insertion pending until the model retries it", async () => {
     const story = await createStory(source)
     const retry =
-      "Nothing was saved. A line in the error points into the rejected result, not the saved source. Fix the error, then retry the intended change against the saved source."
+      "Nothing was saved. Fix the error, then retry the intended change."
     const insert = {
       old_string: "  return <section>\n",
       new_string: "  return <section>\n    <HeroLetters />\n",
@@ -624,7 +624,7 @@ describe("edit_story", () => {
       error: {
         code: "EDIT_MATCH",
         message:
-          "old_string was not found in the source. Read the declaration you are editing again and copy old_string from it exactly.",
+          "old_string was not found. Reread the code you are editing and copy old_string exactly.",
       },
     })
     expect(
