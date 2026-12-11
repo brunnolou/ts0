@@ -4,6 +4,7 @@ import type { Catalog, CompiledTsxView } from "@ts0/react"
 import type { ToolSet } from "ai"
 import {
   applyElementEdit,
+  commitFailure,
   componentList,
   ownModule,
   parseElementEdit,
@@ -14,7 +15,12 @@ import {
   sourceLines,
   toolFailure,
 } from "./source-tools.js"
-import type { ViewDocument, ViewSnapshot } from "./source-tools.js"
+import type {
+  ViewCommitResult,
+  ViewDocument,
+  ViewRefusal,
+  ViewSnapshot,
+} from "./source-tools.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 import type { ViewToolNames } from "./view-tool-schemas.js"
 
@@ -119,14 +125,13 @@ function createTs0ViewTools({
         if (signal?.aborted) {
           return aborted()
         }
-        const saved = await target!.commit(revision, next, { signal })
-        if (!saved) {
+        const refused = commitFailure(
+          await target!.commit(revision, next, { signal })
+        )
+        if (refused) {
           return signal?.aborted
             ? aborted()
-            : toolFailure(
-                "STALE_VIEW",
-                "The view changed. Read the current source and retry."
-              )
+            : toolFailure(refused.code, refused.message)
         }
         return { ok: true as const, budget }
       }
@@ -265,7 +270,13 @@ function createTs0ViewTools({
 }
 
 export { createTs0ViewTools }
-export type { Ts0ViewToolsOptions, ViewDocument, ViewSnapshot }
+export type {
+  Ts0ViewToolsOptions,
+  ViewCommitResult,
+  ViewDocument,
+  ViewRefusal,
+  ViewSnapshot,
+}
 export {
   applyElementEdit,
   canSetElementText,

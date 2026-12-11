@@ -328,6 +328,79 @@ export async function run() { const m = await mount({}); const c = await commit(
     expect(dispose).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    [
+      "a refusal",
+      { code: "USER_DECLINED", message: "The user declined the change." },
+      { code: "USER_DECLINED", message: "The user declined the change." },
+    ],
+    [
+      "an async refusal",
+      Promise.resolve({ code: "INVALID_STATE", message: "Bad state." }),
+      { code: "INVALID_STATE", message: "Bad state." },
+    ],
+    [
+      "a malformed refusal",
+      { code: "not upper", message: "host secret" },
+      { code: "COMMIT_REFUSED", message: "The host refused the change." },
+    ],
+    [
+      "a non-boolean",
+      undefined,
+      { code: "COMMIT_REFUSED", message: "The host refused the change." },
+    ],
+  ])(
+    "passes %s from the host's commit through",
+    async (_case, reply, error) => {
+      const { run, commit, read } = setup()
+      commit.mockReturnValueOnce(reply as ReturnType<ViewDocument["commit"]>)
+      expect(
+        await run(`import { editView, commit } from "ts0:view"
+export async function run() {
+  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const c = await commit()
+  return c.ok
+}`)
+      ).toEqual({
+        ok: false,
+        committed: false,
+        error: { ...error, line: 1, column: 1 },
+      })
+      expect(commit).toHaveBeenCalledOnce()
+      expect(read().source).toBe(source)
+    }
+  )
+
+  it("reports a styles refusal from diagnostics() and commit() once per draft", async () => {
+    const refusal = { code: "INVALID_CLASS", message: 'Unknown class "x".' }
+    const styles = vi.fn(async (tree: unknown) =>
+      JSON.stringify(tree).includes("Bad") ? refusal : ".ok {}"
+    )
+    const { run, commit } = setup({
+      compileView: ({ source, modules }) => ({
+        view: compileTsxView(source, { catalog, modules }),
+        styles,
+      }),
+    })
+    expect(
+      await run(`import { editView, diagnostics, commit } from "ts0:view"
+export async function run() {
+  const before = await diagnostics()
+  const e = await editView({ old_string: "One", new_string: "Bad" })
+  const after = await diagnostics()
+  const c = await commit()
+  return [before.errors.length, after.errors, c]
+}`)
+    ).toMatchObject({
+      ok: true,
+      committed: false,
+      value: [0, [refusal], { ok: false, error: refusal }],
+    })
+    expect(styles).toHaveBeenCalledTimes(2)
+    expect(styles.mock.calls[0]![0]).toMatchObject({ type: "Card" })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
   it("reports STALE_VIEW when the revision moved", async () => {
     const { run, document, commit } = setup()
     const script = `
@@ -929,12 +1002,13 @@ export async function run() {
 
   it("passes components and styles from a host compiler to the preview", async () => {
     const Extra = () => null
+    const styles = () => ".card { color: red }"
     const compileView = vi.fn<
       NonNullable<Ts0ViewScriptToolsOptions["compileView"]>
     >((files) => ({
       view: compileTsxView(files.source, { catalog, ...files }),
       components: { Extra },
-      styles: ".card { color: red }",
+      styles,
     }))
     const session = mockSession()
     const { run, read } = setup({
@@ -959,7 +1033,7 @@ export async function run() {
     })
     expect(vi.mocked(session.mount).mock.calls[0]![0]).toMatchObject({
       components: { Extra },
-      styles: ".card { color: red }",
+      styles,
     })
     expect(read().source).toContain("Uno")
   })

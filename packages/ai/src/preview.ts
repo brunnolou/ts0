@@ -8,12 +8,15 @@ import type {
   ReactRegistry,
   RenderErrorInfo,
   ValidatedElementNode,
+  ValidatedTreeNode,
 } from "@ts0/react"
 import { Component, createElement } from "react"
 import type { ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 import type { Root } from "react-dom/client"
+import { computeStyles } from "./view-refusal.js"
+import type { ViewRefusal, ViewStyles } from "./view-refusal.js"
 import type {
   CapturedImage,
   InteractAction,
@@ -78,6 +81,7 @@ type Mounted = {
   readonly components: ReactRegistry
   readonly data?: Arg
   readonly resolveElementId?: (span: SourceSpan) => string | undefined
+  readonly styles?: ViewStyles
   readonly key: number
   /** Reduces and rerenders while this mount is current. */
   readonly dispatch: (action: Action) => boolean
@@ -225,6 +229,9 @@ function createSession({
   let disposed = false
   let commands: Command[] = []
   let errors: RenderErrorInfo[] = []
+  // The latest render's styles; an earlier render's never apply.
+  let styleRun = 0
+  let styled: Promise<unknown> = Promise.resolve()
   const nodes = new Map<string, ValidatedElementNode>()
   const ids = new WeakMap<ValidatedElementNode, string>()
   // Guest values cannot name a session's marks.
@@ -356,6 +363,39 @@ function createSession({
     style.textContent = css
   }
 
+  // Runs the styles hook on a rendered tree. A refusal clears the CSS and
+  // reports a render error.
+  function restyle(hook: ViewStyles | undefined, tree?: ValidatedTreeNode) {
+    const run = ++styleRun
+    if (!hook) {
+      applyStyles(undefined)
+      styled = Promise.resolve()
+      return
+    }
+    if (tree === undefined) {
+      return
+    }
+    styled = computeStyles(hook, tree).then((css) => {
+      if (run !== styleRun || !host) {
+        return
+      }
+      if (typeof css === "string") {
+        applyStyles(css)
+        return
+      }
+      applyStyles(undefined)
+      onError({ ...css, category: "catalog" })
+    })
+  }
+
+  // Waits for the latest render's styles, or rejects once the signal aborts.
+  function stylesReady(signal: AbortSignal | undefined) {
+    return waitFor((done) => {
+      void styled.then(done, done)
+      return () => {}
+    }, signal)
+  }
+
   // Ends the instanceIds of earlier queries.
   function forget() {
     instances = new Map()
@@ -381,22 +421,32 @@ function createSession({
   }
 
   function render(sync = true) {
-    const { view, components, data, state, key, dispatch } = mounted!
+    const { view, components, data, state, key, dispatch, styles } = mounted!
     forget()
+    let tree: ValidatedTreeNode | undefined
+    try {
+      tree =
+        view.initialState === undefined
+          ? view.render(data)
+          : view.render(data, state!)
+    } catch (error) {
+      onError(formatRenderError(error))
+    }
+    restyle(styles, tree)
     // A new state object retries a tree that failed to render.
     const element = createElement(
       PreviewBoundary,
       { key, onError, retry: state },
-      createElement(PreviewView, {
-        view,
-        ...(data !== undefined && { data }),
-        ...(state !== undefined && { state }),
-        components,
-        nodeAttributes,
-        onAction: dispatch,
-        onCommand,
-        onError,
-      })
+      tree === undefined
+        ? null
+        : createElement(PreviewView, {
+            tree,
+            components,
+            nodeAttributes,
+            onAction: dispatch,
+            onCommand,
+            onError,
+          })
     )
     if (sync) {
       flushSync(() => root!.render(element))
@@ -966,13 +1016,13 @@ function createSession({
       } else {
         size()
       }
-      applyStyles(styles)
       const key = ++mounts
       mounted = {
         view,
         components: input.components ?? components,
         ...(data !== undefined && { data }),
         ...(resolveElementId && { resolveElementId }),
+        ...(styles && { styles }),
         key,
         dispatch: dispatcher(key),
         ...(initial !== undefined && { state: initial }),
@@ -982,6 +1032,7 @@ function createSession({
       errors = []
       nodes.clear()
       render()
+      await stylesReady(signal)
       await settle(host!, clock(), signal)
       prune()
       const current = mounted.state
@@ -1037,6 +1088,7 @@ function createSession({
         if (!current.dispatch(action.dispatch)) {
           return outcome()
         }
+        await stylesReady(signal)
         await settle(element, clock(), signal)
         prune()
         return outcome()
@@ -1046,6 +1098,7 @@ function createSession({
         return outcome(failed.error)
       }
       forget()
+      await stylesReady(signal)
       await settle(element, clock(), signal)
       prune()
       return outcome()
@@ -1162,18 +1215,14 @@ class PreviewBoundary extends Component<
 }
 
 function PreviewView({
-  view,
-  data,
-  state,
+  tree,
   components,
   nodeAttributes,
   onAction,
   onCommand,
   onError,
 }: {
-  readonly view: CompiledTsxView
-  readonly data?: Arg
-  readonly state?: Data
+  readonly tree: ValidatedTreeNode
   readonly components: ReactRegistry
   readonly nodeAttributes: (
     node: ValidatedElementNode
@@ -1183,10 +1232,6 @@ function PreviewView({
   readonly onError: (error: RenderErrorInfo) => void
 }) {
   try {
-    const tree =
-      view.initialState === undefined
-        ? view.render(data)
-        : view.render(data, state!)
     return renderTree(tree, components, {
       onAction,
       onCommand,
@@ -1345,4 +1390,6 @@ export type {
   SnapdomCaptureOptions,
   SourceLocation,
   ViewportSize,
+  ViewRefusal,
+  ViewStyles,
 }

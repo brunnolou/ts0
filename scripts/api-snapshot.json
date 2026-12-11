@@ -221,7 +221,7 @@
       "        readonly viewport?: ViewportSize;",
       "        readonly state?: Data;",
       "        readonly components?: ReactRegistry;",
-      "        readonly styles?: string;",
+      "        readonly styles?: ViewStyles;",
       "        readonly resolveElementId?: (span: SourceSpan) => string | undefined;",
       "        readonly signal?: AbortSignal;",
       "    }): Promise<{",
@@ -305,6 +305,18 @@
       "    };",
       "};"
     ],
+    "ViewRefusal": [
+      "type",
+      "type ViewRefusal = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
+      "};"
+    ],
+    "ViewStyles": [
+      "type",
+      "type ViewStyles = (tree: ValidatedTreeNode) => string | ViewRefusal | Promise<string | ViewRefusal>;",
+      "ValidatedTreeNode = @ts0/react.ValidatedTreeNode"
+    ],
     "ViewportSize": [
       "type",
       "type ViewportSize = {",
@@ -386,13 +398,25 @@
       "CompiledTsxView = @ts0/react.CompiledTsxView",
       "Limits = @ts0/core.Limits"
     ],
+    "ViewCommitResult": [
+      "type",
+      "type ViewCommitResult = boolean | ViewRefusal;",
+      "ViewRefusal = @ts0/ai/preview.ViewRefusal"
+    ],
     "ViewDocument": [
       "type",
       "type ViewDocument = {",
       "    read(): ViewSnapshot | Promise<ViewSnapshot>;",
       "    commit(expectedRevision: ViewSnapshot[\"revision\"], next: Omit<ViewSnapshot, \"revision\">, options?: {",
       "        readonly signal?: AbortSignal;",
-      "    }): boolean | Promise<boolean>;",
+      "    }): ViewCommitResult | Promise<ViewCommitResult>;",
+      "};"
+    ],
+    "ViewRefusal": [
+      "type",
+      "type ViewRefusal = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
       "};"
     ],
     "ViewSnapshot": [
@@ -699,10 +723,11 @@
       "type CompiledDraftView = {",
       "    readonly view: CompiledTsxView;",
       "    readonly components?: ReactRegistry;",
-      "    readonly styles?: string;",
+      "    readonly styles?: ViewStyles;",
       "};",
       "CompiledTsxView = @ts0/react.CompiledTsxView",
-      "ReactRegistry = @ts0/react.ReactRegistry"
+      "ReactRegistry = @ts0/react.ReactRegistry",
+      "ViewStyles = @ts0/ai/preview.ViewStyles"
     ],
     "ImageMediaType": [
       "type",
@@ -779,7 +804,7 @@
       "        readonly viewport?: ViewportSize;",
       "        readonly state?: Data;",
       "        readonly components?: ReactRegistry;",
-      "        readonly styles?: string;",
+      "        readonly styles?: ViewStyles;",
       "        readonly resolveElementId?: (span: SourceSpan) => string | undefined;",
       "        readonly signal?: AbortSignal;",
       "    }): Promise<{",
@@ -842,6 +867,7 @@
       "ReactRegistry = @ts0/react.ReactRegistry",
       "RenderErrorInfo = @ts0/react.RenderErrorInfo",
       "SourceSpan = @ts0/core.SourceSpan",
+      "ViewStyles = @ts0/ai/preview.ViewStyles",
       "ViewportSize = @ts0/ai/preview.ViewportSize"
     ],
     "QueryMatch": [
@@ -922,6 +948,13 @@
       "    readonly modules?: Readonly<Record<string, string>>;",
       "};"
     ],
+    "ViewRefusal": [
+      "type",
+      "type ViewRefusal = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
+      "};"
+    ],
     "ViewScriptFailure": [
       "type",
       "type ViewScriptFailure = {",
@@ -964,6 +997,12 @@
       "CapturedImage = @ts0/ai/preview.CapturedImage",
       "Data = @ts0/core.Data",
       "TaskMetrics = @ts0/core/async.TaskMetrics"
+    ],
+    "ViewStyles": [
+      "type",
+      "type ViewStyles = (tree: ValidatedTreeNode) => string | ViewRefusal | Promise<string | ViewRefusal>;",
+      "ValidatedTreeNode = @ts0/react.ValidatedTreeNode",
+      "ViewRefusal = @ts0/ai/preview.ViewRefusal"
     ],
     "ViewportSize": [
       "type",
