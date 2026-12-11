@@ -2,7 +2,7 @@ import { compileTsxView, defineCatalog, prop } from "@ts0/react"
 import type { CompiledTsxView } from "@ts0/react"
 import { describe, expect, it, vi } from "vitest"
 import type { z } from "zod"
-import { createTs0ViewTools, replaceSourceSpan } from "../src/react.js"
+import { createTs0ViewTools } from "../src/react.js"
 import type { ViewDocument, ViewSnapshot } from "../src/react.js"
 import {
   admitCapturedImages,
@@ -1602,7 +1602,7 @@ export async function run() {
     })
   })
 
-  it("preflights replace_all growth against the draft limit", async () => {
+  it("bounds replace_all growth by the draft limit", async () => {
     const bytes =
       new TextEncoder().encode(source).byteLength +
       new TextEncoder().encode(modules["lib:copy"]).byteLength
@@ -1622,30 +1622,19 @@ export async function run() {
     })
   })
 
-  it("rejects a span replacement over maxBytes before building it", () => {
-    const text = "a-a-a-a"
-    expect(replaceSourceSpan(text, "a", "bbb", true, 14)).toMatchObject({
-      ok: false,
-      code: "DRAFT_TOO_LARGE",
-    })
-    expect(replaceSourceSpan(text, "a", "bbb", true, 15)).toEqual({
-      ok: true,
-      source: "bbb-bbb-bbb-bbb",
-    })
-    // The bound counts UTF-16 code units. The draft checks exact UTF-8 bytes.
-    expect(replaceSourceSpan("é-x", "x", "é", false, 3)).toEqual({
-      ok: true,
-      source: "é-é",
-    })
-    // CRLF sources keep their line endings, which count toward the size.
-    const crlf = "a\r\nb\r\na"
-    expect(replaceSourceSpan(crlf, "a", "x\ny", true, 13)).toEqual({
-      ok: true,
-      source: "x\r\ny\r\nb\r\nx\r\ny",
-    })
-    expect(replaceSourceSpan(crlf, "a", "x\ny", true, 12)).toMatchObject({
-      code: "DRAFT_TOO_LARGE",
-    })
+  it("bounds an editView result by limits.maxSourceLength", async () => {
+    const { run, read } = setup({ limits: { maxSourceLength: 1000 } })
+    expect(
+      await run(
+        `import { editView } from "ts0:view"
+export async function run(snippets) {
+  const r = await editView({ old_string: "One", new_string: snippets.big })
+  return r.error.code
+}`,
+        { snippets: { big: "x".repeat(1000) } }
+      )
+    ).toMatchObject({ ok: true, value: "SOURCE_LIMIT" })
+    expect(read().source).toBe(source)
   })
 })
 
