@@ -1714,7 +1714,7 @@ describe("createTs0ViewAuthoringTools", () => {
     )
     expect(instructions).toContain("for every layout change")
     expect(instructions).toContain(
-      "auditLayout(), then do the same at width 1280"
+      "when its issues list is not empty, return the issues without calling commit()"
     )
     expect(instructions).toContain("ts0:preview")
     expect(
