@@ -406,8 +406,6 @@ describe("view authoring tools", () => {
 
   it("passes a host's commit refusal through and fixes a malformed one", async () => {
     const { execute, commit, read } = setup()
-    const retry =
-      "Nothing was saved. Fix the error, then retry the intended change."
     const edit = () =>
       execute("edit_view", { old_string: "Hello", new_string: "Hi" })
     commit.mockReturnValueOnce({
@@ -420,7 +418,6 @@ describe("view authoring tools", () => {
         code: "USER_DECLINED",
         message: "The user declined the change.",
       },
-      retry,
     })
     commit.mockResolvedValueOnce({ code: "INVALID_CLASS", message: "No." })
     expect(
@@ -443,9 +440,48 @@ describe("view authoring tools", () => {
       },
     })
     commit.mockReturnValueOnce(false)
-    expect(await edit()).toMatchObject({ error: { code: "STALE_VIEW" } })
+    expect(await edit()).toMatchObject({
+      error: { code: "STALE_VIEW" },
+      retry: expect.any(String),
+    })
     expect((await read()).source).toBe(source)
     expect(await edit()).toMatchObject({ ok: true })
+  })
+
+  it("refuses a write whose initial render the styles hook refuses", async () => {
+    let snapshot: ViewSnapshot = { revision: 1, source }
+    const commit = vi.fn<ViewDocument["commit"]>((revision, next) => {
+      snapshot = { ...next, revision: Number(revision) + 1 }
+      return true
+    })
+    const styles = vi.fn(async (tree: unknown) =>
+      JSON.stringify(tree).includes("bad")
+        ? { code: "INVALID_CLASS", message: "Unknown class bad." }
+        : ".ok {}"
+    )
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: { read: () => snapshot, commit },
+      compileView: ({ source, modules }) => ({
+        view: compileTsxView(source, { catalog, modules }),
+        styles,
+      }),
+    })
+    expect(
+      await execute("edit_view", { old_string: "Hello", new_string: "bad" })
+    ).toEqual({
+      ok: false,
+      error: { code: "INVALID_CLASS", message: "Unknown class bad." },
+    })
+    expect(commit).not.toHaveBeenCalled()
+    styles.mockRejectedValueOnce(new Error("host detail"))
+    expect(
+      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+    ).toMatchObject({ error: { code: "STYLES_FAILED" } })
+    expect(
+      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+    ).toMatchObject({ ok: true })
+    expect(snapshot.source).toContain("Hi")
   })
 
   it("uses compare-and-swap for overlapping edits", async () => {
