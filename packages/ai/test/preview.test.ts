@@ -386,6 +386,39 @@ export async function run() {
     })
   })
 
+  it("checks overlap only where controls show", async () => {
+    const run = setup(
+      `export function View() {
+  return <Box w={320} h={200}>
+    <Pane w={100} h={50} contentH={120}>
+      <Button x={10} y={10} w={80} h={20}>Shown</Button>
+      <Button x={10} y={60} w={80} h={30}>Scrolled</Button>
+    </Pane>
+    <Button x={10} y={60} w={80} h={30}>Outside</Button>
+    <Button x={50} y={15} w={80} h={20}>Covering</Button>
+  </Box>
+}`,
+      previewAdapter()
+    )
+    const result = await run(`
+import { mount, auditLayout } from "ts0:preview"
+export async function run() {
+  await mount({ viewport: { width: 320, height: 200 } })
+  const a = await auditLayout({})
+  return a.issues.map((issue) => [issue.kind, issue.message, issue.source.line])
+}`)
+    expect(result).toMatchObject({
+      ok: true,
+      value: [
+        [
+          "overlap",
+          "<button> overlaps :scope > div > section > button:nth-of-type(1) by 40px x 15px.",
+          8,
+        ],
+      ],
+    })
+  })
+
   it("caps issues and answers queries", async () => {
     const adapter = previewAdapter()
     const session = await adapter.createSession()
