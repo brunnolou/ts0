@@ -254,7 +254,7 @@ describe("view authoring tools", () => {
         { before: source, after: inserted }
       )
     ).toBe("Unknown component <Zone>.")
-    // A name outside the changed text keeps the plain message.
+    // A name outside the changed text keeps the core message.
     const declared = setup({
       initial: source
         .replace("{", '{\n  const label = "old"')
@@ -268,7 +268,7 @@ describe("view authoring tools", () => {
     ).toMatchObject({
       error: {
         code: "UNKNOWN_IDENTIFIER",
-        message: 'Unknown identifier "label".',
+        message: 'Unknown identifier "label". Did you mean "Label"?',
       },
     })
     expect(commit).not.toHaveBeenCalled()

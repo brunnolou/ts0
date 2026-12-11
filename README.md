@@ -233,9 +233,11 @@ Minified browser ESM targeting ES2022. Incremental sizes exclude dependencies. A
 | [`@ts0/react`](packages/react/README.md)                      |           16,537 B |         61,835 B |
 | [`@ts0/dom`](packages/dom/README.md)                          |            8,511 B |          8,511 B |
 | [`@ts0/style`](packages/style/README.md)                      |            5,431 B |          5,431 B |
-| [`@ts0/ai`](packages/ai/README.md)                            |            1,192 B |         43,433 B |
-| [`@ts0/ai/async`](packages/ai/README.md)                      |            1,371 B |         45,444 B |
-| [`@ts0/ai/react`](packages/ai/README.md)                      |            6,524 B |         52,582 B |
+| [`@ts0/ai`](packages/ai/README.md)                            |            1,193 B |         43,432 B |
+| [`@ts0/ai/async`](packages/ai/README.md)                      |            1,370 B |         45,442 B |
+| [`@ts0/ai/react`](packages/ai/README.md)                      |            8,449 B |         54,374 B |
+| [`@ts0/ai/view-script`](packages/ai/README.md)                |           17,513 B |         66,749 B |
+| [`@ts0/ai/preview`](packages/ai/README.md)                    |            8,764 B |         15,134 B |
 
 AI adapter measurements exclude the AI SDK and Zod peer dependencies. `@ts0/react` is an optional peer of `@ts0/ai` and is required for `@ts0/ai/react`.
 
