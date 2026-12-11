@@ -48,6 +48,7 @@ type BuiltinRule = { kind: "builtin" } & (
 type Rule =
   | BuiltinRule
   | { kind: "array"; item: PropSchema }
+  | { kind: "custom"; inner: PropSchema; message: string }
   | { kind: "nullable"; inner: PropSchema }
   | { kind: "object"; shape: ReadonlyMap<string, PropSchema> }
   | { kind: "optional"; inner: PropSchema }
@@ -500,6 +501,29 @@ function safeUrl(options: SafeUrlOptions = {}): BuiltinPropSchema<string> {
   })
 }
 
+// A fixed host message replaces the generic one when the schema rejects a
+// value, so the message never carries the rejected value or host state.
+function custom<Inner extends PropSchema>(
+  inner: Inner,
+  message: string
+): BuiltinPropSchema<InferProp<Inner>, InferInput<Inner>> {
+  requireSchema(inner)
+  if (
+    typeof message !== "string" ||
+    message.length === 0 ||
+    message.length > 200
+  ) {
+    fail(
+      "INVALID_CATALOG_INPUT",
+      "A custom prop message must have 1 to 200 characters."
+    )
+  }
+  return withRule({ kind: "custom", inner, message }) as BuiltinPropSchema<
+    InferProp<Inner>,
+    InferInput<Inner>
+  >
+}
+
 function optional<Inner extends PropSchema>(
   inner: Inner
 ): OptionalPropSchema<InferProp<Inner>, Inner>
@@ -589,6 +613,7 @@ const prop = Object.freeze({
     })
   },
   safeUrl,
+  custom,
   array,
   object: <const Shape extends PropShape>(
     shape: Shape
@@ -661,6 +686,15 @@ function applySchema(
       )
     case "object":
       return validateShape(rule.shape, value, walk, depth + 1)
+    case "custom":
+      try {
+        return applySchema(rule.inner, value, name, walk, depth, component)
+      } catch (error) {
+        if (error instanceof CatalogError && error.code === "INVALID_PROP") {
+          invalidProp(name, rule.message, component)
+        }
+        throw error
+      }
     case "optional":
       return applySchema(rule.inner, value, name, walk, depth, component)
     case "nullable":

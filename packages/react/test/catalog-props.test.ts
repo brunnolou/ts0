@@ -173,4 +173,40 @@ describe("catalog.propsOf", () => {
     )
     expect(check("Shape", { xmlns: "a", xmlNs: "a" })).not.toThrow(/Omit/)
   })
+
+  it("gives the host's fixed message when a custom schema rejects", () => {
+    const color = prop.custom((value: unknown) => {
+      if (value !== "red") {
+        throw new Error(`Host detail for ${String(value)}`)
+      }
+      return value
+    }, "Expected a colour such as red.")
+    const catalog = defineCatalog({
+      components: {
+        rect: {
+          props: {
+            fill: prop.optional(color),
+            x: prop.optional(prop.custom(prop.number(), "Expected a number.")),
+          },
+        },
+      },
+    })
+    const check = (props: Record<string, unknown>) => () =>
+      catalog.validateTree({ type: "rect", props, children: [] })
+    expect(check({ fill: "blue" })).toThrow(
+      '<rect>: invalid value for prop "fill": Expected a colour such as red.'
+    )
+    expect(check({ x: "4" })).toThrow(
+      '<rect>: invalid value for prop "x": Expected a number.'
+    )
+    expect(check({ fill: "red", x: 4 })).not.toThrow()
+    expect(catalog.propsOf("rect")?.fill).toEqual({
+      kind: "custom",
+      optional: true,
+      nullable: false,
+    })
+    expect(() => prop.custom((value: unknown) => value, "")).toThrow(
+      "A custom prop message must have 1 to 200 characters."
+    )
+  })
 })

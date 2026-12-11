@@ -134,6 +134,27 @@ describe("differential oracle parity against native JS", () => {
     ])
   })
 
+  it("08b. Array.from copies arrays and reads array-like objects", () => {
+    const src = `
+      export function from(a: unknown[], n: unknown) {
+        return {
+          copy: Array.from(a),
+          mapped: Array.from(a, (x, i) => [x, i]),
+          range: Array.from({ length: n }, (_, i) => i * 2),
+          holes: Array.from({ length: 2, 0: "a" }, (x) => x ?? "-"),
+          none: Array.from({}),
+        }
+      }
+    `
+    assertDifferentialParity(src, "from", [
+      [[1, 2, 3], 3],
+      [[], 0],
+      [["x"], 2.7],
+      [["x"], -1],
+      [["x"], "2"],
+    ])
+  })
+
   it("08. array slices, concat, join, at, includes, indexOf, Array.isArray", () => {
     const src = `
       export function arrUtils(a: unknown[], b: unknown[]) {

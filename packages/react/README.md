@@ -172,6 +172,9 @@ Runtime failures and suspension can surface before final validation starts.
 position. A catalog error can point to the nearest enclosing element type's
 opening `<` when that element originated in the current program.
 Custom schema failures identify the rejected prop with a generic explanation.
+Wrap a schema in `prop.custom(schema, message)` to show a fixed message instead,
+such as `"Expected a colour such as #0f766e."`. The message never includes the
+rejected value.
 Resolver feedback, stream errors, and React error callbacks use generic public
 diagnostics for host callback failures. Keep detailed diagnostics in trusted
 host code. Direct `view.render` calls still propagate exceptions thrown by

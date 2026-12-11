@@ -66,8 +66,8 @@ const CORPUS: readonly CorpusEntry[] = [
     `,
   },
   {
-    name: "LLM slip: Array.from range",
-    expect: "UNKNOWN_IDENTIFIER",
+    name: "Array.from range",
+    expect: "OK",
     source: `
       export function range(n: number): number[] {
         return Array.from({ length: n }, (_, i) => i)

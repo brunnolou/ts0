@@ -53,6 +53,7 @@ const BUILTIN_NAMES: ReadonlySet<string> = new Set([
   "Math.min",
   "Math.max",
   "Array.isArray",
+  "Array.from",
   "Object.keys",
   "Object.values",
   "Object.entries",
@@ -327,6 +328,8 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
     }
     case "Array.isArray":
       return isVMArray(arg(c, 0))
+    case "Array.from":
+      return arrayFrom(c)
     case "Object.keys": {
       const entries = vmOwnEntries(
         objectArg(c, name),
@@ -391,6 +394,42 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
         c.offset
       )
   }
+}
+
+// Copies an array or reads an array-like record such as { length: 3 }.
+function arrayFrom(c: Call): VMArray {
+  const src = arg(c, 0)
+  const fn = arg(c, 1)
+  if (fn !== undefined && !isVMClosure(fn)) {
+    return typeError(c, `${describe(fn)} is not a function (in Array.from).`)
+  }
+  let length: number
+  let at: (i: number) => VMValue
+  if (isVMArray(src)) {
+    length = src.elements.length
+    at = (i) => src.elements[i]
+  } else if (isVMRecord(src)) {
+    const n = num(c, src.get("length"))
+    length = Number.isNaN(n)
+      ? 0
+      : Math.min(Math.max(Math.trunc(n), 0), 2 ** 53 - 1)
+    at = (i) => src.get(String(i))
+  } else {
+    return typeError(
+      c,
+      "Array.from expects an array or an object such as { length: 3 }."
+    )
+  }
+  ensureMemory(c, length + 1)
+  c.budget.chargeMemory(1, c.source, c.offset)
+  const out: VMValue[] = []
+  for (let i = 0; i < length; i++) {
+    c.budget.chargeFuel(1, c.source, c.offset)
+    const item = fn === undefined ? at(i) : c.invoke(fn, [at(i), i], c.offset)
+    c.budget.chargeMemory(1, c.source, c.offset)
+    out.push(item)
+  }
+  return makeArray(out, c.budget, c.source, c.offset, length + 1)
 }
 
 function fromEntries(c: Call): VMValue {

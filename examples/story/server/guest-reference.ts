@@ -34,7 +34,7 @@ const guestReference = [
   "",
   "## Calls",
   "",
-  "- Builtins — `Number`, `String`, `Boolean`, `isFinite`, `isNaN`, `parseFloat`, `parseInt`, `Number.isFinite`, `Number.isNaN`, `Number.isInteger`, `Number.parseFloat`, `Number.parseInt`, `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, `Math.abs`, `Math.sign`, `Math.min`, `Math.max`, `Array.isArray`, `Object.keys`, `Object.values`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`.",
+  "- Builtins — `Number`, `String`, `Boolean`, `isFinite`, `isNaN`, `parseFloat`, `parseInt`, `Number.isFinite`, `Number.isNaN`, `Number.isInteger`, `Number.parseFloat`, `Number.parseInt`, `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, `Math.abs`, `Math.sign`, `Math.min`, `Math.max`, `Array.isArray`, `Array.from`, `Object.keys`, `Object.values`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`.",
   "- String methods — `trim`, `trimStart`, `trimEnd`, `slice`, `substring`, `startsWith`, `endsWith`, `includes`, `indexOf`, `lastIndexOf`, `split`, `toLowerCase`, `toUpperCase`, `padStart`, `padEnd`, `repeat`, `at`, `charAt`.",
   "- Array methods — `map`, `filter`, `find`, `findIndex`, `some`, `every`, `includes`, `indexOf`, `lastIndexOf`, `slice`, `concat`, `join`, `at`, `flat`, `reduce`, `toSorted`, `toReversed`.",
   "- Immutable replacements — `sort()` → `toSorted()`, `reverse()` → `toReversed()`. Use `[...items, value]` for",

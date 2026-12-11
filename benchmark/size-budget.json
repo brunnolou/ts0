@@ -2,8 +2,8 @@
   "maxGrowthPercent": 5,
   "entries": {
     "@ts0/core": {
-      "incremental": 36332,
-      "assembled": 36332
+      "incremental": 38329,
+      "assembled": 38329
     },
     "@ts0/core/async (call)": {
       "incremental": 38174,
