@@ -382,8 +382,11 @@ describe("replacement and typo hints", () => {
     )
   })
 
+  const REPLACE_HINT =
+    "Use i = s.indexOf(a), then i < 0 ? s : s.slice(0, i) + b + s.slice(i + a.length)."
+
   it.each([
-    ["replace", "Use split(a).join(b)."],
+    ["replace", REPLACE_HINT],
     ["replaceAll", "Use split(a).join(b)."],
     ["match", "There is no RegExp; use includes, indexOf or split."],
     ["search", "There is no RegExp; use includes, indexOf or split."],
@@ -392,6 +395,20 @@ describe("replacement and typo hints", () => {
     expect(
       message(`export function f(s) { return s.${method}("a") }`, ["a"])
     ).toBe(`Method "${method}" is not allowed on string. ${hint}`)
+  })
+
+  it.each([
+    ["a-b-a", "a", "x"],
+    ["a-b-a", "z", "x"],
+    ["abc", "", "x"],
+  ])("replace hint on %j matches JS replace(%j, %j)", (s, a, b) => {
+    const parts = /^Use i = (.+), then (.+)\.$/.exec(REPLACE_HINT)
+    expect(parts).not.toBeNull()
+    const [, index, rewrite] = parts as RegExpExecArray
+    const program = compile(
+      `export function f(s, a, b) { const i = ${index}; return ${rewrite} }`
+    )
+    expect(program.call("f", [s, a, b])).toBe(s.replace(a, b))
   })
 
   it("says numbers have no methods", () => {

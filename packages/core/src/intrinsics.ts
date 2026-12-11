@@ -110,7 +110,10 @@ const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
 const NO_REGEXP = "There is no RegExp; use includes, indexOf or split."
 
 const STRING_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
-  ["replace", "Use split(a).join(b)."],
+  [
+    "replace",
+    "Use i = s.indexOf(a), then i < 0 ? s : s.slice(0, i) + b + s.slice(i + a.length).",
+  ],
   ["replaceAll", "Use split(a).join(b)."],
   ["match", NO_REGEXP],
   ["matchAll", NO_REGEXP],
