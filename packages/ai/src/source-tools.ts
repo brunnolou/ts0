@@ -101,6 +101,25 @@ function sourceLines(source: string) {
   return source.split(/\r\n|[\r\n\u2028\u2029]/)
 }
 
+/** Whether a line of `after` is one the edit from `before` changed. */
+function editedLine(before: string, after: string, line: number) {
+  const old = sourceLines(before)
+  const next = sourceLines(after)
+  let head = 0
+  while (head < old.length && old[head] === next[head]) {
+    head++
+  }
+  let tail = 0
+  while (
+    tail < old.length - head &&
+    tail < next.length - head &&
+    old[old.length - 1 - tail] === next[next.length - 1 - tail]
+  ) {
+    tail++
+  }
+  return line > head && line <= next.length - tail
+}
+
 function declarationRanges(lines: readonly string[]) {
   const starts = lines.flatMap((line, index) => {
     const name = topLevelDeclaration.exec(line)?.[1]
@@ -339,9 +358,22 @@ function applyElementEdit(
     const hint = enclosing
       ? ` Enclosing <${enclosing.name}> starts at line ${enclosing.line}, column ${enclosing.column}.`
       : ""
+    // The closest element start line at or before the line, and after it.
+    const nearest: number[] = []
+    for (const candidate of elements) {
+      if (candidate.line > line) {
+        nearest.push(candidate.line)
+        break
+      }
+      nearest[0] = candidate.line
+    }
+    const near =
+      nearest.length === 0
+        ? ""
+        : ` Elements start at line${nearest.length > 1 ? "s" : ""} ${nearest.join(" and ")}.`
     return diagnostic(
       "ELEMENT_NOT_FOUND",
-      `No JSX element starts at ${point}.${hint}`
+      `No JSX element starts at ${point}.${near}${hint}`
     )
   }
   if (element.name !== expected_tag) {
@@ -710,6 +742,7 @@ export {
   componentList,
   computeStyles,
   declarationAtLine,
+  editedLine,
   listDeclarations,
   literalText,
   numberLines,

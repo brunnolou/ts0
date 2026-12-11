@@ -60,7 +60,7 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 
 `run_view_script` runs a `compileAsync` guest over an in-memory draft of the view:
 
-- `"ts0:view"` effects read, search, list components and elements, edit by stable `elementId`, checkpoint, restore, run diagnostics and `commit()`. `listComponents({ prefix })` lists only the components whose names start with the case-sensitive prefix, like `list_components`. Every effect returns `{ ok, ... }` data and never throws into the guest.
+- `"ts0:view"` effects read, search, list components and elements, edit by stable `elementId`, checkpoint, `restore(checkpoint)` with the result of `checkpoint()`, run diagnostics and `commit()`. `listComponents({ prefix })` lists only the components whose names start with the case-sensitive prefix, like `list_components`. Every effect returns `{ ok, ... }` data and never throws into the guest.
 - `commit()` checks the draft and stages it. The host calls `document.commit()` once, only after the script returns successfully, before its deadline and without an abort. The result's `committed` field says whether the view changed. A refusal from `document.commit()` becomes the result's error.
 - With a `preview`, a committed script returns `layout`, the published view's audit at the host's `viewports`, in the same shape as a direct write. A script then needs no `mount()` or `auditLayout()` unless it tests interaction or state.
 - `"ts0:preview"` effects exist only when the host passes a `preview` adapter: `mount`, `auditLayout`, `interact`, `query` and `capture`. Each one mounts the current draft first when it changed.

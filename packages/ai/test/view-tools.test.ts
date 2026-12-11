@@ -193,6 +193,105 @@ describe("view authoring tools", () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
+  it("points an unknown name an edit introduced at the same edit", async () => {
+    const { execute, commit } = setup()
+    const hint =
+      " Declare it in the same edit as its first use, or declare it first."
+    expect(
+      await execute("edit_view", {
+        old_string: "Hello",
+        new_string: "{greeting}",
+      })
+    ).toMatchObject({
+      error: {
+        code: "UNKNOWN_IDENTIFIER",
+        message: `Unknown identifier "greeting".${hint}`,
+        line: 3,
+      },
+    })
+    expect(
+      await execute("edit_element", {
+        line: 3,
+        expected_tag: "Text",
+        action: "replace",
+        jsx: "<Badge />",
+      })
+    ).toMatchObject({
+      error: {
+        code: "UNKNOWN_IDENTIFIER",
+        message: expect.stringMatching(
+          /^Unknown component <Badge>\..* Declare it in the same edit as its first use, or declare it first\.$/
+        ),
+      },
+    })
+    // A name outside the changed text keeps the plain message.
+    const declared = setup({
+      initial: source
+        .replace("{", '{\n  const label = "old"')
+        .replace('title="old"', "title={label}"),
+    })
+    expect(
+      await declared.execute("edit_view", {
+        old_string: 'const label = "old"',
+        new_string: 'const title = "old"',
+      })
+    ).toMatchObject({
+      error: {
+        code: "UNKNOWN_IDENTIFIER",
+        message: 'Unknown identifier "label".',
+      },
+    })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it("names the nearest element start lines for a missing element", async () => {
+    const { execute } = setup()
+    const missing = (line: number) =>
+      execute("edit_element", { line, expected_tag: "Text", action: "remove" })
+    expect(await missing(99)).toMatchObject({
+      error: {
+        code: "ELEMENT_NOT_FOUND",
+        message: "No JSX element starts at line 99. Elements start at line 3.",
+      },
+    })
+    expect(await missing(1)).toMatchObject({
+      error: {
+        message: "No JSX element starts at line 1. Elements start at line 2.",
+      },
+    })
+    expect(await missing(4)).toMatchObject({
+      error: {
+        message: "No JSX element starts at line 4. Elements start at line 3.",
+      },
+    })
+  })
+
+  it("names the expected and unknown keys of an invalid input in one line", async () => {
+    const { execute } = setup()
+    expect(
+      await execute("edit_view", { oldString: "Hello", newString: "Hi" })
+    ).toMatchObject({
+      error: {
+        code: "INVALID_TOOL_INPUT",
+        message:
+          "Expected { old_string, new_string, replace_all?, module? }; unknown keys oldString, newString.",
+      },
+    })
+    expect(
+      await execute("edit_element", {
+        line: "3",
+        expected_tag: "Text",
+        action: "remove",
+      })
+    ).toMatchObject({
+      error: {
+        message: expect.stringMatching(
+          /^Expected \{ line, expected_tag, column\?, .*\}; line: [^\n]*\.$/
+        ),
+      },
+    })
+  })
+
   it("preserves line endings, supports module edits, and distinguishes span errors", async () => {
     const { execute, read } = setup({
       initial: source.replaceAll("\n", "\r\n"),

@@ -263,7 +263,7 @@ describe("edit_element", () => {
       error: {
         code: "ELEMENT_NOT_FOUND",
         message:
-          "No JSX element starts at line 5, column 1. Enclosing <section> starts at line 4, column 10.",
+          "No JSX element starts at line 5, column 1. Elements start at lines 5 and 6. Enclosing <section> starts at line 4, column 10.",
       },
     })
     expect(story.read()).toBe(before)

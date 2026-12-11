@@ -8,6 +8,7 @@ import {
   commitFailure,
   componentList,
   computeStyles,
+  editedLine,
   ownModule,
   parseElementEdit,
   readFiles,
@@ -26,7 +27,7 @@ import type {
 } from "./source-tools.js"
 import type { ViewportSize } from "./view-script-schema.js"
 import type { PreviewAdapter } from "./view-script.js"
-import { viewToolSchemas } from "./view-tool-schemas.js"
+import { inputIssues, viewToolSchemas } from "./view-tool-schemas.js"
 import type { ViewToolNames } from "./view-tool-schemas.js"
 
 type Ts0ViewToolsOptions = {
@@ -144,9 +145,13 @@ function createTs0ViewTools({
       return toolFailure("UNKNOWN_TOOL", "This tool is unavailable.")
     }
     if (key === "list_components") {
-      const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
+      const schema = viewToolSchemas[key].inputSchema
+      const parsed = schema.safeParse(input)
       if (!parsed.success) {
-        return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
+        return toolFailure(
+          "INVALID_TOOL_INPUT",
+          inputIssues(schema, input, parsed.error)
+        )
       }
       return componentList(catalog, componentNotes, parsed.data.prefix)
     }
@@ -156,6 +161,8 @@ function createTs0ViewTools({
     if (signal?.aborted) {
       return aborted()
     }
+    // The file an edit tool changed, to point at its own unknown names.
+    let edited: { module?: string; before: string; after: string } | undefined
     try {
       const snapshot = await readSnapshot(target, signal)
       const { source, modules, revision } = snapshot
@@ -198,9 +205,13 @@ function createTs0ViewTools({
 
       switch (key) {
         case "read_view": {
-          const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
+          const schema = viewToolSchemas[key].inputSchema
+          const parsed = schema.safeParse(input)
           if (!parsed.success) {
-            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure(
+              "INVALID_TOOL_INPUT",
+              inputIssues(schema, input, parsed.error)
+            )
           }
           const result = readFiles(
             snapshot,
@@ -217,9 +228,13 @@ function createTs0ViewTools({
           return result
         }
         case "write_view": {
-          const parsed = viewToolSchemas[key].inputSchema.safeParse(input)
+          const schema = viewToolSchemas[key].inputSchema
+          const parsed = schema.safeParse(input)
           if (!parsed.success) {
-            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure(
+              "INVALID_TOOL_INPUT",
+              inputIssues(schema, input, parsed.error)
+            )
           }
           if (fullReads.get(target) !== revision) {
             return toolFailure(
@@ -234,7 +249,10 @@ function createTs0ViewTools({
           const schema = viewToolSchemas[key].inputSchema
           const parsed = schema.safeParse(input)
           if (!parsed.success) {
-            return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
+            return toolFailure(
+              "INVALID_TOOL_INPUT",
+              inputIssues(schema, input, parsed.error)
+            )
           }
           const { module, ...edit } = parsed.data
           const text = file(module)
@@ -257,9 +275,11 @@ function createTs0ViewTools({
               edit.replace_all,
               limits?.maxSourceLength
             )
-            return match.ok
-              ? await commit(nextFile(match.source))
-              : toolFailure(match.code, match.message)
+            if (!match.ok) {
+              return toolFailure(match.code, match.message)
+            }
+            edited = { module, before: text, after: match.source }
+            return await commit(nextFile(match.source))
           }
           const action = parseElementEdit(edit)
           if (!action.ok) {
@@ -276,6 +296,7 @@ function createTs0ViewTools({
               "The JSX edit leaves the source unchanged."
             )
           }
+          edited = { module, before: text, after: next }
           const committed = await commit(nextFile(next))
           const { updated } = applied
           return committed.ok
@@ -295,7 +316,22 @@ function createTs0ViewTools({
         return aborted()
       }
       const { code, message, span } = formatRenderError(error)
-      return { ok: false as const, error: { code, message, ...span } }
+      const unknownEdit =
+        code === "UNKNOWN_IDENTIFIER" &&
+        edited !== undefined &&
+        span !== undefined &&
+        span.module === edited.module &&
+        editedLine(edited.before, edited.after, span.line)
+      return {
+        ok: false as const,
+        error: {
+          code,
+          message: unknownEdit
+            ? `${message} Declare it in the same edit as its first use, or declare it first.`
+            : message,
+          ...span,
+        },
+      }
     }
   }
 
