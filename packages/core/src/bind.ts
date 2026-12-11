@@ -40,14 +40,53 @@ import type {
 const NAMESPACES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
     "Math",
-    new Set(["round", "floor", "ceil", "trunc", "abs", "sign", "min", "max"]),
+    new Set([
+      "round",
+      "floor",
+      "ceil",
+      "trunc",
+      "abs",
+      "sign",
+      "min",
+      "max",
+      "sqrt",
+      "pow",
+      "exp",
+      "log",
+      "log2",
+      "log10",
+      "sin",
+      "cos",
+      "atan2",
+      "PI",
+      "E",
+    ]),
   ],
   [
     "Number",
-    new Set(["isFinite", "isNaN", "isInteger", "parseFloat", "parseInt"]),
+    new Set([
+      "isFinite",
+      "isNaN",
+      "isInteger",
+      "isSafeInteger",
+      "parseFloat",
+      "parseInt",
+      "MAX_SAFE_INTEGER",
+      "MIN_SAFE_INTEGER",
+      "EPSILON",
+    ]),
   ],
   ["Array", new Set(["isArray", "from"])],
   ["Object", new Set(["keys", "values", "entries", "fromEntries", "hasOwn"])],
+])
+
+/** Namespace members that bind to their number value. */
+const CONSTANTS: ReadonlyMap<string, number> = new Map([
+  ["Math.PI", Math.PI],
+  ["Math.E", Math.E],
+  ["Number.MAX_SAFE_INTEGER", Number.MAX_SAFE_INTEGER],
+  ["Number.MIN_SAFE_INTEGER", Number.MIN_SAFE_INTEGER],
+  ["Number.EPSILON", Number.EPSILON],
 ])
 
 /** Hints for familiar namespace members that ts0 leaves out. */
@@ -1282,7 +1321,17 @@ class Binder {
           ) {
             const full = `${r.name}.${first.prop}`
             const second = links[1]
-            if (second !== undefined && second.kind === "call") {
+            const value = CONSTANTS.get(full)
+            if (value !== undefined) {
+              if (second?.kind === "call") {
+                return this.fail(
+                  "DISALLOWED_CALL",
+                  `${this.q(full)} is a number, not a function.`,
+                  second.offset
+                )
+              }
+              head = { kind: "lit", value, offset: base.offset }
+            } else if (second !== undefined && second.kind === "call") {
               this.requireCallAllowed(ctx, second.offset)
               head = {
                 kind: "callBuiltin",

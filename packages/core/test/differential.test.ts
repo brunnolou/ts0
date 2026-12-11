@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { compile, Ts0Error, type Arg, type Data } from "../src/index.js"
+import { compile, type Arg, type Data } from "../src/index.js"
 
 import { differentialCases } from "./helpers/differential-cases.js"
 import {
@@ -412,7 +412,7 @@ describe("differential oracle parity against native JS", () => {
         return count
       }
     `)
-    expect(() => strLoopProg.call("iterateStr", ["abc"])).toThrow(Ts0Error)
+    expect(strLoopProg.call("iterateStr", ["a😀b"])).toBe(3)
   })
 
   it("17. switch with fallthrough, default placement, and break inside for...of", () => {
@@ -740,5 +740,126 @@ describe("differential oracle parity against native JS", () => {
       }
     `
     assertDifferentialParity(src, "divAfterKeywords", [[10]])
+  })
+
+  it("31. Number, Boolean and String toString and toFixed match JS", () => {
+    const src = `
+      export function numberMethods(n: number, b: boolean, s: string) {
+        return {
+          fixed: n.toFixed(2),
+          fixed0: n.toFixed(),
+          fixedUndef: n.toFixed(undefined),
+          fixedStr: n.toFixed("3" as unknown as number),
+          halfway: (1.005).toFixed(2),
+          literal: 12.234234.toFixed(2),
+          big: (1e21).toFixed(2),
+          neg: (-1.5).toFixed(0),
+          nan: (0 / 0).toFixed(2),
+          str: n.toString(),
+          hex: (255).toString(16),
+          bin: (-10).toString(2),
+          base36: (123456789).toString(36),
+          radixInf: (1 / 0).toString(2),
+          optional: (n as number | undefined)?.toFixed(1),
+          bool: b.toString(),
+          self: s.toString(),
+          constant: Math.PI.toFixed(4),
+        }
+      }
+    `
+    assertDifferentialParity(src, "numberMethods", [
+      [3.14159, true, "x"],
+      [-0, false, ""],
+      [1234.5678, true, "abc"],
+    ])
+  })
+
+  it("32. String replace and replaceAll with a string search match JS", () => {
+    const src = `
+      export function replaceOps(s: string) {
+        return {
+          first: s.replace("a", "o"),
+          all: s.replaceAll("a", "o"),
+          missing: s.replaceAll("zz", "y"),
+          empty: s.replace("", "-"),
+          emptyAll: s.replaceAll("", "-"),
+          overlap: "aaaaa".replaceAll("aa", "b"),
+          dollars: s.replace("n", "[$&|$\`|$'|$$|$1|$01|$<x>|$]"),
+          dollarsAll: s.replaceAll("n", "<$&$'>"),
+          fn: s.replaceAll("a", (m: string, i: number, whole: string) => m.toUpperCase() + i + whole.length),
+          fnDollar: s.replace("b", () => "$&"),
+          fnNumber: s.replace("b", () => 42 as unknown as string),
+          numSearch: "a1b1".replaceAll(1 as unknown as string, "-"),
+          undefSearch: "undefined!".replace(undefined as unknown as string, "x"),
+          undefValue: s.replace("b", undefined as unknown as string),
+        }
+      }
+    `
+    assertDifferentialParity(src, "replaceOps", [["banana"], [""], ["nab"]])
+  })
+
+  it("33. flatMap, findLast, findLastIndex, with and toSpliced match JS", () => {
+    const src = `
+      export function arrayOps(xs: number[]) {
+        return {
+          flatMap: xs.flatMap((x, i) => (x > 1 ? [x, [i]] : x)),
+          findLast: xs.findLast((x) => x < 3),
+          findLastIndex: xs.findLastIndex((x) => x < 3),
+          noneIndex: xs.findLastIndex((x) => x > 99),
+          withLast: xs.length > 0 ? xs.with(-1, 9) : [],
+          withFirst: xs.length > 0 ? xs.with("0" as unknown as number, 7) : [],
+          spliceNone: xs.toSpliced(),
+          spliceStart: xs.toSpliced(1),
+          spliceUndef: xs.toSpliced(1, undefined),
+          spliceNeg: xs.toSpliced(-2, 1, 7, 8),
+          spliceBig: xs.toSpliced(1, 99),
+          spliceInsert: xs.toSpliced(0, 0, 5),
+          original: xs,
+        }
+      }
+    `
+    assertDifferentialParity(src, "arrayOps", [[[1, 2, 3]], [[]], [[5, 0]]])
+  })
+
+  it("34. for...of over strings iterates code points like JS", () => {
+    const src = `
+      export function chars(s: string) {
+        let out: string[] = []
+        for (const ch of s) {
+          out = [...out, ch]
+        }
+        return out
+      }
+    `
+    assertDifferentialParity(src, "chars", [["a😀b"], [""], ["\ud800x"]])
+  })
+
+  it("35. Math functions and number constants match JS", () => {
+    const src = `
+      export function math(x: number) {
+        return {
+          sqrt: Math.sqrt(x),
+          pow: Math.pow(x, 0.5),
+          powNeg: Math.pow(-x, 3),
+          exp: Math.exp(1),
+          log: Math.log(x),
+          log2: Math.log2(x),
+          log10: Math.log10(x),
+          sin: Math.sin(0),
+          cos: Math.cos(0),
+          atan2: Math.atan2(x, -x),
+          circle: 2 * Math.PI * x,
+          e: Math.E,
+          max: Number.MAX_SAFE_INTEGER,
+          min: Number.MIN_SAFE_INTEGER,
+          eps: Number.EPSILON,
+          safe: Number.isSafeInteger(x),
+          unsafe: Number.isSafeInteger(Number.MAX_SAFE_INTEGER + 1),
+          safeStr: Number.isSafeInteger("1" as unknown as number),
+          sqrtStr: Math.sqrt("16" as unknown as number),
+        }
+      }
+    `
+    assertDifferentialParity(src, "math", [[16], [0.5], [1000]])
   })
 })

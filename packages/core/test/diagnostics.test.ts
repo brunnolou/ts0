@@ -348,7 +348,7 @@ describe("nullish read hints", () => {
 
 describe("replacement and typo hints", () => {
   const immutable =
-    "Arrays are immutable; use map or filter, or [...a, x] if small."
+    "Arrays are immutable; use map, filter or flatMap, or [...a, x] if small."
 
   it.each([
     ["push(1)", immutable],
@@ -358,7 +358,7 @@ describe("replacement and typo hints", () => {
     ["forEach((x) => x)", "Use for...of."],
     ["sort()", "Use toSorted() to return a new array."],
     ["reverse()", "Use toReversed() to return a new array."],
-    ["splice(0, 1)", "Use slice or filter to return a new array."],
+    ["splice(0, 1)", "Use toSpliced() to return a new array."],
   ])("steers array %s to a replacement", (call, hint) => {
     expect(
       failure(`export function f(a) { return a.${call} }`, [[1]])
@@ -372,22 +372,15 @@ describe("replacement and typo hints", () => {
   })
 
   it("lists the array and string methods for other unknown methods", () => {
-    expect(
-      message("export function f(a) { return a.flatMap(f) }", [[]])
-    ).toMatch(
-      /^Method "flatMap" is not allowed on array\. Array methods: map, filter, .*, toReversed\.$/
+    expect(message("export function f(a) { return a.fill(0) }", [[]])).toMatch(
+      /^Method "fill" is not allowed on array\. Array methods: map, filter, flatMap, .*, toSpliced, with\.$/
     )
     expect(message("export function f(s) { return s.foo() }", ["x"])).toMatch(
-      /^Method "foo" is not allowed on string\. String methods: trim, .*, charAt\.$/
+      /^Method "foo" is not allowed on string\. String methods: trim, .*, replaceAll, .*, toString\.$/
     )
   })
 
-  const REPLACE_HINT =
-    "Use i = s.indexOf(a), then i < 0 ? s : s.slice(0, i) + b + s.slice(i + a.length)."
-
   it.each([
-    ["replace", REPLACE_HINT],
-    ["replaceAll", "Use split(a).join(b)."],
     ["match", "There is no RegExp; use includes, indexOf or split."],
     ["search", "There is no RegExp; use includes, indexOf or split."],
     ["localeCompare", "Use < or >."],
@@ -397,30 +390,18 @@ describe("replacement and typo hints", () => {
     ).toBe(`Method "${method}" is not allowed on string. ${hint}`)
   })
 
-  it.each([
-    ["a-b-a", "a", "x"],
-    ["a-b-a", "z", "x"],
-    ["abc", "", "x"],
-  ])("replace hint on %j matches JS replace(%j, %j)", (s, a, b) => {
-    const parts = /^Use i = (.+), then (.+)\.$/.exec(REPLACE_HINT)
-    expect(parts).not.toBeNull()
-    const [, index, rewrite] = parts as RegExpExecArray
-    const program = compile(
-      `export function f(s, a, b) { const i = ${index}; return ${rewrite} }`
-    )
-    expect(program.call("f", [s, a, b])).toBe(s.replace(a, b))
-  })
-
-  it("says numbers have no methods", () => {
-    expect(message("export function f(n) { return n.toFixed(2) }", [1])).toBe(
-      'Method "toFixed" is not allowed on number. Numbers have no methods; use Math.round or String(n).'
+  it("lists the number methods", () => {
+    expect(
+      message("export function f(n) { return n.toPrecision(2) }", [1])
+    ).toBe(
+      'Method "toPrecision" is not allowed on number. Number methods: toFixed, toString.'
     )
   })
 
   it.each([
     [
-      "Math.sqrt(2)",
-      '"Math.sqrt" is not an available builtin. Math has: round, floor, ceil, trunc, abs, sign, min, max.',
+      "Math.hypot(3, 4)",
+      '"Math.hypot" is not an available builtin. Math has: round, floor, ceil, trunc, abs, sign, min, max, sqrt, pow, exp, log, log2, log10, sin, cos, atan2, PI, E.',
     ],
     [
       "Object.assign({}, {})",

@@ -18,9 +18,8 @@ import type { Budget } from "./budget.js"
 import {
   callBuiltin,
   callMethod,
-  hasArrayMethod,
   hasBuiltin,
-  hasStringMethod,
+  hasMethod,
   methodHint,
   type InvokeFn,
 } from "./intrinsics.js"
@@ -630,15 +629,15 @@ function forOfItems(
   frame: Frame
 ): readonly VMValue[] {
   const iter = evalExpr(ctx, stmt.iterable, frame)
-  if (!isVMArray(iter)) {
+  if (!isVMArray(iter) && typeof iter !== "string") {
     return fail(
       ctx,
       "TYPE_ERROR",
-      `for...of expects an array, got ${describe(iter)}.`,
+      `for...of expects an array or a string, got ${describe(iter)}.`,
       stmt.offset
     )
   }
-  return iter.elements
+  return iterableItems(ctx, iter, stmt.offset)
 }
 
 function switchStart(
@@ -1118,20 +1117,13 @@ function compare<T extends string | number>(
 // Member / index / call chains
 // ---------------------------------------------------------------------------
 
-function isMethodName(cur: VMValue, key: string): boolean {
-  return (
-    (typeof cur === "string" && hasStringMethod(key)) ||
-    (isVMArray(cur) && hasArrayMethod(key))
-  )
-}
-
 function readMember(
   ctx: Ctx,
   cur: VMValue,
   key: string,
   offset: number
 ): VMValue {
-  if (cur !== null && cur !== undefined && isMethodName(cur, key)) {
+  if (hasMethod(cur, key)) {
     return fail(
       ctx,
       "DISALLOWED_METHOD",
@@ -1184,7 +1176,7 @@ function callMember(
       callClosure(ctx, callee, args, offset)
     )
   }
-  if (isMethodName(cur, key)) {
+  if (hasMethod(cur, key)) {
     return withEvalArgs(ctx, call.args, frame, offset, (args) =>
       callMethod(cur, key, args, budget, ctx.invoke, source, offset)
     )

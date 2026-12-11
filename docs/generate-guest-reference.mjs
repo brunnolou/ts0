@@ -318,6 +318,8 @@ ${syntax.join("\n")}
 - Builtins — ${inline(list("BUILTIN_NAMES", "Set"))}.
 - String methods — ${inline(list("STRING_METHOD_NAMES", "Set"))}.
 - Array methods — ${inline(list("ARRAY_METHOD_NAMES", "Set"))}.
+- Number methods — ${inline(list("NUMBER_METHOD_NAMES", "Set"))}. Booleans have \`toString\`.
+- Constants — \`Math.PI\`, \`Math.E\`, \`Number.MAX_SAFE_INTEGER\`, \`Number.MIN_SAFE_INTEGER\`, \`Number.EPSILON\`.
 - Immutable replacements — ${replacements}. Use \`[...items, value]\` for
   append and \`filter\` for removal. Use ES2023 library types when editing guests.
 

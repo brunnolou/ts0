@@ -26,7 +26,7 @@ const streamingGuidance = [
 
 const svgGuidance = [
   `Draw a chart the host does not ship as a guest component with the SVG tags ${svgTags.map((tag) => `<${tag}>`).join(", ")}. Compute coordinates from rows in viewBox units, and give the <svg> a viewBox, role="img" and an aria-label. Put a <title> inside a shape for its tooltip.`,
-  "SVG geometry props such as x, cx, r and strokeWidth are numbers. d, points, transform, viewBox and strokeDasharray are strings of numbers and path or transform commands. Round with Math.round; there is no toFixed.",
+  "SVG geometry props such as x, cx, r and strokeWidth are numbers. d, points, transform, viewBox and strokeDasharray are strings of numbers and path or transform commands. Round with Math.round or format with toFixed.",
   "fill and stroke take a colour value: none, currentColor, transparent, #hex, rgb(), hsl() or oklch(). Or set them with fill-* and stroke-* classes. SVG has no id, href, style, gradients, clip paths, images, links or animation.",
 ]
 

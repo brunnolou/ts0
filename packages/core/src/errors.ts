@@ -409,7 +409,7 @@ function spellingDistance(left: string, right: string): number {
 }
 
 const IMMUTABLE_ARRAY =
-  "Arrays are immutable; use map or filter, or [...a, x] if small."
+  "Arrays are immutable; use map, filter or flatMap, or [...a, x] if small."
 
 // Shared by the binder and the VM without crossing layer boundaries.
 const ARRAY_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
@@ -420,7 +420,7 @@ const ARRAY_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
   ["forEach", "Use for...of."],
   ["sort", "Use toSorted() to return a new array."],
   ["reverse", "Use toReversed() to return a new array."],
-  ["splice", "Use slice or filter to return a new array."],
+  ["splice", "Use toSpliced() to return a new array."],
 ])
 
 /** Constructs a `Ts0Error` with optional lazy source span calculation. */

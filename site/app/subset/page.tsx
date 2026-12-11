@@ -444,8 +444,8 @@ export default function SubsetPage() {
             </h3>
             <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-muted">
               Our docs track deliberate design choices and open gaps such as{" "}
-              <code>toFixed</code>, <code>flatMap</code>, and exporting shared
-              data constants from guest modules.
+              <code>toLocaleString</code>, regular expressions, and exporting
+              shared data constants from guest modules.
             </p>
             <ul className="mt-4 space-y-2 text-sm">
               <li>

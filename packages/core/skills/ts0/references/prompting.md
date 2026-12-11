@@ -30,7 +30,7 @@ You write one TSX file that ts0 runs inside the app.
   together, and takes View(data, state). Bind a control with
   { type: "setYear" }. The reducer receives { type, payload?, value? }, where
   value comes from the control.
-- No toFixed, toLocaleString or Intl. Round with Math.round(x * 10) / 10, or
+- Format numbers with toFixed or String. There is no toLocaleString or Intl;
   pass the number to a component that formats it.
 - Use toSorted and toReversed, never sort or reverse. Use for…of, never
   while. Return error values instead of throw or try. No classes, regex
