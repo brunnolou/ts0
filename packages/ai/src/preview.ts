@@ -87,7 +87,6 @@ type Mounted = {
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="tab"]'
 const CLIPPING = new Set(["hidden", "clip"])
-const SCROLLING = new Set(["auto", "scroll"])
 const SETTLE_FONTS_MS = 150
 const MAX_TEXT = 200
 const MAX_AUDIT_NODES = 2_000
@@ -629,11 +628,21 @@ function createSession({
       )
     }
 
-    function clips(target: Element) {
-      const style = styleOf(target)
-      return [style.overflow, style.overflowX, style.overflowY].some((value) =>
-        CLIPPING.has(value)
-      )
+    // The nearest ancestor that keeps content from overflowing on this axis.
+    function boundary(
+      chain: readonly Element[],
+      axis: "overflowX" | "overflowY"
+    ) {
+      return chain.find((parent) => styleOf(parent)[axis] !== "visible")
+    }
+
+    // The nearest boundary on this axis if it hides content instead of scrolling.
+    function clipOn(
+      chain: readonly Element[],
+      axis: "overflowX" | "overflowY"
+    ) {
+      const parent = boundary(chain, axis)
+      return parent && CLIPPING.has(styleOf(parent)[axis]) ? parent : undefined
     }
 
     function hasText(target: Element) {
@@ -688,12 +697,8 @@ function createSession({
       const chain = ancestors(target)
       if (
         box.right > hostBox.right + 2 &&
-        !chain.some(
-          (parent) =>
-            overflowing.has(parent) ||
-            SCROLLING.has(styleOf(parent).overflowX) ||
-            clips(parent)
-        )
+        !chain.some((parent) => overflowing.has(parent)) &&
+        boundary(chain, "overflowX") === undefined
       ) {
         overflowing.add(target)
         report(
@@ -725,27 +730,29 @@ function createSession({
       if (full()) {
         return { issues, truncated }
       }
+      // Each axis is checked only where it hides content. A scrolling axis
+      // keeps its content reachable.
       const style = styleOf(target)
-      if (
-        clips(target) &&
-        style.textOverflow !== "ellipsis" &&
-        (target.scrollWidth > target.clientWidth + 2 ||
-          target.scrollHeight > target.clientHeight + 2)
-      ) {
+      const hiddenX =
+        CLIPPING.has(style.overflowX) && style.textOverflow !== "ellipsis"
+          ? target.scrollWidth - target.clientWidth
+          : 0
+      const hiddenY = CLIPPING.has(style.overflowY)
+        ? target.scrollHeight - target.clientHeight
+        : 0
+      if (hiddenX > 2 || hiddenY > 2) {
         clipped.add(target)
         report(
           "clipped",
           "warning",
           target,
-          `<${target.tagName.toLowerCase()}> hides ${target.scrollWidth - target.clientWidth}px x ${target.scrollHeight - target.clientHeight}px of its content.`
+          `<${target.tagName.toLowerCase()}> hides ${Math.max(hiddenX, 0)}px x ${Math.max(hiddenY, 0)}px of its content.`
         )
         continue
       }
       const chain = ancestors(target)
-      const clip = chain.find(clips)
       const role = target.getAttribute("role")
       if (
-        !clip ||
         chain.some((parent) => clipped.has(parent)) ||
         role === "presentation" ||
         role === "none"
@@ -753,13 +760,18 @@ function createSession({
         continue
       }
       const box = boxes.get(target)!
-      const bounds = boxes.get(clip)!
-      if (
-        box.right > bounds.right + 4 ||
-        box.bottom > bounds.bottom + 4 ||
-        box.left < bounds.left - 4 ||
-        box.top < bounds.top - 4
-      ) {
+      const clipX = clipOn(chain, "overflowX")
+      const clipY = clipOn(chain, "overflowY")
+      const cutX =
+        clipX &&
+        (box.right > boxes.get(clipX)!.right + 4 ||
+          box.left < boxes.get(clipX)!.left - 4)
+      const cutY =
+        clipY &&
+        (box.bottom > boxes.get(clipY)!.bottom + 4 ||
+          box.top < boxes.get(clipY)!.top - 4)
+      const clip = cutX ? clipX : cutY ? clipY : undefined
+      if (clip) {
         clipped.add(target)
         report(
           "clipped",

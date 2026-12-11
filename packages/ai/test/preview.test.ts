@@ -28,6 +28,14 @@ const catalog = defineCatalog({
   commands: { open: {} },
   components: {
     Box: { children: true, props: place },
+    Pane: {
+      children: true,
+      props: {
+        ...place,
+        contentW: prop.optional(prop.number()),
+        contentH: prop.optional(prop.number()),
+      },
+    },
     Button: {
       children: true,
       props: {
@@ -55,10 +63,8 @@ const catalog = defineCatalog({
     Entry: {},
   },
 })
-type Props<Name extends "Box" | "Button" | "Field"> = CatalogComponentProps<
-  typeof catalog,
-  Name
->
+type Props<Name extends "Box" | "Pane" | "Button" | "Field"> =
+  CatalogComponentProps<typeof catalog, Name>
 
 // Lays elements out at absolute preview coordinates.
 function layout({
@@ -78,6 +84,40 @@ function layout({
 const components = {
   Box: ({ x, y, w, h, children, ...rest }: Props<"Box">) =>
     createElement("div", { ...rest, style: layout({ x, y, w, h }) }, children),
+  // Hides horizontal overflow and scrolls vertically. contentW and contentH
+  // fake the scroll size, which jsdom does not measure.
+  Pane: ({
+    x,
+    y,
+    w,
+    h,
+    contentW,
+    contentH,
+    children,
+    ...rest
+  }: Props<"Pane">) =>
+    createElement(
+      "section",
+      {
+        ...rest,
+        style: {
+          ...layout({ x, y, w, h }),
+          overflowX: "hidden",
+          overflowY: "auto",
+        },
+        ref: (node: HTMLElement | null) => {
+          if (node) {
+            Object.defineProperties(node, {
+              clientWidth: { configurable: true, value: w ?? 0 },
+              clientHeight: { configurable: true, value: h ?? 0 },
+              scrollWidth: { configurable: true, value: contentW ?? w ?? 0 },
+              scrollHeight: { configurable: true, value: contentH ?? h ?? 0 },
+            })
+          }
+        },
+      },
+      children
+    ),
   Button: ({
     x,
     y,
@@ -312,6 +352,37 @@ export async function run() {
         },
       },
     ])
+  })
+
+  it("checks clipping only on the axis that hides content", async () => {
+    const run = setup(
+      `export function View() {
+  return <Box w={320} h={200}>
+    <Pane w={100} h={50} contentH={300}>
+      <Box y={30} w={50} h={60}>Tall</Box>
+    </Pane>
+    <Pane y={60} w={100} h={50}>
+      <Box x={80} y={60} w={50} h={20}>Wide</Box>
+    </Pane>
+    <Pane y={120} w={100} h={50} contentW={160}>Text</Pane>
+  </Box>
+}`,
+      previewAdapter()
+    )
+    const result = await run(`
+import { mount, auditLayout } from "ts0:preview"
+export async function run() {
+  await mount({ viewport: { width: 320, height: 200 } })
+  const a = await auditLayout({})
+  return a.issues.map((issue) => [issue.kind, issue.message, issue.source.line])
+}`)
+    expect(result).toMatchObject({
+      ok: true,
+      value: [
+        ["clipped", "<div> extends past its clipping <section>.", 7],
+        ["clipped", "<section> hides 60px x 0px of its content.", 9],
+      ],
+    })
   })
 
   it("caps issues and answers queries", async () => {
