@@ -9,7 +9,12 @@ None is an external audit, and ts0 has not had one.
 
 ## Verdict
 
-All recorded findings have been addressed. The December 7 review of
+The December 11 review of `8b279a1` and its independent audit recorded
+one conditional High, one conditional Medium, twelve Low findings and
+three refutations. No guest reached a host object or prototype or ran code
+outside the VM. See the [December 11 review log](#2026-12-11--cross-package-security-review).
+
+The December 7 review of
 `28470ea` found eight new issues and raised L8 to Medium. The VM isolation
 checks held. A post-fix review verified those nine changes on rebuilt bundles.
 The [December 8 follow-up](#2026-12-08--low-severity-follow-up) closes L1–L7.
@@ -93,6 +98,28 @@ Severity uses one rule per level.
 | L6  | Low      | dom     | Narrowing a slot grant does not clear what the slot already shows                              | Fixed                            |
 | L7  | Low      | dom     | `text` is accepted on a `style` slot element                                                   | Fixed                            |
 | L8  | Medium   | react   | A view that suspends on a new promise at every render in `Ts0View` renders again without bound | Fixed                            |
+
+### December 11 findings
+
+| ID  | Severity | Package      | Finding                                                                                       | Status                                                                                     |
+| --- | -------- | ------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| H1  | High     | dom          | A host forwarding events from a mixed-trust region can disclose keyboard and pointer payloads | Conditional. Containment and delegated cancellation fixed. Host target filtering required. |
+| M1  | Low      | dom          | A host running the guest from each resize callback can sustain turns at frame rate            | Re-graded from Medium. Documented design.                                                  |
+| M2  | Low      | core         | Shared results cost less in the ledger than the tree consumed by the host                     | Re-graded from Medium. Fixed.                                                              |
+| M3  | —        | react        | A mounted section stream retains the slot IDs and byte limit captured at its start            | Refuted. This behavior matches the stream contract.                                        |
+| M4  | Medium   | example host | Hosted chat accepted requests without Origin and has one in-handler aggregate quota           | Conditional on deployment controls. Origin required. Per-client controls open.             |
+| L1  | —        | core         | A durable resume takes its export and arguments from authoritative history                    | Refuted. The manifest records the call and resume restores it.                             |
+| L2  | Low      | core         | Excess formatting can exceed the journal text limit while its compact form still fits         | Recovery documented and tested.                                                            |
+| L3  | Low      | core         | Engine memory units vary in native byte cost                                                  | Documented.                                                                                |
+| L4  | Low      | core         | Scalar string conversion skipped the memory charge                                            | Fixed.                                                                                     |
+| L5  | Low      | core         | A live Proxy can raise a native exception when boundary inspection throws                     | Observed outside the decoded-data contract.                                                |
+| L6  | —        | core         | Unknown compile fields use the limit error code                                               | Refuted. The code matches the compile-options contract.                                    |
+| L7  | Low      | dom          | Guest names entered view and intent messages without bounds or escaping                       | Fixed. Structured paths retain their original segments.                                    |
+| L8  | Low      | dom          | Two writers on the same node can clear each other's fields                                    | Exclusive writable ownership documented.                                                   |
+| L9  | Low      | react        | Nullable or custom wrappers could admit a handler as ordinary prop data                       | Fixed. Optional handlers keep their existing behavior.                                     |
+| L10 | Low      | style        | The default policy missed document-scoped names in new Webref entries                         | Fixed. Grammar tests and CI check added.                                                   |
+| L11 | Low      | tooling      | The source checker missed forms of ambient authority in allowed files                         | Fixed.                                                                                     |
+| L12 | Low      | tooling      | Inline import type expressions could bypass the layer rules                                   | Fixed. An exported type alias could expose the disallowed entry.                           |
 
 ### Fixed in pull request #56
 
@@ -547,6 +574,29 @@ Evidence: `packages/react/src/catalog.ts:116`,
 | Reading the page from guest source     | 47 expressions that name `document`, `localStorage`, `location`, `fetch`, `globalThis`, `this`, or reach `Function` through a constructor                                                                     | 0 values read and 0 requests. 45 ended in `UNKNOWN_IDENTIFIER`, `DISALLOWED_SYNTAX`, `DISALLOWED_METHOD`, or `TYPE_ERROR`, and 2 returned `undefined`. |
 | Sending data out through rendered tags | 24 views that write to tags mapped by a host registry, in three engines, with and without a Content Security Policy, then 32 views on the fixed sources                                                       | Found H3 and M6. With the policy, or after the fixes, only a clicked link sent a request.                                                              |
 
+The December 11 reviewers checked the streaming declaration prefix across
+20,000 mutations. The settled offset never shrank. The hard-limit compile
+fixture used 8,225 declarations with several JSX elements each across
+262,112 characters. It took 60–67 ms, and the 65,536-character case took
+11.1 ms. V8 heap measurements were 8.8 B per engine unit for arrays of
+absent index values, 71.9 B for empty records, and 73.4 B for one-key records.
+
+The new regressions check that a bound slot admits descendant keyboard and
+pointer payloads and blanks outside payloads. A cancelable delegated turn
+requires a host opt-in. The workbench listener filters targets. Disclosure
+requires forwarding from a mixed-trust region. In the shared-node case,
+an empty patch from writer B cleared a field writer A had just written.
+A's distinct field survived, and a fresh A revision restored the cleared
+field. Hosts must give writable slots exclusive nodes.
+
+Scalar `String()` now charges its fresh string. A shared result keeps its
+identity while the boundary charges its tree once, including before durable
+result encoding. On the reviewed commit, depth 14 used 112 fuel and 145
+memory units at default limits, with 49,151 tree occurrences and 98,301
+serialized bytes. Depth 17 at hard limits used 133 fuel and 172 units, with
+393,215 occurrences and 786,429 bytes. Depth 18 was refused during array
+construction.
+
 Of the 161,000 generated programs, 142,458 reached the VM and 1,031 returned
 data. The rest ended in a guest error, most often `TYPE_ERROR` or
 `DISALLOWED_METHOD`. The generator is better at exercising error paths than
@@ -571,10 +621,20 @@ pnpm build
 pnpm lint:imports
 pnpm typecheck
 pnpm test
+node --test scripts/*.test.mjs
+pnpm --filter @ts0/style style:sync
+git diff --exit-code -- packages/style/src/style-properties.ts
 pnpm test:browser   # Chromium, Firefox, WebKit; needs `pnpm exec playwright install`
 pnpm check:consumer
 pnpm audit --json
 ```
+
+The workspace tests cover event projection, delegated cancellation, handler
+classification, hosted chat admission, and compact-history recovery at the
+byte ceiling. The script tests exercise ambient references and import type
+expressions in allowed files. CI checks the generated Webref lists for parity.
+A grammar regression test also checks the denied CSS properties, since
+regeneration alone can agree with a stale policy. Run the registry audit separately. CI does not run it.
 
 ### 2. Run the attack corpus and the fuzzer
 
@@ -668,6 +728,27 @@ any script the guest wrote that runs in the page.
 
 ## Review log
 
+### 2026-12-11 — cross-package security review
+
+Reviewed `8b279a1` in nine areas: core front, binder, VM, boundary, async and
+durable, DOM, React, smaller packages, and build and example integration.
+The agent-run review used one model, `deepseek-v4.1-flash-1017`, at high
+thinking. Implementation used `gpt-6.2-sol`.
+
+An independent audit used `gpt-6.2-astra` at high thinking. It found
+five confirmed findings, nine partially correct findings and three refuted
+findings (M3, L1 and L6). It re-graded M1 and M2 from Medium to Low. The
+final tally was **0 Critical · 1 High · 1 Medium · 12 Low · 3 refuted**.
+H1 requires a listener forwarding host-only targets. M4 depends on the
+deployment's firewall, provider spend limit, and identity controls.
+
+Browser event projection was checked in Chromium, Firefox and WebKit. The
+review also checked 175 VM member and index accesses, 3,000 boundary
+conversion cases, 7,000 journal shapes, and 140,000 catalog trees. No guest
+acquired host objects, prototypes or execution. The review inspected the
+lockfile and deployment configuration. Production settings, registry
+advisories and peak browser heap were outside its measured coverage.
+
 ### 2026-12-08 — Low-severity follow-up
 
 The follow-up addresses the seven remaining Low findings from the December 6
@@ -738,7 +819,7 @@ and 2,000 unique fetches.
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Core isolation                  | 360 repository cases and 30 additional escape probes. All 390 held. No host object leaked, no prototype changed, and guest code gained no ambient authority.                                                                                                                                                                                                                                                  |
 | Boundary fuzzing                | 25,000 programs from seeds 101–105, 5,000 per seed. 22,162 reached the VM. Every error was a Ts0Error.                                                                                                                                                                                                                                                                                                        |
-| Cross-realm inputs and recovery | Node vm values, re-entry and recovery from host exceptions held. String, array and shared-graph cases reached MEMORY_LIMIT with a reported +480 KB RSS delta.                                                                                                                                                                                                                                                 |
+| Cross-realm inputs and recovery | Node vm values, re-entry and recovery from host exceptions held. Oversized strings and arrays reached MEMORY_LIMIT with a reported +480 KB RSS delta. The December 11 pass confirmed that shared graphs below the container ceiling could return at default and hard limits, with trees up to 393,215 nodes. The new egress charge meters each reference.                                                     |
 | Async and durable execution     | 12/12 replay, tampering, divergence and abort-race cases held. Replay made zero new host calls. Every tampered journal produced a DurableError. Aborting stopped the second effect.                                                                                                                                                                                                                           |
 | React tag rendering             | All 33/33 script and network cases were refused in Chromium 159, Firefox 159 and WebKit 27.2 without CSP. The second-origin logger recorded zero unauthorized requests. No script ran.                                                                                                                                                                                                                        |
 | Style policy                    | 746 non-restricted properties × 5 functions (image-set, -webkit-image-set, cross-fade, src and -moz-element) gave 3,730 live declarations across the same three engines. Zero were accepted in the DOM. Zero second-origin requests.                                                                                                                                                                          |
