@@ -46,7 +46,7 @@ Pass `exportName` to select a named export when the guest has more than one. Omi
 
 ### Server vs. browser execution
 
-- **Server-owned document:** pass `document: { read(), commit(expectedRevision, next) }` so each tool ships with `execute` attached. Return `{ revision, source, modules? }` from `read()`. In `commit()`, atomically compare the revision, save `next` (`{ source, modules? }`), and advance the revision. Return `true` once saved or `false` for a stale revision, which fails the tool with `STALE_VIEW` so the model re-reads and retries. Return `{ code, message }` to refuse the change for any other reason, such as a user declining it: the tool fails with that code and message. `commit()` may return a promise.
+- **Server-owned document:** pass `document: { read(), commit(expectedRevision, next) }` so each tool ships with `execute` attached. Return `{ revision, source, modules? }` from `read()`. In `commit()`, atomically compare the revision, save `next` (`{ source, modules? }`), and advance the revision. Return `true` once saved or `false` for a stale revision, which fails the tool with `STALE_VIEW` so the model re-reads and retries. Return `{ code, message }` to refuse the change for any other reason, such as a user declining it: the tool fails with that code and message and no retry hint, so the message carries the host's guidance. `commit()` may return a promise.
 - **Browser-owned document:** omit `document` on the server to pass schema-only `tools` to `streamText()`, and execute tool calls in the browser with `execute(name, input, document)` + `addToolOutput()`. Keep the tool factory and document adapter stable across calls within the session. Story Studio shares the schemas and source primitives with its own browser executor for history and review.
 
 ### Selection context without full-file reads
@@ -65,7 +65,7 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 - Captures stay outside the VM. `toModelOutput` admits each one after checking its image header and size, and sends it to the model as an image part beside the JSON result.
 - `snippets` carries multi-line JSX out of band, so the guest reads it with `getSnippet(name)` instead of escaping template literals.
 
-Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, and the preview applies `styles` after every render.
+Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, a direct write fails with it before `document.commit()`, and the preview applies `styles` after every render.
 
 For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
 
