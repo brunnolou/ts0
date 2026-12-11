@@ -1717,8 +1717,13 @@ describe("createTs0ViewAuthoringTools", () => {
     )
     expect(instructions).toContain("for every layout change")
     expect(instructions).toContain(
-      "when its issues list is not empty, return the issues without calling commit()"
+      "run a script that edits, mounts, audits and captures without calling commit()"
     )
+    expect(instructions).toContain("auditLayout() measures only geometry")
+    expect(instructions).toContain(
+      "commit the same edits, with any fixes, in a new script"
+    )
+    expect(instructions).toContain("Prefer capture({ target })")
     expect(instructions).toContain("ts0:preview")
     expect(
       await execute("edit_story_element", {
