@@ -26,7 +26,7 @@ function storyPrompt(
   script?: { readonly instructions: string; readonly hasPreview: boolean }
 ) {
   const previewGuidance = script?.hasPreview
-    ? ` Every saved edit_element, edit_story, write_story or run_view_script returns layout, the layout audit of the saved story at ${viewScriptOptions.viewports.map(({ width, height }) => `${width}×${height}`).join(" and ")}, with each issue's source line. Fix the issues it reports with another edit. On a narrow viewport, fix overflow by letting wide content scroll or stack, never by shrinking text below the minimum font size. Preview selectors match the rendered page, where each guest class carries a guest: prefix: select className="mt-10" with [class~="guest:mt-10"], by tag, or by an instanceId from query().`
+    ? ` Every saved edit_element, edit_story, write_story or run_view_script returns layout, the layout audit of the saved story at ${viewScriptOptions.viewports.map(({ width, height }) => `${width}×${height}`).join(" and ")}, with each issue's source line. Fix the issues it reports with another edit. Preview selectors match the rendered page, where each guest class carries a guest: prefix: select className="mt-10" with [class~="guest:mt-10"], by tag, or by an instanceId from query().`
     : ""
   const scriptGuidance =
     script === undefined
@@ -48,7 +48,7 @@ ${guestComponentGuidance.join(" ")} Change how every figure, card or control of 
 
 ${guestStateGuidance.join(" ")}
 
-Keep all exports synchronous. Process rows in the guest and pass already-shaped rows to chart and table components. Compose UI SDK controls from their catalog parts, inside the story's own components when a control repeats.
+Keep all exports synchronous. Process rows in the guest and pass already-shaped rows to chart and table components. Compose UI SDK controls from their catalog parts, inside the story's own components when a control repeats. On a narrow viewport, let wide content scroll or stack; never shrink text to make it fit.
 
 The allowed HTML tags are ${htmlTags.map((tag) => `<${tag}>`).join(", ")}. Their only optional HTML prop is className. Use ${voidTags.map((tag) => `<${tag} />`).join(", ")} without children.
 

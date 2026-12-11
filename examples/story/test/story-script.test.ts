@@ -264,9 +264,6 @@ describe("Story view script definitions", () => {
     expect(author.instructions).toContain(
       "Every saved edit_element, edit_story, write_story or run_view_script returns layout, the layout audit of the saved story at 375×800 and 1280×800"
     )
-    expect(author.instructions).toContain(
-      "On a narrow viewport, fix overflow by letting wide content scroll or stack, never by shrinking text below the minimum font size."
-    )
     expect(author.instructions).toContain('[class~="guest:mt-10"]')
     for (const removed of [
       "for every layout change",
@@ -278,6 +275,15 @@ describe("Story view script definitions", () => {
     expect(author.instructions).toContain(JSON.stringify(catalog.module))
     expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
     expect(storyAuthor().instructions).not.toContain("run_view_script")
+    const narrow =
+      "On a narrow viewport, let wide content scroll or stack; never shrink text to make it fit."
+    for (const instructions of [
+      author.instructions,
+      storyAuthor().instructions,
+      storyAuthor({ hasPreview: false }).instructions,
+    ]) {
+      expect(instructions.split(narrow)).toHaveLength(2)
+    }
     const noPreview = storyAuthor({ hasPreview: false }).instructions
     expect(noPreview).not.toContain("ts0:preview")
     expect(noPreview).not.toContain("returns layout")
