@@ -73,6 +73,17 @@ const catalog = defineCatalog({
         scroll: prop.optional(prop.boolean()),
       },
     },
+    Block: {
+      children: true,
+      props: {
+        ...place,
+        pad: prop.optional(prop.number()),
+        margin: prop.optional(prop.number()),
+        textW: prop.optional(prop.number()),
+        scroll: prop.optional(prop.boolean()),
+        float: prop.optional(prop.boolean()),
+      },
+    },
     Hidden: { children: true },
     Chart: {},
     Link: { children: true },
@@ -80,8 +91,9 @@ const catalog = defineCatalog({
     Entry: {},
   },
 })
-type Props<Name extends "Box" | "Pane" | "Button" | "Field" | "Copy"> =
-  CatalogComponentProps<typeof catalog, Name>
+type Props<
+  Name extends "Box" | "Pane" | "Button" | "Field" | "Copy" | "Block",
+> = CatalogComponentProps<typeof catalog, Name>
 
 // Lays elements out at absolute preview coordinates.
 function layout({
@@ -252,6 +264,38 @@ const components = {
       },
       children
     ),
+  // An in-flow block with `pad` px of horizontal padding and `margin` px of
+  // horizontal margin. Its text lays out textW wide; it scrolls with scroll
+  // and floats with float.
+  Block: ({
+    x,
+    y,
+    w,
+    h,
+    pad = 0,
+    margin = 0,
+    textW,
+    scroll,
+    float,
+    children,
+    ...rest
+  }: Props<"Block">) =>
+    createElement(
+      "div",
+      {
+        ...rest,
+        style: {
+          ...layout({ x, y, w, h }),
+          position: "relative",
+          padding: `0 ${pad}px`,
+          margin: `0 ${margin}px`,
+          overflowX: scroll ? "auto" : "visible",
+          float: float ? "left" : "none",
+        },
+        ...(textW !== undefined && { "data-text-w": textW }),
+      },
+      children
+    ),
   // Text that browsers lay out without a box.
   Chart: () =>
     createElement(
@@ -303,15 +347,19 @@ function fakeRects(this: Element) {
   return (boxless ? [] : [fakeRect.call(this)]) as unknown as DOMRectList
 }
 
-// A text node fills its parent's box, or runs `data-text-w` pixels wide.
+// A text node fills its parent's content box, or runs `data-text-w` pixels
+// wide from its left edge.
 function fakeTextRects(this: Range) {
   const parent = this.startContainer.parentElement
   if (!parent) {
     return [] as unknown as DOMRectList
   }
   const box = fakeRect.call(parent)
-  const width = Number(parent.getAttribute("data-text-w") ?? box.width)
-  return [rect(box.left, box.top, width, box.height)] as unknown as DOMRectList
+  const style = parent.ownerDocument.defaultView!.getComputedStyle(parent)
+  const left = box.left + (parseFloat(style.paddingLeft) || 0)
+  const right = box.right - (parseFloat(style.paddingRight) || 0)
+  const width = Number(parent.getAttribute("data-text-w") ?? right - left)
+  return [rect(left, box.top, width, box.height)] as unknown as DOMRectList
 }
 
 // Gives a preview iframe the same fake layout.
@@ -1623,19 +1671,17 @@ describe("preview settling", () => {
 })
 
 describe("preview audit rules", () => {
-  it("reports text that spills out of its block", async () => {
+  it("reports text that reaches into a padding", async () => {
     const long = `0.8282208588957052 ${"of a long label ".repeat(6)}`
     const session = await previewAdapter().createSession()
     await session.mount({
       view: compileTsxView(
-        `export const View = () => <Box x={0} y={0} w={320} h={200}>
-  <Copy x={10} y={0} w={100} h={20} textW={160}>{${JSON.stringify(`  ${long}\n  `)}}</Copy>
-  <Copy x={10} y={30} w={100} h={20} textW={102}>Fits</Copy>
-  <Copy x={10} y={60} w={100} h={20} textW={160} scroll>Scrolls</Copy>
-  <Box x={0} y={90} w={500} h={20}>
-    <Copy x={0} y={90} w={100} h={20} textW={600}>Wide</Copy>
-  </Box>
-</Box>`,
+        `export const View = () => <Block x={0} y={0} w={320} h={200} pad={20}>
+  <Block x={20} y={0} w={280} h={20} textW={300}>{${JSON.stringify(`  ${long}\n  `)}}</Block>
+  <Block x={20} y={30} w={280} h={20} textW={282}>Fits</Block>
+  <Block x={20} y={60} w={280} h={20} textW={400} scroll>Scrolls</Block>
+  <Block x={20} y={90} w={500} h={20}>Wide</Block>
+</Block>`,
         { catalog }
       ),
       viewport,
@@ -1645,18 +1691,115 @@ describe("preview audit rules", () => {
     expect(issues[1]).toEqual({
       kind: "spill",
       severity: "warning",
-      message: "<div> text runs 60px past its <div> box.",
+      message: "<div> text runs 20px into the right padding of its <div>.",
       selector: ":scope > div > div:nth-of-type(1)",
       instanceId: expect.stringMatching(/^inst_\d+$/),
-      rect: { x: 10, y: 0, width: 100, height: 20 },
+      rect: { x: 20, y: 0, width: 280, height: 20 },
       text: `${long.replace(/\s+/g, " ").slice(0, 79)}…`,
-      source: { line: 2, column: 3, expectedTag: "Copy" },
+      source: { line: 2, column: 3, expectedTag: "Block" },
     })
     expect(issues[1]!.text).toHaveLength(80)
     expect(await session.auditLayout({ maxIssues: 1 })).toMatchObject({
       issues: [{ kind: "overflow-x" }],
       truncated: true,
     })
+    await session.dispose()
+  })
+
+  it("reports a box in its parent's padding and text in its own", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Block x={0} y={0} w={320} h={200} pad={20}>
+  <Block x={10} y={0} w={200} h={20} />
+  <Block x={20} y={30} w={100} h={20} pad={10} textW={90}>Chip</Block>
+  <Block x={20} y={60} w={290} h={20} pad={10}>
+    <Block x={30} y={60} w={290} h={20}>Row</Block>
+  </Block>
+</Block>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    const { issues } = await session.auditLayout()
+    expect(
+      issues.map(({ kind, message, text }) => ({ kind, message, text }))
+    ).toEqual([
+      {
+        kind: "spill",
+        message: "<div> runs 10px into the left padding of its <div>.",
+        text: undefined,
+      },
+      {
+        kind: "spill",
+        message: "<div> text runs 10px into the right padding of its <div>.",
+        text: "Chip",
+      },
+      {
+        kind: "spill",
+        message: "<div> runs 10px into the right padding of its <div>.",
+        text: "Row",
+      },
+      {
+        kind: "spill",
+        message:
+          "<div> runs 20px into the right padding of its <div> and past its border.",
+        text: "Row",
+      },
+    ])
+    await session.dispose()
+  })
+
+  it.each([
+    [
+      "out-of-flow boxes",
+      `<Box x={0} y={0} w={40} h={20}>Badge</Box>
+  <Block x={0} y={30} w={40} h={20} float>Float</Block>`,
+    ],
+    [
+      "content a box on the way clips or scrolls, the padded one included",
+      `<Block x={20} y={0} w={280} h={20} scroll>
+    <Block x={20} y={0} w={400} h={20}>Scrolled</Block>
+  </Block>
+  <Block x={20} y={30} w={280} h={20} pad={10} scroll>
+    <Block x={30} y={30} w={400} h={20}>Padded</Block>
+  </Block>`,
+    ],
+    [
+      "boxes with a negative margin on that side",
+      `<Block x={0} y={0} w={320} h={20} margin={-20}>
+    <Block x={0} y={0} w={320} h={20}>Bleed</Block>
+  </Block>`,
+    ],
+  ])("never reports %s as spill", async (_, children) => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Block x={0} y={0} w={320} h={200} pad={20}>
+  ${children}
+</Block>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    expect(await session.auditLayout()).toMatchObject({ issues: [] })
+    await session.dispose()
+  })
+
+  it("never reports nowrap text inside a scroller as spill", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Block x={0} y={0} w={320} h={200} pad={20}>
+  <Block x={20} y={0} w={280} h={40} scroll>
+    <Block x={20} y={0} w={280} h={20} textW={600}>A long line that never wraps</Block>
+  </Block>
+</Block>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    expect(await session.auditLayout()).toMatchObject({ issues: [] })
     await session.dispose()
   })
 
