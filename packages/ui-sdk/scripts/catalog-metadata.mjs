@@ -488,6 +488,7 @@ const partOverrides = {
   },
   Calendar: { months: "prop.optional(integer(1, 12))" },
   Carousel: { interval: "prop.optional(integer(1, 2147483647))" },
+  DatePicker: { months: "prop.optional(integer(1, 12))" },
   FieldControl: {
     type: "inputType",
     value: "prop.optional(prop.string())",
@@ -523,7 +524,7 @@ const childOverrides = {
 
 // These field names can target the host DOM, persist state, or bypass a safe renderer.
 const hostProps = new Set(
-  "action anchor autoFocus autoSaveId container controller debug editor form id name onDismissAttempt paste pasteTarget persistentElements shortcutTarget storage target".split(
+  "action anchor autoFocus autoSaveId container controller debug editor endName form id name onDismissAttempt paste pasteTarget persistentElements shortcutTarget startName storage target".split(
     " "
   )
 )

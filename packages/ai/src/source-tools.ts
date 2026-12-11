@@ -52,10 +52,12 @@ const topLevelDeclaration =
   /^(?:export\s+)?(?:(?:async\s+)?function(?:\s*\*\s*|\s+)|(?:const|let|var|type)\s+)([A-Za-z_$][\w$]*)/
 const defaultSliceLimit = 120
 const lineBreakGlobal = /\r\n|[\r\n\u2028\u2029]/g
-const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
 const nonLfLineBreak = /\r|[\u2028\u2029]/
 const lineNumberPrefix = /^\s*\d+\| /m
 const maxExcerptChars = 2000
+// Match the core compiler's default and hard source limits.
+const defaultSourceLength = 65_536
+const hardSourceLength = 262_144
 
 function ownModule(
   modules: Readonly<Record<string, string>> | undefined,
@@ -361,11 +363,19 @@ function applyElementEdit(
 
 type SpanReplacement = { ok: true; source: string } | SourceDiagnostic
 
+function sourceLimit(length: number, maxSourceLength: number) {
+  return diagnostic(
+    "SOURCE_LIMIT",
+    `Source length ${length} exceeds limit of ${maxSourceLength}.`
+  )
+}
+
 function replaceNormalizedLineBreaks(
   source: string,
   oldString: string,
   newString: string,
-  replaceAll: boolean
+  replaceAll: boolean,
+  maxSourceLength: number
 ): SpanReplacement {
   const map: number[] = []
   const chunks: string[] = []
@@ -402,20 +412,39 @@ function replaceNormalizedLineBreaks(
   if (!replaceAll && normalized.indexOf(target, first + 1) >= 0) {
     return multipleSpanMatches()
   }
-  const output: string[] = []
-  let cursor = 0
+
+  let textLength = newString.length
+  let lineBreaks = 0
+  for (const [eol] of newString.matchAll(lineBreakGlobal)) {
+    textLength -= eol.length
+    lineBreaks++
+  }
+  const firstBreak = target.indexOf("\n")
+  const spans: { start: number; end: number; eol: string }[] = []
+  let length = source.length
   let hit = first
   while (hit >= 0) {
     const start = map[hit]
     const end = map[hit + target.length]
+    const at = hit + firstBreak
     const eol =
-      firstLineBreak.exec(source.slice(start, end))?.[0] ?? fallbackEol
+      firstBreak < 0 ? fallbackEol : source.slice(map[at], map[at + 1])
+    length += textLength + lineBreaks * eol.length - (end - start)
+    spans.push({ start, end, eol })
+    hit = replaceAll ? normalized.indexOf(target, hit + target.length) : -1
+  }
+  if (length > maxSourceLength) {
+    return sourceLimit(length, maxSourceLength)
+  }
+
+  const output: string[] = []
+  let cursor = 0
+  for (const { start, end, eol } of spans) {
     output.push(
       source.slice(cursor, start),
       newString.replace(lineBreakGlobal, eol)
     )
     cursor = end
-    hit = replaceAll ? normalized.indexOf(target, hit + target.length) : -1
   }
   output.push(source.slice(cursor))
   const next = output.join("")
@@ -482,7 +511,8 @@ function replaceSourceSpan(
   source: string,
   oldString: string,
   newString: string,
-  replaceAll = false
+  replaceAll = false,
+  maxSourceLength = defaultSourceLength
 ): SpanReplacement {
   if (!oldString) {
     return diagnostic("EDIT_MATCH", "old_string must be nonempty.")
@@ -491,11 +521,27 @@ function replaceSourceSpan(
     return diagnostic("EDIT_MATCH", "old_string is identical to new_string.")
   }
   if (
+    !Number.isSafeInteger(maxSourceLength) ||
+    maxSourceLength < 1 ||
+    maxSourceLength > hardSourceLength
+  ) {
+    return diagnostic(
+      "INVALID_LIMIT",
+      `Limit "maxSourceLength" must be an integer between 1 and ${hardSourceLength}.`
+    )
+  }
+  if (
     nonLfLineBreak.test(source) ||
     nonLfLineBreak.test(oldString) ||
     nonLfLineBreak.test(newString)
   ) {
-    return replaceNormalizedLineBreaks(source, oldString, newString, replaceAll)
+    return replaceNormalizedLineBreaks(
+      source,
+      oldString,
+      newString,
+      replaceAll,
+      maxSourceLength
+    )
   }
   const index = source.indexOf(oldString)
   if (index < 0) {
@@ -503,6 +549,17 @@ function replaceSourceSpan(
   }
   if (!replaceAll && source.indexOf(oldString, index + 1) >= 0) {
     return multipleSpanMatches()
+  }
+  let matches = 1
+  if (replaceAll) {
+    let hit = index
+    while ((hit = source.indexOf(oldString, hit + oldString.length)) >= 0) {
+      matches++
+    }
+  }
+  const length = source.length + matches * (newString.length - oldString.length)
+  if (length > maxSourceLength) {
+    return sourceLimit(length, maxSourceLength)
   }
   return {
     ok: true,

@@ -92,6 +92,9 @@ program.modules // ["scoring"]
 host imports throughout those sources. The registry admits 64 keys of up to
 256 UTF-16 code units each. The entry and each distinct reachable library
 count toward one `maxSourceLength`. Initializers share one compile budget.
+Synchronous `compile()` evaluates module constants under the configured limits
+before mirroring transferable containers in the boundary cache with a separate
+allowance of up to `2 × maxMemory` engine accounting units for cache preparation.
 Each call shares one fuel, memory and stack budget across all guest functions.
 
 Recompile with updated library text to pick up a shared edit. To fork a

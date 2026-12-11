@@ -132,6 +132,24 @@ it("renders semantic createParts tags", async () => {
   expect(host.querySelector("section hr")).not.toBeNull()
 })
 
+it("renders a range DatePicker without adding named fields to the host form", async () => {
+  const compiled = compileUiSdkView(`
+    export const View = () => <DatePicker mode="range" months={1}
+      defaultValue={["2026-10-16", "2026-10-18"]} />
+  `)
+  await act(async () =>
+    root.render(
+      <form>
+        <Ts0View {...compiled} />
+      </form>
+    )
+  )
+  expect(host.querySelectorAll('form input:not([type="hidden"])')).toHaveLength(
+    2
+  )
+  expect(host.querySelector('form input[type="hidden"]')).toBeNull()
+})
+
 it("renders generated Command, Combobox, Calendar, Tree, Pagination and ScrollArea parts", async () => {
   const compiled = compileUiSdkView(`
     export function View() {

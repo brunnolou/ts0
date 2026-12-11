@@ -6,7 +6,11 @@ import {
   replaceSourceSpan,
   viewToolSchemas,
 } from "../src/react.js"
-import type { ViewDocument, ViewSnapshot } from "../src/react.js"
+import type {
+  Ts0ViewToolsOptions,
+  ViewDocument,
+  ViewSnapshot,
+} from "../src/react.js"
 
 const catalog = defineCatalog({
   components: {
@@ -30,7 +34,14 @@ const source = `export function View() {
 }`
 const modules = { "lib:copy": 'export const copy = () => "Hello"' }
 
-function setup({ initial = source, server = true } = {}) {
+function setup({
+  initial = source,
+  server = true,
+  limits,
+}: Pick<Ts0ViewToolsOptions, "limits"> & {
+  initial?: string
+  server?: boolean
+} = {}) {
   let snapshot: ViewSnapshot = { revision: 1, source: initial, modules }
   const commit = vi.fn<ViewDocument["commit"]>((revision, next) => {
     if (revision !== snapshot.revision) {
@@ -40,7 +51,11 @@ function setup({ initial = source, server = true } = {}) {
     return true
   })
   const document: ViewDocument = { read: () => snapshot, commit }
-  const adapter = createTs0ViewTools({ catalog, ...(server && { document }) })
+  const adapter = createTs0ViewTools({
+    catalog,
+    limits,
+    ...(server && { document }),
+  })
   return { ...adapter, document, commit, read: document.read }
 }
 
@@ -197,6 +212,75 @@ describe("view authoring tools", () => {
       code: "EDIT_MATCH",
       message: expect.stringContaining("not found"),
     })
+  })
+
+  it.each(["\n", "\r\n"])(
+    "bounds replace_all output with line ending %j",
+    async (eol) => {
+      const old_string = "// old\n"
+      const new_string = "// line one\n// line two\n"
+      const initial = `${source}\n${old_string.repeat(2)}`.replaceAll("\n", eol)
+      const expected = `${source}\n${new_string.repeat(2)}`.replaceAll(
+        "\n",
+        eol
+      )
+      const edit = { old_string, new_string, replace_all: true }
+      const maxSourceLength = expected.length - 1
+      const rejected = setup({ initial, limits: { maxSourceLength } })
+      expect(
+        replaceSourceSpan(
+          initial,
+          old_string,
+          new_string,
+          true,
+          maxSourceLength
+        )
+      ).toMatchObject({ ok: false, code: "SOURCE_LIMIT" })
+      expect(await rejected.execute("edit_view", edit)).toMatchObject({
+        ok: false,
+        error: { code: "SOURCE_LIMIT" },
+      })
+      expect(rejected.commit).not.toHaveBeenCalled()
+
+      const accepted = setup({
+        initial,
+        limits: { maxSourceLength: expected.length },
+      })
+      expect(await accepted.execute("edit_view", edit)).toMatchObject({
+        ok: true,
+      })
+      expect((await accepted.read()).source).toBe(expected)
+    }
+  )
+
+  it("counts each preserved line ending in a mixed source", () => {
+    expect(replaceSourceSpan("x\nx\r\n", "x\n", "y\n\n", true, 8)).toEqual({
+      ok: true,
+      source: "y\n\ny\r\n\r\n",
+    })
+    expect(
+      replaceSourceSpan("x\nx\r\n", "x\n", "y\n\n", true, 7)
+    ).toMatchObject({
+      ok: false,
+      code: "SOURCE_LIMIT",
+    })
+  })
+
+  it("bounds an unused library edit before commit", async () => {
+    const module = "lib:copy"
+    const old_string = "Hello"
+    const new_string = "x".repeat(source.length)
+    const expected = modules[module].replace(old_string, new_string)
+    const { execute, commit, read } = setup({
+      limits: { maxSourceLength: expected.length },
+    })
+    const edit = { module, old_string, new_string }
+    expect(
+      await execute("edit_view", { ...edit, new_string: `${new_string}x` })
+    ).toMatchObject({ ok: false, error: { code: "SOURCE_LIMIT" } })
+    expect(commit).not.toHaveBeenCalled()
+    expect(await execute("edit_view", edit)).toMatchObject({ ok: true })
+    expect((await read()).modules?.[module]).toBe(expected)
   })
 
   it("shows the closest saved text when old_string is not found", () => {
