@@ -1,5 +1,6 @@
-import { createTs0ViewScriptTools } from "@ts0/ai/view-script"
+import { auditViewLayout, createTs0ViewScriptTools } from "@ts0/ai/view-script"
 import type {
+  LayoutAudit,
   PreviewAdapter,
   ViewDocument,
   ViewScriptOutput,
@@ -83,5 +84,36 @@ function runViewScript(
   )
 }
 
-export { declinedChange, runViewScript, storyDocument }
+/**
+ * Adds the saved story's layout audit, at the viewports a committed script is
+ * audited at, to the output of a direct write that was saved.
+ */
+async function withLayout(
+  story: Story,
+  output: unknown,
+  preview: PreviewAdapter
+): Promise<unknown> {
+  if (
+    typeof output !== "object" ||
+    output === null ||
+    (output as { ok?: unknown }).ok !== true
+  ) {
+    return output
+  }
+  const { source, moduleSources } = story.read()
+  const { view, components, styles } = story.compileView({
+    source,
+    modules: moduleSources,
+  })
+  const layout: LayoutAudit[] = await auditViewLayout(preview, {
+    view,
+    data: storyData,
+    components,
+    styles,
+    viewports: viewScriptOptions.viewports,
+  })
+  return { ...output, layout }
+}
+
+export { declinedChange, runViewScript, storyDocument, withLayout }
 export type { StoryReview }

@@ -44,7 +44,7 @@ import type {
 } from "./story"
 import { streamedWrite } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
-import { declinedChange, runViewScript } from "./story-script"
+import { declinedChange, runViewScript, withLayout } from "./story-script"
 import {
   executeTool,
   isChangeTool,
@@ -580,9 +580,17 @@ function Chat({
         )
       } else if (review) {
         const proposal = await proposeToolWrite(story, name, input, message)
-        output = proposal.ok ? reportReview(await review(proposal)) : proposal
+        output = await withLayout(
+          story,
+          proposal.ok ? reportReview(await review(proposal)) : proposal,
+          scriptPreview
+        )
       } else {
-        output = await executeTool(story, name, input, message)
+        output = await withLayout(
+          story,
+          await executeTool(story, name, input, message),
+          scriptPreview
+        )
       }
       await addToolOutput({ tool: name, toolCallId, output })
     }

@@ -59,7 +59,8 @@ const componentNotes = [
 ]
 
 // Captures stay small enough to send back within the hosted request limit.
-// A script checks a change at phone and desktop widths, where stories render.
+// Each saved write is audited at phone and desktop widths, where stories
+// render.
 const viewScriptOptions = {
   maxCaptures: 2,
   maxCaptureBytes: 96 * 1024,

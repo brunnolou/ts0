@@ -3,7 +3,8 @@ import { storyAuthor } from "../server/story-model.ts"
 import { catalog } from "../src/catalog"
 import { createStory, storyData } from "../src/story"
 import type { StoryProposal } from "../src/story"
-import { declinedChange, storyDocument } from "../src/story-script"
+import type { PreviewSession } from "@ts0/ai/view-script"
+import { declinedChange, storyDocument, withLayout } from "../src/story-script"
 import { executeTool } from "../src/story-tools"
 import {
   authorToolDefinitions,
@@ -189,6 +190,67 @@ export async function run() {
   })
 })
 
+describe("Story direct write layout", () => {
+  it("adds the saved story's audit at phone and desktop widths", async () => {
+    const story = await createStory()
+    const issues = [
+      {
+        kind: "small-text" as const,
+        severity: "error" as const,
+        message: "<td> text is 9px, below the 11px minimum.",
+        selector: ":scope > td",
+        instanceId: "inst_1",
+        rect: { x: 0, y: 0, width: 10, height: 10 },
+      },
+    ]
+    const mounts: Parameters<PreviewSession["mount"]>[0][] = []
+    const session: PreviewSession = {
+      mount: async (input) => {
+        mounts.push(input)
+        return { ok: true, viewport: input.viewport!, errors: [] }
+      },
+      auditLayout: async () => ({
+        ok: true,
+        viewport: { width: 1, height: 1 },
+        issues,
+      }),
+      interact: async () => ({ ok: true, commands: [], errors: [] }),
+      query: async () => ({ ok: true, count: 0, matches: [] }),
+      capture: async () => ({
+        ok: false,
+        error: { code: "CAPTURE_UNAVAILABLE", message: "x" },
+      }),
+      dispose: () => {},
+    }
+    const preview = { createSession: () => session }
+    const saved = await executeTool(
+      story,
+      "edit_story",
+      {
+        old_string: "When the city can’t cool down",
+        new_string: "After dusk",
+      },
+      "m"
+    )
+    const { instanceId: _id, ...issue } = issues[0]!
+    expect(await withLayout(story, saved, preview)).toMatchObject({
+      ok: true,
+      layout: [
+        { viewport: { width: 375, height: 800 }, issues: [issue] },
+        { viewport: { width: 1280, height: 800 }, issues: [issue] },
+      ],
+    })
+    const { view } = mounts[0]!
+    const tree = view.render(storyData, view.initialState!(storyData))
+    expect(JSON.stringify(tree)).toContain("After dusk")
+    expect(mounts[0]!.styles).toBeDefined()
+    expect(mounts[0]!.components).toBeDefined()
+    const failed = { ok: false, error: { code: "NO_MATCH", message: "x" } }
+    expect(await withLayout(story, failed, preview)).toBe(failed)
+    expect(mounts).toHaveLength(2)
+  })
+})
+
 describe("Story view script definitions", () => {
   it("offers run_view_script with the catalog's module and preview effects", async () => {
     const tool = authorToolDefinitions.run_view_script
@@ -199,18 +261,27 @@ describe("Story view script definitions", () => {
     expect(author.instructions).toContain(
       "Use run_view_script when a change adds a component or helper and uses it"
     )
-    expect(author.instructions).toContain("for every layout change")
-    expect(author.instructions).toContain("width: 375, height: 800")
     expect(author.instructions).toContain(
-      "Look at a capture of each change before you commit it"
+      "Every saved edit_element, edit_story, write_story or run_view_script returns layout, the layout audit of the saved story at 375×800 and 1280×800"
     )
+    expect(author.instructions).toContain(
+      "On a narrow viewport, fix overflow by letting wide content scroll or stack, never by shrinking text below the minimum font size."
+    )
+    expect(author.instructions).toContain('[class~="guest:mt-10"]')
+    for (const removed of [
+      "for every layout change",
+      "Look at a capture of each change",
+    ]) {
+      expect(author.instructions).not.toContain(removed)
+    }
     expect(author.instructions).toContain("listComponents({ prefix })")
     expect(author.instructions).toContain(JSON.stringify(catalog.module))
     expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
     expect(storyAuthor().instructions).not.toContain("run_view_script")
     const noPreview = storyAuthor({ hasPreview: false }).instructions
     expect(noPreview).not.toContain("ts0:preview")
-    expect(noPreview).not.toContain("for every layout change")
+    expect(noPreview).not.toContain("returns layout")
+    expect(noPreview).not.toContain("guest:")
     expect(noPreview).not.toContain("capture(")
   })
 

@@ -1099,6 +1099,29 @@ async function exerciseChat(page) {
   assert.match(await savedSource(page), /Cooling the city/)
 }
 
+// A saved write's layout audit covers phone and desktop widths. The seed
+// story sets no text below the audit's minimum font size.
+function checkLayout(layout, label) {
+  assert.deepEqual(
+    layout.map(({ viewport }) => [viewport.width, viewport.height]),
+    [
+      [375, 800],
+      [1280, 800],
+    ],
+    JSON.stringify(layout)
+  )
+  for (const entry of layout) {
+    assert.ok(Array.isArray(entry.issues), JSON.stringify(entry))
+    assert.deepEqual(
+      entry.issues.filter(({ kind }) => kind === "small-text"),
+      []
+    )
+  }
+  console.log(
+    `${label} layout issues: ${layout.map(({ viewport, issues }) => `${issues.length} at ${viewport.width}px`).join(", ")}`
+  )
+}
+
 async function exerciseStaleReview(page) {
   await mockChat(page)
   await page.addInitScript(() => {
@@ -1173,6 +1196,14 @@ async function exerciseStaleReview(page) {
   await prompt.fill("Retitle the story.")
   await prompt.press("Enter")
   await page.getByText("Done.", { exact: true }).waitFor()
+  const retitled = await page.evaluate(
+    () =>
+      window.chatRequests[1].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "retitle").output
+  )
+  assert.equal(retitled.ok, true, JSON.stringify(retitled))
+  checkLayout(retitled.layout, "Direct write")
 
   await page.getByRole("button", { name: "Inspect" }).click()
   await prompt.fill("Retitle the chart with web research.")
@@ -1340,6 +1371,7 @@ export async function run() {
   assert.equal(typeof result.value.issues, "number")
   assert.equal(result.value.heading.tag, "h1")
   assert.equal(result.captures.length, 1)
+  checkLayout(result.layout, "View script commit")
   const [image] = result.captures
   assert.match(image.mediaType, /^image\/(webp|jpeg)$/)
   assert.ok(image.width > 0 && image.height > 0)
