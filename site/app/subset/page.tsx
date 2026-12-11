@@ -147,20 +147,19 @@ const determinism = [
   {
     feature: (
       <>
-        <code>while</code>, <code>do...while</code>, <code>for (;;)</code>,{" "}
-        <code>for...in</code>
+        <code>do...while</code>, <code>for...in</code>
       </>
     ),
     why: (
       <>
-        Unbounded loop shapes complicate static analysis; <code>for...of</code>{" "}
-        covers collection iteration
+        <code>while</code> and <code>for (;;)</code> cover the same loops with
+        one obvious form each
       </>
     ),
     instead: (
       <>
-        <code>for...of</code> and array methods (<code>map</code>,{" "}
-        <code>filter</code>, <code>reduce</code>), always metered by fuel
+        <code>while</code>, <code>for...of</code> over{" "}
+        <code>Object.keys()</code>, always metered by fuel
       </>
     ),
   },

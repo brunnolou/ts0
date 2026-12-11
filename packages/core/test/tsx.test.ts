@@ -691,19 +691,61 @@ export function View() {
   })
 
   it.each(["<div />", "{ return <div /> }"])(
-    "lexes JSX after an unsupported arrow return annotation with body %s",
+    "lexes JSX after an arrow return annotation with body %s",
     (body) => {
       const source = `export const View = (data: Props): Foo => ${body}`
       expect(scan(source, resolveLimits(), true).tokens).toContainEqual(
         expect.objectContaining({ kind: "jsxOpen" })
       )
-      for (const jsx of [false, true]) {
-        expect(() => compile(source, { jsx })).toThrow(
-          expect.objectContaining({ code: "UNSUPPORTED_TYPE" })
-        )
-      }
+      expect(compile(source, { jsx: true }).call("View", [{}])).toEqual({
+        type: "div",
+        props: {},
+        children: [],
+      })
     }
   )
+
+  it.each([
+    "(): JSX.Element => <div />",
+    "(): { a: number } => (<div />)",
+    "(n: number): Array<number> => [n]",
+    "async (): Promise<number> => 1",
+  ])("accepts the arrow return type in %s", (arrow) => {
+    const source = `export function f() { const g = ${arrow}; return 1 }`
+    const result = (() => {
+      try {
+        return compile(source, { jsx: true }).call("f")
+      } catch (error) {
+        return (error as Ts0Error).code
+      }
+    })()
+    expect(result).toBe(arrow.startsWith("async") ? "DISALLOWED_SYNTAX" : 1)
+  })
+
+  it.each([
+    "(v: number): (A | B) => (w: number) => v",
+    "(): () => void => () => {}",
+    "(v: number): A | (B) => (w: number) => v",
+    "(): <T>(x: T) => T => (x) => x",
+    "(): { f: () => void } | (() => void) => () => {}",
+  ])("refuses a function type in the arrow return type %s", (arrow) => {
+    for (const jsx of [false, true]) {
+      expect(() =>
+        compile(`export function f() { const g = ${arrow}; return 1 }`, {
+          jsx,
+        })
+      ).toThrow(expect.objectContaining({ code: "UNSUPPORTED_TYPE" }))
+    }
+  })
+
+  it("reads case (x): as a case label before JSX", () => {
+    expect(
+      compile(
+        "export function f(x: number) { switch (x) { case (1): return <b>{x}</b> } return null }",
+        { jsx: true }
+      ).call("f", [1])
+    ).toEqual({ type: "b", props: {}, children: [1] })
+  })
 
   it("preserves function-typed return annotations on ordinary and generic functions", () => {
     const source =
@@ -890,8 +932,8 @@ describe("repair messages", () => {
       'The "in" operator is not supported; use Object.hasOwn(o, key).',
     ],
     [
-      "export const f = (xs) => Math.max(...xs)",
-      "Spread arguments in calls are not supported; pass the array, or use reduce.",
+      "export const f = (x) => -x ** 2",
+      "Wrap a unary expression before ** in parentheses, as in (-x) ** 2.",
     ],
     [
       "export const View = () => <p>a > b</p>",

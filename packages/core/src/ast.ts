@@ -51,6 +51,9 @@ type TokenKind =
   | "|"
   | "++"
   | "--"
+  | "**"
+  /** Compound assignment; `value` is the operator before `=`, such as "+". */
+  | "op="
   | "eof"
 
 /** Lexical token carrying offsets and whether a line terminator preceded it. */
@@ -81,6 +84,7 @@ type BinaryOp =
   | "*"
   | "/"
   | "%"
+  | "**"
   | "==="
   | "!=="
   | "=="
@@ -215,6 +219,12 @@ type ParsedExpr = { readonly awaitOffset?: number } & (
       readonly offset: number
     }
   | {
+      /** A spread argument in a call. */
+      readonly kind: "spread"
+      readonly arg: ParsedExpr
+      readonly offset: number
+    }
+  | {
       readonly kind: "binary"
       readonly op: BinaryOp
       readonly left: ParsedExpr
@@ -295,6 +305,15 @@ type ParsedStmt =
       readonly declKind: "const" | "let"
       readonly param: ParsedParam
       readonly iterable: ParsedExpr
+      readonly body: readonly ParsedStmt[]
+      readonly offset: number
+    }
+  | {
+      /** `while (test)` or `for (init; test; update)`. */
+      readonly kind: "loop"
+      readonly init: readonly ParsedStmt[]
+      readonly test?: ParsedExpr
+      readonly update: readonly ParsedStmt[]
       readonly body: readonly ParsedStmt[]
       readonly offset: number
     }
@@ -496,6 +515,12 @@ type BoundExpr =
       readonly offset: number
     }
   | {
+      /** A spread argument in a call. */
+      readonly kind: "spread"
+      readonly arg: BoundExpr
+      readonly offset: number
+    }
+  | {
       readonly kind: "jsxChild"
       readonly value: BoundExpr
       readonly offset: number
@@ -599,6 +624,18 @@ type BoundStmt = { readonly awaitCall?: true } & (
       readonly param: BoundParam
       readonly iterable: BoundExpr
       readonly body: readonly BoundStmt[]
+      readonly offset: number
+    }
+  | {
+      /**
+       * `while` or `for (;;)`. Its header `let` slots get a fresh cell for
+       * each iteration when a closure has captured the current one.
+       */
+      readonly kind: "loop"
+      readonly test?: BoundExpr
+      readonly update: readonly BoundStmt[]
+      readonly body: readonly BoundStmt[]
+      readonly perIteration: readonly number[]
       readonly offset: number
     }
   | { readonly kind: "break"; readonly offset: number }

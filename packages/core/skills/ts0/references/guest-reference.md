@@ -11,18 +11,20 @@ name and data shape requested by the host. Return plain data or a catalog view.
 - Use local `const` / `let`, assignment to a local `let`, blocks, `if/else`, `switch`, `for…of`, `break`, `continue`, and `return`.
 - Use dense arrays, plain object literals, spread in literals, destructuring with defaults/rest, and shorthand or computed object keys.
 - Use scalar literals, templates, arithmetic, comparisons, short-circuit logic, ternaries, optional chaining, and nullish coalescing. Use arrows for callbacks and pass them directly to supported methods.
-- Types are erased. Use parameter / variable annotations, named function return types and generics, type aliases, interfaces, type imports, `as`, `satisfies`, and postfix `!`.
+- Types are erased. Use parameter / variable annotations, function and arrow return types, generics, type aliases, interfaces, type imports, `as`, `satisfies`, and postfix `!`.
 - Declare a binding before writing a closure that reads it. Captured bindings are read-only.
 - Keep a return value on the return line. Use semicolons when the next statement
   starts with a parenthesis, bracket or template.
-- Use `for…of` in place of `while`, `do-while`, `for(;;)`, `for-in`.
-  Use `i = i + 1` in place of increment and build new arrays or objects in
-  place of property assignment. Classes, exceptions, async, generators,
-  regex literals, bitwise operators and dynamic imports are unsupported.
+- Loops are `for…of`, `while` and `for (;;)`; there is no
+  `do-while` or `for-in`. Compound assignment, `++` and
+  `--` are statements on a local variable, never expressions. Build new
+  arrays or objects in place of property assignment. Classes, exceptions,
+  async, generators, regex literals, bitwise operators and dynamic imports
+  are unsupported.
 - TSX is opt-in. In TSX, JSX elements, fragments, spreads and explicit call
   type arguments such as `id<number>(1)` are accepted. In TS, omit call type
   arguments. Use `as T` for assertions and named function declarations for
-  generic functions or explicit return types.
+  generic functions.
 - Lowercase JSX tags and imported element types produce descriptors.
   Uppercase tags can also call guest or host functions. React checks the
   catalog when it validates the returned tree. Keep JSX shallow.
@@ -79,7 +81,7 @@ name and data shape requested by the host. Return plain data or a catalog view.
 - `SOURCE_LIMIT`, `TOKEN_LIMIT` — Shorten the entry and its reachable guest sources, or move computation into a host-granted helper.
 - `SLOT_LIMIT` — Use fewer local bindings per function or fewer module constant bindings.
 - `SYNTAX_ERROR` — Fix the indicated token, quote, bracket or statement terminator.
-- `DISALLOWED_SYNTAX` — Use the supported syntax above. For a mutable local, rewrite `n += a + b` as `n = n + (a + b)`. Keep the original right-hand expression grouped for `-=`, `*=`, `/=`, `%=`, `&&=`, `||=` and `??=` too. Remove side-effect imports and put needed setup inside a guest function.
+- `DISALLOWED_SYNTAX` — Use the supported syntax above. Write `n += 1` or `i++` as its own statement, not inside an expression. Build a new record in place of `a.b += 1`. Remove side-effect imports and put needed setup inside a guest function.
 - `ASI_HAZARD` — Add a semicolon at an ambiguous join or move a return value onto the return line.
 - `TROJAN_SOURCE` — Remove bidirectional control characters and end line comments with LF or CR.
 - `UNSUPPORTED_TYPE` — Simplify the annotation, omit generic call arguments in TS, and use `as` for casts.

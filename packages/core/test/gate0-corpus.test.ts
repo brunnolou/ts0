@@ -373,7 +373,7 @@ const CORPUS: readonly CorpusEntry[] = [
   },
   {
     name: "LLM slip: classic for loop",
-    expect: "DISALLOWED_SYNTAX",
+    expect: "OK",
     source: `
       export function range(n: number): number[] {
         const out: number[] = []
@@ -386,7 +386,7 @@ const CORPUS: readonly CorpusEntry[] = [
   },
   {
     name: "LLM slip: arrow return type",
-    expect: "UNSUPPORTED_TYPE",
+    expect: "OK",
     source: `
       export function view(items: string[]) {
         const render = (s: string): string => s.toUpperCase()
@@ -396,7 +396,7 @@ const CORPUS: readonly CorpusEntry[] = [
   },
   {
     name: "LLM slip: Math.max spread",
-    expect: "DISALLOWED_SYNTAX",
+    expect: "OK",
     source: `
       export function peak(values: number[]): number {
         return values.length === 0 ? 0 : Math.max(...values)
@@ -405,7 +405,7 @@ const CORPUS: readonly CorpusEntry[] = [
   },
   {
     name: "LLM slip: counter with ++",
-    expect: "DISALLOWED_SYNTAX",
+    expect: "OK",
     source: `
       export function countDone(items: { done: boolean }[]): number {
         let count = 0

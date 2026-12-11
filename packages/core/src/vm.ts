@@ -591,6 +591,20 @@ function execStmt(ctx: Ctx, stmt: BoundStmt, frame: Frame): Signal {
       }
       return NORMAL
     }
+    case "loop":
+      nextIteration(ctx, stmt, frame)
+      while (loopTest(ctx, stmt, frame)) {
+        const signal = execStmts(ctx, stmt.body, frame)
+        if (signal === BREAK) {
+          break
+        }
+        if (signal === RETURN) {
+          return RETURN
+        }
+        nextIteration(ctx, stmt, frame)
+        execStmts(ctx, stmt.update, frame)
+      }
+      return NORMAL
     case "break":
       return BREAK
     case "continue":
@@ -621,6 +635,25 @@ function execSwitch(
     }
   }
   return NORMAL
+}
+
+type LoopStmt = Extract<BoundStmt, { kind: "loop" }>
+
+/** Charges an iteration and evaluates the loop test. */
+function loopTest(ctx: Ctx, stmt: LoopStmt, frame: Frame): boolean {
+  ctx.budget.chargeFuel(1, ctx.source, stmt.offset)
+  return stmt.test === undefined || vmTruthy(evalExpr(ctx, stmt.test, frame))
+}
+
+// CreatePerIterationEnvironment: a header `let` gets a fresh cell only when a
+// closure holds the current one, the only case where the copy is observable.
+function nextIteration(ctx: Ctx, stmt: LoopStmt, frame: Frame): void {
+  for (const slot of stmt.perIteration) {
+    const cell = frame.slots[slot]
+    if (cell?.captured) {
+      bindSlot(ctx, frame, slot, cell.value, stmt.offset)
+    }
+  }
 }
 
 function forOfItems(
@@ -692,10 +725,25 @@ function withEvalArgs<T>(
   let reserved = 0
   try {
     for (let i = 0; i < args.length; i++) {
-      const val = evalExpr(ctx, args[i]!, frame)
-      ctx.budget.chargeMemory(1, ctx.source, offset)
-      reserved += 1
-      vals.push(val)
+      const arg = args[i]!
+      if (arg.kind !== "spread") {
+        const val = evalExpr(ctx, arg, frame)
+        ctx.budget.chargeMemory(1, ctx.source, offset)
+        reserved += 1
+        vals.push(val)
+        continue
+      }
+      const items = iterableItems(
+        ctx,
+        evalExpr(ctx, arg.arg, frame),
+        arg.offset
+      )
+      ctx.budget.chargeFuel(items.length, ctx.source, arg.offset)
+      ctx.budget.chargeMemory(items.length, ctx.source, offset)
+      reserved += items.length
+      for (let j = 0; j < items.length; j++) {
+        vals.push(items[j])
+      }
     }
     return run(vals)
   } finally {
@@ -815,6 +863,7 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
             cell = { value: undefined, initialized: false }
             frame.slots[c.slot] = cell
           }
+          cell.captured = true
           captures.push(cell)
         } else {
           captures.push(frame.captures[c.slot]!)
@@ -1068,6 +1117,8 @@ function evalBinary(
       return num(ctx, left, offset) / num(ctx, right, offset)
     case "%":
       return num(ctx, left, offset) % num(ctx, right, offset)
+    case "**":
+      return num(ctx, left, offset) ** num(ctx, right, offset)
     case "<":
     case "<=":
     case ">":
@@ -1411,8 +1462,11 @@ export {
   evalExpr,
   evalModuleConsts,
   execStmt,
+  execStmts,
   fnAt,
   forOfItems,
+  loopTest,
+  nextIteration,
   NORMAL,
   normalizeNativeError,
   RETURN,

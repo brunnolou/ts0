@@ -42,7 +42,8 @@ const presets: readonly Preset[] = [
   {
     label: "Unbounded while",
     target: "core",
-    code: "DISALLOWED_SYNTAX",
+    code: "FUEL_EXCEEDED",
+    limits: { maxFuel: 2_000, maxMemory: 16_384 },
     source: "export function main() { while (true) {} }",
   },
   {

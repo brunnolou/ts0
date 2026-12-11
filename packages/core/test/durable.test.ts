@@ -698,19 +698,12 @@ it.each([
   await expect(task.call("task", [1])).resolves.toBe(2)
 })
 
-it("names the function form for an async arrow return type", () => {
-  expect(() =>
-    prepare(
-      () => 1,
-      "export const task = async (x: number): Promise<number> => x"
-    )
-  ).toThrow(
-    expect.objectContaining({
-      code: "UNSUPPORTED_TYPE",
-      message:
-        "Async arrow return type annotations are not supported; use `export async function name(...): T`.",
-    })
+it("accepts a return type on an exported async arrow", async () => {
+  const program = prepare(
+    () => 1,
+    "export const task = async (x: number): Promise<number> => x"
   )
+  await expect(program.call("task", [2])).resolves.toBe(2)
 })
 
 it("keeps the sync await diagnostic for the root compiler", () => {

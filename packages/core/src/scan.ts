@@ -475,7 +475,8 @@ function scanInto(
   let pos = 0
   let newline = false
   let afterStatement = false
-  let closedFunctionHead: "(" | "<" | undefined
+  // What the last closing bracket ended: a function head, or `case (...)`.
+  let closedFunctionHead: "(" | "<" | "case" | undefined
 
   const fail = (code: Ts0ErrorCode, message: string, at: number): never => {
     throw makeError(code, message, source, at)
@@ -555,7 +556,7 @@ function scanInto(
         ctx.typeMode = "annotation"
       } else if (ctx.ternaries) {
         ctx.ternaries -= 1
-      } else if (prev?.kind === ")") {
+      } else if (prev?.kind === ")" && closedFunctionHead !== "case") {
         ctx.typeMode =
           closedFunctionHead === "(" ? "annotation" : "arrow-return"
       } else if (
@@ -929,12 +930,11 @@ function scanInto(
   const disallowed = (what: string, at: number): never =>
     fail("DISALLOWED_SYNTAX", `${what} is not supported.`, at)
 
-  const compoundAssignment = (at: number): never =>
-    fail(
-      "DISALLOWED_SYNTAX",
-      `For let n, use n = n ${source.slice(at, source.indexOf("=", at))} (a + b).`,
-      at
-    )
+  // Pushes `op=` and returns the position after it.
+  const assignOp = (op: string, at: number): number => {
+    push("op=", at, at + op.length + 1, op)
+    return at + op.length + 1
+  }
 
   const openJsx = (kind: "jsxOpen" | "jsxClose", start: number): void => {
     pos += kind === "jsxOpen" ? 1 : 2
@@ -1283,8 +1283,11 @@ function scanInto(
         const index = push(")", start, start + 1)
         match[open.index] = index
         afterStatement = open.statement === true
+        const before = tokens[open.index - 1]
         if (open.functionHead) {
           closedFunctionHead = "("
+        } else if (before?.kind === "ident" && before.value === "case") {
+          closedFunctionHead = "case"
         }
         pos += 1
         continue
@@ -1341,7 +1344,8 @@ function scanInto(
         }
         if (d === 63) {
           if (charAt(pos + 2) === 61) {
-            compoundAssignment(start)
+            pos = assignOp("??", start)
+            continue
           }
           push("??", start, start + 2)
           pos += 2
@@ -1484,7 +1488,8 @@ function scanInto(
           continue
         }
         if (d === 61) {
-          compoundAssignment(start)
+          pos = assignOp(c === 43 ? "+" : "-", start)
+          continue
         }
         push(c === 43 ? "+" : "-", start, start + 1)
         pos += 1
@@ -1493,10 +1498,17 @@ function scanInto(
       case 42: {
         const d = charAt(pos + 1)
         if (d === 42) {
-          disallowed("Exponentiation (**)", start)
+          if (charAt(pos + 2) === 61) {
+            pos = assignOp("**", start)
+          } else {
+            push("**", start, start + 2)
+            pos += 2
+          }
+          continue
         }
         if (d === 61) {
-          compoundAssignment(start)
+          pos = assignOp("*", start)
+          continue
         }
         push("*", start, start + 1)
         pos += 1
@@ -1543,7 +1555,8 @@ function scanInto(
           )
         }
         if (d === 61) {
-          compoundAssignment(start)
+          pos = assignOp("/", start)
+          continue
         }
         push("/", start, start + 1)
         pos += 1
@@ -1551,7 +1564,8 @@ function scanInto(
       }
       case 37:
         if (charAt(pos + 1) === 61) {
-          compoundAssignment(start)
+          pos = assignOp("%", start)
+          continue
         }
         push("%", start, start + 1)
         pos += 1
@@ -1561,7 +1575,8 @@ function scanInto(
         const d = charAt(pos + 1)
         if (d === c) {
           if (charAt(pos + 2) === 61) {
-            compoundAssignment(start)
+            pos = assignOp(c === 38 ? "&&" : "||", start)
+            continue
           }
           push(c === 38 ? "&&" : "||", start, start + 2)
           pos += 2

@@ -872,4 +872,147 @@ describe("differential oracle parity against native JS", () => {
     `
     assertDifferentialParity(src, "math", [[16], [0.5], [1000]])
   })
+
+  it("36. compound assignment, ++ and -- match JS coercion", () => {
+    const src = `
+      export function compound(x: number, s: string, z: unknown) {
+        let a = x
+        a += 2
+        a -= 1
+        a *= 3
+        a /= 2
+        a %= 5
+        a **= 2
+        let b = s
+        b += x
+        b += "!"
+        let c: unknown = s
+        c++
+        let d: unknown = z
+        d ??= "set"
+        let e: unknown = z
+        e ||= 7
+        e &&= "and"
+        let i = x
+        i++
+        ++i
+        i--
+        --i
+        i--
+        return { a, b, c, d, e, i }
+      }
+    `
+    assertDifferentialParity(src, "compound", [
+      [7, "4", null],
+      [-3, "", 0],
+      [0.5, "2.5", "kept"],
+    ])
+  })
+
+  it("37. ** is right-associative and binds tighter than *", () => {
+    const src = `
+      export function pow(x: number) {
+        return [2 ** 3 ** 2, (2 ** 3) ** 2, 2 * x ** 2, (-x) ** 3, x ** -1, x ** 0.5]
+      }
+    `
+    assertDifferentialParity(src, "pow", [[4], [0.25], [9]])
+  })
+
+  it("38. while and for (;;) loops with break and continue match JS", () => {
+    const src = `
+      export function loops(xs: number[], limit: number) {
+        let sum = 0
+        let i = 0
+        while (i < xs.length) {
+          i++
+          if (xs[i - 1] < 0) {
+            continue
+          }
+          if (sum > limit) {
+            break
+          }
+          sum += xs[i - 1]
+        }
+        let pairs: string[] = []
+        for (let a = 0, b = xs.length - 1; a < b; a++, b--) {
+          pairs = [...pairs, xs[a] + ":" + xs[b]]
+        }
+        let n = 0
+        for (;;) {
+          n += 2
+          if (n >= 7) {
+            break
+          }
+        }
+        let k = 10
+        for (k = 0; k < 3; k++) {}
+        return { sum, i, pairs, n, k }
+      }
+    `
+    assertDifferentialParity(src, "loops", [
+      [[1, -2, 3, 4, 5], 5],
+      [[], 0],
+      [[9], 100],
+    ])
+  })
+
+  it("39. closures see one binding per for (let ...) iteration, as in JS", () => {
+    const src = `
+      export function closures(n: number) {
+        let fs: (() => number)[] = []
+        for (let i = 0; i < n; i++) {
+          fs = [...fs, () => i]
+          i += 1
+        }
+        let gs: (() => number)[] = []
+        for (let i = 0, f = () => i; i < 2; i++) {
+          gs = [...gs, f, () => i]
+        }
+        let hs: (() => number)[] = []
+        let j = 0
+        while (j < 3) {
+          const k = j
+          hs = [...hs, () => k + j]
+          j++
+        }
+        return [fs.map((f) => f()), gs.map((g) => g()), hs.map((h) => h())]
+      }
+    `
+    assertDifferentialParity(src, "closures", [[5], [0]])
+  })
+
+  it("40. spread arguments match JS", () => {
+    const src = `
+      function three(a: unknown, b?: unknown, c?: unknown) {
+        return [a, b, c]
+      }
+      export function spread(xs: number[], s: string) {
+        return {
+          max: Math.max(0, ...xs),
+          min: Math.min(0, ...xs, -1),
+          mixed: three(1, ...xs).join("|"),
+          str: three(...s).join("|"),
+          empty: three(...[], 9).join("|"),
+          builtin: Math.max(-1, ...xs.map((x) => x * 2)),
+        }
+      }
+    `
+    assertDifferentialParity(src, "spread", [
+      [[3, 1, 2], "ab"],
+      [[], "😀x"],
+    ])
+  })
+
+  it("41. arrow return types are erased", () => {
+    const src = `
+      type Pair = { a: number; b: string }
+      export function typed(x: number) {
+        const pair = (n: number): Pair => ({ a: n, b: String(n) })
+        const isText = (v: unknown): v is string => typeof v === "string"
+        const list = (n: number): Array<number> => [n, n + 1]
+        return [pair(x), isText("s"), isText(x), list(x)]
+      }
+    `
+    assertDifferentialParity(src, "typed", [[2]])
+  })
 })

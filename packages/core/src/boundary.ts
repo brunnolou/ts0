@@ -1091,6 +1091,15 @@ function marshalHostArgs(
   cache?: ConversionCache,
   jsxIdentity?: JsxImports
 ): Arg[] {
+  // Spread arguments can be long; keep host calls far below engine limits.
+  if (vmArgs.length > 4_096) {
+    throw makeError(
+      "RANGE_ERROR",
+      "A host call takes at most 4,096 arguments.",
+      source,
+      offset
+    )
+  }
   const args: Arg[] = []
   for (const arg of vmArgs) {
     args.push(vmToHostValue(arg, budget, 0, cache, source, offset, jsxIdentity))
