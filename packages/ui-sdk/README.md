@@ -65,9 +65,33 @@ import { Button } from "@/components/ui/button"
 const ui = createUiSdkCatalog({ allow: ["Button"], components: { Button } })
 ```
 
+Use `extendProps` to add props that a host component accepts, such as
+design-system `variant` or `size` props. Added props cannot replace a generated
+prop, and every key must name a part that `allow` selects.
+
+```tsx
+import { prop } from "@ts0/react"
+import { createUiSdkCatalog } from "@ts0/ui-sdk"
+import { Button } from "@/components/ui/button"
+
+const ui = createUiSdkCatalog({
+  allow: ["Button"],
+  components: { Button },
+  extendProps: {
+    Button: { variant: prop.optional(prop.enum(["default", "ghost"])) },
+  },
+})
+```
+
 Use `extra` to add host components or intrinsic tag wrappers by name. Each
 entry supplies a `{ schema, component }` pair. Extra names must be distinct
-from UI SDK parts.
+from the selected UI SDK parts. A part that `allow` excludes can be supplied
+through `extra` with a host schema.
+
+`commands`, `treeLimits`, and `module` pass through to the `@ts0/react` catalog
+as its `commands`, `limits`, and `module`. Guest primitive parts compiled by
+`compileUiSdkView` share them. When you pass a prebuilt `ui` to
+`compileUiSdkView`, set these options on `createUiSdkCatalog` instead.
 
 ## Define a guest primitive
 

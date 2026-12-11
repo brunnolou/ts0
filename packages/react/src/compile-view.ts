@@ -178,6 +178,10 @@ function withHooksHint(error: unknown): unknown {
   return error
 }
 
+// A frame throws this while the view or its paired state export has not
+// arrived yet, so the stream can stay silent until they do.
+const pendingExport = Symbol()
+
 // A streamed frame compiles with the catalog's inert element types only, never
 // with `extraImports`, so a preview never calls the host. `pending` is the
 // element type of an unresolved tag. A frame's view is never returned.
@@ -239,6 +243,10 @@ function compileView<C extends CatalogConfig>(
   }
   const hasInitializer = program.exports.includes("initialState")
   const hasReducer = program.exports.includes("reducer")
+  const hasView = program.exports.includes(exportName)
+  if (frame !== undefined && (hasInitializer !== hasReducer || !hasView)) {
+    throw pendingExport
+  }
   if (hasInitializer !== hasReducer) {
     const missing = hasInitializer ? "reducer" : "initialState"
     throw new Ts0Error(
@@ -246,7 +254,7 @@ function compileView<C extends CatalogConfig>(
       `A stateful view must export "${missing}".`
     )
   }
-  if (!program.exports.includes(exportName)) {
+  if (!hasView) {
     throw new Ts0Error(
       "MISSING_EXPORT",
       `No TSX view named "${exportName}" is exported.`
@@ -623,6 +631,7 @@ export {
   MAX_SUSPENSIONS,
   mountLimit,
   originalRenderError,
+  pendingExport,
   requireStatelessSection,
   renderFailure,
   renderView,

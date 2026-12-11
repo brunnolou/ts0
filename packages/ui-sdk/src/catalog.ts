@@ -1,7 +1,9 @@
 import {
   defineCatalog,
   type CatalogConfig,
+  type CommandSpec,
   type ComponentSchema,
+  type PropShape,
   type ReactRegistry,
 } from "@ts0/react"
 import type { ComponentType } from "react"
@@ -19,13 +21,22 @@ function createUiSdkCatalogConfig(options: UiSdkCatalogOptions = {}) {
       continue
     }
     const selected = catalogParts[name]
-    schemas[name] = selected.schema
+    const added = options.extendProps?.[name]
+    schemas[name] =
+      added === undefined
+        ? selected.schema
+        : extend(name, selected.schema, added)
     components[name] = options.components?.[name] ?? selected.component
+  }
+  for (const name of Object.keys(options.extendProps ?? {})) {
+    if (!Object.hasOwn(schemas, name)) {
+      throw new TypeError(`Cannot extend props of inactive part "${name}".`)
+    }
   }
   for (const [name, { schema, component }] of Object.entries(
     options.extra ?? {}
   )) {
-    if (Object.hasOwn(catalogParts, name)) {
+    if (Object.hasOwn(schemas, name)) {
       throw new TypeError(
         `Extra component "${name}" collides with a UI SDK part.`
       )
@@ -42,12 +53,40 @@ function createUiSdkCatalogConfig(options: UiSdkCatalogOptions = {}) {
     components[name] = component
   }
 
-  const config: CatalogConfig = { components: schemas }
+  const { module, commands, treeLimits } = options
+  const config: CatalogConfig = {
+    components: schemas,
+    ...(module !== undefined && { module }),
+    ...(commands !== undefined && { commands: copyCommands(commands) }),
+    ...(treeLimits !== undefined && { limits: { ...treeLimits } }),
+  }
   const registry: ReactRegistry = Object.freeze(components)
   const behaviors = Object.freeze([
     ...new Set(options.behaviors ?? defaultBehaviors),
   ])
   return { config, components: registry, behaviors }
+}
+
+function extend(
+  name: string,
+  schema: ComponentSchema,
+  added: PropShape
+): ComponentSchema {
+  const props = schema.props ?? {}
+  for (const key of Object.keys(added)) {
+    if (Object.hasOwn(props, key)) {
+      throw new TypeError(`Extended prop "${key}" collides on part "${name}".`)
+    }
+  }
+  return { ...schema, props: { ...props, ...added } }
+}
+
+function copyCommands(commands: Readonly<Record<string, CommandSpec>>) {
+  const copy: Record<string, CommandSpec> = Object.create(null)
+  for (const [name, { payload }] of Object.entries(commands)) {
+    copy[name] = payload === undefined ? {} : { payload: { ...payload } }
+  }
+  return copy
 }
 
 function createUiSdkCatalog(options?: UiSdkCatalogOptions) {

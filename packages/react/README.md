@@ -893,6 +893,10 @@ for await (const event of streamTsxView(chunks, {
   tag is an error again. The stream ends with one `view` event, carrying the
   compiled view and its tree, or one `error` event. That event is
   authoritative.
+- Until the view and, in a stateful program, both `initialState` and
+  `reducer` have arrived, frames stay silent instead of emitting
+  `MISSING_EXPORT`. Other errors in earlier declarations still emit
+  `frame-error`. The final compile still requires every export.
 - A stateful frame renders with the view's initial state once both
   `initialState` and `reducer` have arrived. Write them first. Frames expose
   no view, so mount the final `view` with `Ts0View` for interaction.
@@ -902,6 +906,30 @@ for await (const event of streamTsxView(chunks, {
 
 `declarationPrefixLength` and `compilePreview` from `@ts0/core/source` serve
 the same purpose without React.
+
+#### Growing snapshots
+
+A tool-call parser that streams arguments, such as AI SDK's `useChat`, gives
+the whole `source` so far on each update. `createSnapshotStream` turns those
+snapshots into chunks:
+
+```ts
+const stream = createSnapshotStream()
+const events = streamTsxView(stream.chunks, { catalog, data, signal })
+
+// On each update:
+if (!stream.push(input.source)) {
+  // The text was replaced, not extended: start a new stream.
+}
+// When the tool call finishes:
+stream.end()
+```
+
+- `push` queues only the appended text and returns `true`. A repeated
+  snapshot queues nothing. A snapshot that does not extend the previous text,
+  or any push after the stream finishes, returns `false` and queues nothing.
+- `abort(reason)` fails the next read, so `streamTsxView` ends with
+  `STREAM_ERROR`. Aborting `streamTsxView` ends the adapter too.
 
 ### Server-rendered slots
 

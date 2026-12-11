@@ -2561,6 +2561,15 @@
       "};",
       "ReactNode = react.ReactNode"
     ],
+    "SnapshotStream": [
+      "type",
+      "type SnapshotStream = {",
+      "    readonly chunks: AsyncIterable<string>;",
+      "    push(snapshot: string): boolean;",
+      "    end(): void;",
+      "    abort(reason?: unknown): void;",
+      "};"
+    ],
     "StatefulTsxView": [
       "type",
       "type StatefulTsxView<C extends CatalogConfig> = ViewExports & {",
@@ -2730,6 +2739,10 @@
     "compileTsxView": [
       "value",
       "declare function compileTsxView<C extends CatalogConfig>(source: string, options: CompileTsxOptions<C>): CompiledTsxView<C>;"
+    ],
+    "createSnapshotStream": [
+      "value",
+      "declare function createSnapshotStream(): SnapshotStream;"
     ],
     "defineCatalog": [
       "value",
@@ -2991,14 +3004,21 @@
       "type UiSdkCatalogOptions = {",
       "    readonly allow?: readonly UiSdkComponentName[];",
       "    readonly components?: Partial<Record<UiSdkComponentName, ComponentType<any>>>;",
+      "    readonly extendProps?: Partial<Record<UiSdkComponentName, PropShape>>;",
       "    readonly behaviors?: readonly UiSdkBehaviorName[];",
       "    readonly extra?: Readonly<Record<string, {",
       "        readonly schema: ComponentSchema;",
       "        readonly component: ComponentType<any>;",
       "    }>>;",
+      "    readonly commands?: CatalogConfig[\"commands\"];",
+      "    readonly treeLimits?: TreeLimits;",
+      "    readonly module?: string;",
       "};",
+      "CatalogConfig = @ts0/react.CatalogConfig",
       "ComponentSchema = @ts0/react.ComponentSchema",
-      "ComponentType = react.ComponentType"
+      "ComponentType = react.ComponentType",
+      "PropShape = @ts0/react.PropShape",
+      "TreeLimits = @ts0/react.TreeLimits"
     ],
     "UiSdkComponentName": [
       "type",

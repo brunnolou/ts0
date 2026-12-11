@@ -6,7 +6,13 @@ export {
 } from "./compile-view.js"
 export { renderTree, SectionStream, Ts0View } from "./react-adapter.js"
 export { resolveDashboardSlots } from "./resolver.js"
-export { parseTsxSections, streamTsxSections, streamTsxView } from "./stream.js"
+export {
+  createSnapshotStream,
+  parseTsxSections,
+  streamTsxSections,
+  streamTsxView,
+} from "./stream.js"
+export type { SnapshotStream } from "./stream.js"
 export { CatalogError, TsxSectionError } from "./types.js"
 export type {
   AcceptedSlot,

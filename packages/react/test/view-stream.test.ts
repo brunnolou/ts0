@@ -197,7 +197,7 @@ const padding = "a later declaration"
     expect(await collect([source])).toEqual(events)
   })
 
-  it("reports frames that cannot render until the view arrives", async () => {
+  it("stays silent until the view arrives", async () => {
     const source = `function Panel({ title, children }) {
   return <Card title={title}>{children}</Card>
 }
@@ -206,10 +206,59 @@ export function View(d) {
   return <Panel title="Orders"><Big count={d.orders} /></Panel>
 }
 `
-    expect(await collect([source])).toEqual([
-      "frame-error MISSING_EXPORT",
-      `view ${volume}`,
+    expect(await collect([source])).toEqual([`view ${volume}`])
+  })
+
+  it("stays silent until the state exports and the view arrive", async () => {
+    const source = `export function initialState(d) { return { count: d.orders } }
+const step = 1
+function bump(count) { return count + step }
+export function reducer(state, action) {
+  return action.type === "add" ? { count: bump(state.count) } : state
+}
+export function View(d, state) {
+  return <Stack><Counter count={state.count} /></Stack>
+}
+function Counter({ count }) {
+  const label = "Counter renders the count after the view arrives"
+  return <Big count={count} />
+}
+`
+    const events = await collect([source])
+    expect(events).toEqual([
+      "frame <div><i>…</i></div>",
+      "view <div><b>3</b></div>",
     ])
+    expect(await collect(source.split(""))).toEqual(events)
+  })
+
+  it("still reports errors in declarations before the view", async () => {
+    const padding = "\nconst padding = 0\n".padEnd(80)
+    const cases = {
+      "frame-error DUPLICATE_BINDING": "const a = 1; const a = 2",
+      // The guest exports a value, which is a binding error, not a pending view.
+      "frame-error MISSING_EXPORT": "export const state = 1",
+      "frame-error UNKNOWN_IMPORT": 'import { ping } from "h"',
+      "frame-error SYNTAX_ERROR": "const a = ;",
+    }
+    for (const [event, declaration] of Object.entries(cases)) {
+      const events = await collect([declaration + padding], {
+        extraImports: { h: { ping: () => 1 } },
+      })
+      expect(events[0]).toBe(event)
+    }
+  })
+
+  it("reports a missing view or reducer at the end of the stream", async () => {
+    const helpers = 'function Panel() { return <Card title="x" /> }\n'
+    expect(await collect([helpers.padEnd(200)])).toEqual([
+      "error MISSING_EXPORT",
+    ])
+    const unpaired = `export function initialState() { return 0 }
+export const View = (d, state) => <Big count={state} />
+const padding = "a later declaration"
+`
+    expect(await collect([unpaired])).toEqual(["error MISSING_EXPORT"])
   })
 
   it("is strict again at the end of the stream", async () => {
@@ -332,8 +381,6 @@ function Counter({ count }) { return <Big count={count} /> }
       events.push(event)
     }
     expect(events.map(describeEvent)).toEqual([
-      "frame-error MISSING_EXPORT",
-      "frame-error MISSING_EXPORT",
       "frame <div><i>…</i></div>",
       "view <div><b>3</b></div>",
     ])
