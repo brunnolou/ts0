@@ -854,20 +854,39 @@ function createSession({
       }
     }
 
-    // overlap: two controls covering each other.
-    const controls = shown.filter((target) => target.matches(INTERACTIVE))
+    // The part of a box its clipping and scrolling ancestors let show.
+    function visible(target: Element) {
+      let { left, top, right, bottom } = boxes.get(target)!
+      for (const parent of ancestors(target)) {
+        const style = styleOf(parent)
+        const bounds = boxes.get(parent)!
+        if (style.overflowX !== "visible") {
+          left = Math.max(left, bounds.left)
+          right = Math.min(right, bounds.right)
+        }
+        if (style.overflowY !== "visible") {
+          top = Math.max(top, bounds.top)
+          bottom = Math.min(bottom, bounds.bottom)
+        }
+      }
+      return { left, top, right, bottom }
+    }
+
+    // overlap: two controls covering each other where they show.
+    const controls = shown
+      .filter((target) => target.matches(INTERACTIVE))
+      .map((target) => ({ target, box: visible(target) }))
+      .filter(({ box }) => box.right > box.left && box.bottom > box.top)
     for (let i = 0; i < controls.length; i++) {
       for (let j = i + 1; j < controls.length; j++) {
         if (full()) {
           return { issues, truncated }
         }
-        const a = controls[i]!
-        const b = controls[j]!
+        const { target: a, box: boxA } = controls[i]!
+        const { target: b, box: boxB } = controls[j]!
         if (a.contains(b) || b.contains(a)) {
           continue
         }
-        const boxA = boxes.get(a)!
-        const boxB = boxes.get(b)!
         const overlapX =
           Math.min(boxA.right, boxB.right) - Math.max(boxA.left, boxB.left)
         const overlapY =
