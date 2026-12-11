@@ -1,6 +1,9 @@
 import { createTs0ViewScriptTools } from "@ts0/ai/view-script"
-import type { ViewDocument } from "@ts0/ai/react"
-import type { PreviewAdapter, ViewScriptOutput } from "@ts0/ai/view-script"
+import type {
+  PreviewAdapter,
+  ViewDocument,
+  ViewScriptOutput,
+} from "@ts0/ai/view-script"
 import { catalog } from "./catalog"
 import { storyData, storyFailure } from "./story"
 import type { Story, StoryProposal, StoryResult } from "./story"
