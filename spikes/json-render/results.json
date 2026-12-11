@@ -8,8 +8,8 @@
     "browser": "Chromium 159.0.8154.6"
   },
   "versions": {
-    "@ts0/core": "0.3.0-beta.2",
-    "@ts0/react": "0.3.0-beta.2",
+    "@ts0/core": "0.3.0-beta.3",
+    "@ts0/react": "0.3.0-beta.3",
     "@json-render/core": "0.23.2",
     "@json-render/react": "0.23.2",
     "@a2ui/agent": "0.1.0",
@@ -34,7 +34,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 48731
+          "value": 48789
         },
         {
           "subject": "alternative",
@@ -58,7 +58,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 160849
+          "value": 161029
         },
         {
           "subject": "alternative",
@@ -106,15 +106,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 60.83,
-          "p95": 88.54,
+          "value": 57.58,
+          "p95": 77.04,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 6.88,
-          "p95": 9.79,
+          "value": 7,
+          "p95": 9.04,
           "samples": 2000
         }
       ]
@@ -129,15 +129,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 62.67,
-          "p95": 75.58,
+          "value": 62.29,
+          "p95": 92.58,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 24.71,
-          "p95": 29.79,
+          "value": 23.79,
+          "p95": 36.29,
           "samples": 2000
         }
       ]
@@ -177,20 +177,20 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 80,
-          "p95": 130,
+          "p95": 135,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 40,
-          "p95": 70,
+          "p95": 75,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 160,
+          "value": 165,
           "p95": 270,
           "samples": 240
         }
@@ -206,22 +206,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 85,
-          "p95": 140,
+          "value": 80,
+          "p95": 125,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 35,
-          "p95": 65,
+          "p95": 60,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 100,
-          "p95": 160,
+          "value": 95,
+          "p95": 155,
           "samples": 240
         }
       ]
