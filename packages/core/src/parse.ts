@@ -105,6 +105,9 @@ const DISALLOWED_EXPR_WORDS: ReadonlySet<string> = new Set([
 ])
 
 const NO_ENUMS = "Enums are not supported; use a union of string literals."
+const DYNAMIC_IMPORT =
+  'Dynamic import is not supported; import named values at the top of the file: import { name } from "module".'
+const IMPORT_META = '"import.meta" is not supported.'
 
 /** What to write instead of an unsupported expression keyword. */
 const KEYWORD_REPAIRS: ReadonlyMap<string, string> = new Map([
@@ -962,15 +965,9 @@ class Parser {
 
   private parseImport(): void {
     const importTok = this.cur()
+    this.importExpression(importTok)
     this.pos += 1
     const tok = this.cur()
-    if (tok.kind === "(" || tok.kind === ".") {
-      this.fail(
-        "DISALLOWED_SYNTAX",
-        "Dynamic import and import.meta are not supported.",
-        tok
-      )
-    }
     if (this.isWord(tok, "type")) {
       const next = this.peek(1)
       if (next.kind === "{" || next.kind === "*") {
@@ -2958,9 +2955,23 @@ class Parser {
         tok
       )
     }
+    if (name === "import") {
+      this.importExpression(tok)
+    }
     this.referenceName(tok)
     this.pos += 1
     return this.expr({ kind: "ident", name, offset: tok.start }, 0)
+  }
+
+  /** At `import`, refuses `import(...)` and `import.meta` with a repair. */
+  private importExpression(tok: Token): void {
+    const next = this.peek(1)
+    if (next.kind === "(") {
+      this.fail("DISALLOWED_SYNTAX", DYNAMIC_IMPORT, tok)
+    }
+    if (next.kind === ".") {
+      this.fail("DISALLOWED_SYNTAX", IMPORT_META, tok)
+    }
   }
 
   private parseTemplate(): ParsedExpr {

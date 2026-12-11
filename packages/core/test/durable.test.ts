@@ -715,6 +715,53 @@ it("keeps the sync await diagnostic for the root compiler", () => {
   )
 })
 
+const dynamicImport =
+  'Dynamic import is not supported; import named values at the top of the file: import { name } from "module".'
+
+it.each([
+  [
+    'export async function task() { const m = await import("x"); return m }',
+    dynamicImport,
+  ],
+  [
+    'export async function task() { const m = import("x"); return m }',
+    dynamicImport,
+  ],
+  ['export async function task() { import("x"); return 1 }', dynamicImport],
+  [
+    "export async function task() { return import.meta }",
+    '"import.meta" is not supported.',
+  ],
+])("names the repair for an import expression: %s", (text, message) => {
+  expect(() => prepare(() => 1, text)).toThrow(
+    expect.objectContaining({
+      code: "DISALLOWED_SYNTAX",
+      message,
+      span: { line: 1, column: text.indexOf("import") + 1 },
+    })
+  )
+})
+
+it.each([
+  ['export function f() { const m = import("x"); return m }', dynamicImport],
+  ['import("x")\nexport function f() { return 1 }', dynamicImport],
+  [
+    "import.meta\nexport function f() { return 1 }",
+    '"import.meta" is not supported.',
+  ],
+])(
+  "names the repair for an import expression in the root compiler: %s",
+  (text, message) => {
+    expect(() => compile(text)).toThrow(
+      expect.objectContaining({
+        code: "DISALLOWED_SYNTAX",
+        message,
+        span: { line: 1, column: text.indexOf("import") + 1 },
+      })
+    )
+  }
+)
+
 it.each([
   [
     "export const task = async (x) => { const y = await run(x); return await run(y + 1) }",
