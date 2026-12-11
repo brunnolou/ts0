@@ -128,16 +128,11 @@ function paperCut(error, source) {
     )
   }
   if (code === "DISALLOWED_SYNTAX") {
-    if (message.startsWith("Regular expression literals")) {
+    if (message.startsWith("Regular expressions are not supported")) {
       return "regex literal"
     }
-    if (span && message.startsWith("For let n, use")) {
-      const line = source.split(/\r?\n/)[span.line - 1]
-      return (
-        line
-          ?.slice(span.column - 1)
-          .match(/^(?:[+*/%&|^-]|&&|\|\||\?\?)=/)?.[0] ?? code
-      )
+    if (message.startsWith("for...in")) {
+      return "for...in"
     }
     return message.match(/^"([^"]+)"/)?.[1] ?? code
   }

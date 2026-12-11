@@ -212,6 +212,37 @@ function allowedNames(
   return listed.length === 0 ? "none." : `${listed.join(", ")}.`
 }
 
+// Closest first: case-insensitive equality, then a shared prefix, then edit distance.
+function closestFirst(wanted: string, names: Iterable<string>): string[] {
+  const target = wanted.slice(0, 40).toLowerCase()
+  const rank = (name: string): number => {
+    const lower = name.slice(0, 40).toLowerCase()
+    if (lower === target) {
+      return -2
+    }
+    if (lower.startsWith(target) || target.startsWith(lower)) {
+      return -1
+    }
+    let previous = Array.from({ length: lower.length + 1 }, (_, j) => j)
+    for (let i = 1; i <= target.length; i++) {
+      const row = [i]
+      for (let j = 1; j <= lower.length; j++) {
+        row[j] = Math.min(
+          row[j - 1]! + 1,
+          previous[j]! + 1,
+          previous[j - 1]! + Number(target[i - 1] !== lower[j - 1])
+        )
+      }
+      previous = row
+    }
+    return previous[lower.length]!
+  }
+  return [...names]
+    .map((name) => [rank(name), name] as const)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, name]) => name)
+}
+
 function componentPrefix(component?: string): string {
   return component === undefined ? "" : `<${component}>: `
 }
@@ -1444,7 +1475,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
         if (component === undefined) {
           fail(
             "UNKNOWN_COMPONENT",
-            `Unknown component ${quotedName(type)}. Allowed components: ${allowedNames(components.keys())}`
+            `Unknown component ${quotedName(type)}. Allowed components: ${allowedNames(closestFirst(type, components.keys()))}`
           )
         }
         if (

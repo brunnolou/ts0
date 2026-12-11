@@ -22,11 +22,11 @@
     },
     "@ts0/ui-sdk": {
       "incremental": 23327,
-      "assembled": 74447
+      "assembled": 74622
     },
     "@ts0/react": {
-      "incremental": 16361,
-      "assembled": 61663
+      "incremental": 16537,
+      "assembled": 61835
     },
     "@ts0/dom": {
       "incremental": 8511,
