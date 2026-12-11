@@ -134,42 +134,46 @@ export const View = () => (
   </Article>
 )`
 
-const reactionSource = `import {
+const ratingSource = `import {
   createParts, createRovingFocus, definePrimitive,
 } from "@ts0/ui-sdk/guest"
 
-const choices = ["Like", "Love", "Laugh"]
+const stars = ["1", "2", "3", "4", "5"]
 
-export const reactions = () => definePrimitive({
-  name: "reactions",
-  state: () => ({ active: null }),
+export const rating = () => definePrimitive({
+  name: "star-rating",
+  state: () => ({ value: "1" }),
   api: context => ({
     roving: createRovingFocus(context, {
-      slot: "reaction", orientation: "horizontal",
+      slot: "star", orientation: "both", loop: true, remember: false,
+      preferred: item => item.key === context.store.get().value,
+      claims: (state, item) => item.key === state.value,
     }),
-    toggle: key => context.store.set({
-      active: context.store.get().active === key ? null : key,
-    }),
+    rate: key => context.store.set({ value: key }),
   }),
   slots: slot => ({
-    root: slot({ attrs: () => ({ role: "group", "aria-label": "Reactions" }) }),
-    reaction: slot({
+    root: slot({ attrs: () => ({
+      role: "radiogroup", "aria-label": "Rating",
+    }) }),
+    star: slot({
       props: { value: "string" },
       attrs: (state, { key }) => ({
-        "aria-pressed": String(state.active === key),
+        role: "radio",
+        "aria-label": key === "1" ? "1 star" : key + " stars",
+        "aria-checked": String(state.value === key),
+        "data-filled": Number(key) <= Number(state.value) ? "" : undefined,
       }),
-      press: ({ key, api }) => api.toggle(key),
+      press: ({ key, api }) => api.rate(key),
+      navigate: (moved, { api }) => api.rate(moved.key),
     }),
   }),
 })
 
 export function View() {
-  const Bar = createParts(reactions, { root: "div", reaction: "button" })
-  return <Bar.Root>
-    {choices.map(label => (
-      <Bar.Reaction key={label} value={label}>{label}</Bar.Reaction>
-    ))}
-  </Bar.Root>
+  const Rating = createParts(rating, { root: "div", star: "button" })
+  return <Rating.Root>
+    {stars.map(key => <Rating.Star key={key} value={key}>★</Rating.Star>)}
+  </Rating.Root>
 }`
 
 const domSource = `import { scrollIntoView } from "@ts0/dom/guest"
@@ -214,13 +218,13 @@ const exampleData = [
     title: "Custom UI behaviors in guest code",
     api: "compileUiSdkView() · definePrimitive()",
     description:
-      "Run UI behavior an agent writes in guest code with `@ts0/ui-sdk`. The guest keeps one reaction active at a time and clears it when pressed again. UI SDK moves focus with the arrow keys.",
+      "Run UI behavior an agent writes in guest code with `@ts0/ui-sdk`. In this example, the guest decides how a click or an arrow key changes the rating and which stars to fill. UI SDK handles focus.",
     side: "Frontend",
-    file: "reactions.ts0.tsx",
+    file: "rating.ts0.tsx",
     prompt:
-      "Build a reaction bar with arrow-key navigation. Let only one reaction be active, and press it again to clear it.",
+      "Build a five-star rating. Fill every star up to the selected rating, and let the arrow keys change it.",
     link: { href: "/ui-sdk/", label: "Explore @ts0/ui-sdk" },
-    source: reactionSource,
+    source: ratingSource,
     host: `import { compileUiSdkView } from "@ts0/ui-sdk"
 import { Ts0View } from "@ts0/react"
 

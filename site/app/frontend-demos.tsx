@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react"
 import type { CatalogRegistry } from "@ts0/react"
 import { type LabExample, widgets } from "./examples"
 import { control, panel, panelHeading, Stage, type Run } from "./lab-stage"
+import "./ui-sdk/workbench.css"
 
 const data = {
   orders: 1284,
@@ -212,11 +213,13 @@ function UiSdkDemo({ example }: { example: LabExample }) {
       }}
     >
       <div className={panel}>
-        <h5 className={panelHeading}>Reaction bar</h5>
+        <h5 className={panelHeading}>Star rating</h5>
         <div className="min-w-0 p-4">
-          <div className="reaction-preview min-h-11">{preview}</div>
+          <div className="ui-sdk-preview min-h-11 [&_[role=radio]]:size-11">
+            {preview}
+          </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">
-            Use the arrow keys to move. Press Space or Enter to react.
+            Choose a star or use the arrow keys to change the rating.
           </p>
         </div>
       </div>

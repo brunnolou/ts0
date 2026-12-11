@@ -75,20 +75,6 @@
   }
 }
 
-@utility reaction-preview {
-  & [role="group"] {
-    @apply flex flex-wrap gap-2;
-  }
-
-  & button {
-    @apply min-h-11 cursor-pointer border border-rule bg-paper px-3 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
-  }
-
-  & button[aria-pressed="true"] {
-    @apply border-accent bg-brand text-brand-ink;
-  }
-}
-
 @theme inline {
   --animate-plate-rise: plate-rise 740ms cubic-bezier(0.25, 0.65, 0.35, 1)
     var(--step) backwards;
