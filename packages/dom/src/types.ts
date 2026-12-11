@@ -66,7 +66,8 @@ type TurnKind = "init" | "user-event" | "resize" | "async-result"
 type TurnInput = {
   readonly kind: TurnKind
   readonly allowedIntents?: readonly string[]
-  readonly cancelable?: boolean
+  readonly event?: DomEvent
+  readonly allowDelegatedCancellation?: boolean
   readonly onPreventDefault?: () => void
 }
 

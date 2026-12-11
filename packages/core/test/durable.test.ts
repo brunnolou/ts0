@@ -481,7 +481,7 @@ it("snapshots exact source, export, canonical input, grants, settings, limits, a
   }
   for (const [field, version, code] of [
     [0, 999, "JOURNAL_FORMAT"],
-    [1, 3, "JOURNAL_ENGINE"],
+    [1, 4, "JOURNAL_ENGINE"],
   ] as const) {
     const [header] = JSON.parse(saved.text) as [number[]]
     header[field] = version
@@ -765,7 +765,7 @@ it("keeps the root compiler sync-typed and preserves the runtime diagnostic", ()
   )
 })
 
-it("preserves main's synchronous identity, metrics, receiver, span and error behavior", () => {
+it("keeps synchronous identity, deterministic metrics, receiver, span and error behavior", () => {
   const text =
     'import { echo } from "x"; const row = { n: [1,2], gone: undefined }; export function go(){ return echo(row) }'
   const id = compile("export function id(x){return x}")
@@ -784,7 +784,7 @@ it("preserves main's synchronous identity, metrics, receiver, span and error beh
   const first = program.callWithMetrics("go")
   expect(program.callWithMetrics("go")).toStrictEqual(first)
   expect(first.value).toEqual({ n: [1, 2] })
-  expect(first.metrics).toMatchObject({ fuelUsed: 7, peakMemory: 9 })
+  expect(first.metrics).toMatchObject({ fuelUsed: 7, peakMemory: 11 })
   expect(id.call("id", [first.value])).toBe(first.value)
   expect(Object.isFrozen(first.value)).toBe(true)
   expect(Object.isFrozen((first.value as { n: Data }).n)).toBe(true)
@@ -878,6 +878,29 @@ it("finishes a zero-effect task and does not reopen a terminal run", async () =>
     throw new Error("must not reopen")
   }
   expect(await activate(task, saved, { append })).toStrictEqual(done)
+})
+
+it("meters a shared result tree before encoding the durable receipt", async () => {
+  // A host that copies the result per reference spends 34 units for the two
+  // rows. Charging the tree once refuses the receipt at 43, which the copy
+  // alone would admit.
+  const task = compileAsync(
+    `export async function task() {
+    const row = ["0123456789abcdef"]
+    return [row, row]
+  }`,
+    { limits: { maxMemory: 43 } }
+  )
+  const saved = store(createRun(task, "task", [], owner))
+  await expect(activate(task, saved)).resolves.toMatchObject({
+    status: "failed",
+    terminal: true,
+    error: { code: "MEMORY_LIMIT" },
+  })
+  expect((saved.records[1] as unknown[]).slice(0, 2)).toEqual([
+    "failed",
+    "MEMORY_LIMIT",
+  ])
 })
 
 it("fences stale append positions and keeps the accepted effect from being reissued", async () => {
@@ -1172,6 +1195,35 @@ describe("compact journal capacity", () => {
     })
     expect(byteLength(live.saved.text)).toBe(journalCap)
     expect(live.calls()).toBe(count)
+    const formatted = JSON.stringify(live.saved.records, null, 2)
+    expect(byteLength(formatted)).toBeGreaterThan(journalCap)
+    for (const journal of [live.saved.text + "\n", formatted]) {
+      await expect(
+        activate(live.task, live.saved, { journal })
+      ).rejects.toMatchObject({
+        code: "JOURNAL_LIMIT",
+      })
+      expect(live.saved.records).toHaveLength(count + 2)
+    }
+    await expect(activate(live.task, live.saved)).resolves.toStrictEqual(
+      expected
+    )
+    expect(live.calls()).toBe(count)
+
+    const closing = fixture(padding)
+    await cut(closing, count)
+    const formattedPrefix = JSON.stringify(closing.saved.records, null, 2)
+    expect(byteLength(formattedPrefix)).toBeGreaterThan(journalCap)
+    await expect(
+      activate(closing.task, closing.saved, { journal: formattedPrefix })
+    ).rejects.toMatchObject({
+      code: "JOURNAL_LIMIT",
+    })
+    expect(closing.saved.records).toHaveLength(count + 1)
+    await expect(activate(closing.task, closing.saved)).resolves.toStrictEqual(
+      expected
+    )
+    expect(closing.saved.text).toBe(live.saved.text)
 
     const resumed = fixture(padding)
     await cut(resumed, count / 2)

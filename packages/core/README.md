@@ -175,7 +175,11 @@ reference survives a call. Use the [guest reference](../../docs/guest-reference.
 when authoring guest code. The meter reports successful calls in engine units.
 The memory charge depends on guest execution and boundary values, with a one-unit
 conversion charge for reusable engine-produced arguments and import replies.
-Host callback time and host heap are outside the meter.
+A synchronous container result also charges its full tree size, counting each
+shared reference, and keeps that sharing in the host value. An async task result
+and an effect reply cross by value, so a repeated reference arrives as a separate
+copy. Either way the tree charge can reduce the size of results a call can
+return. Host callback time and host heap are outside the meter.
 
 ## Source tools
 
@@ -276,7 +280,7 @@ The runner requires authoritative, correctly keyed history. Equivalent resume be
 
 A committed terminal receipt closes the run. `terminal: false` covers an effect throw or rejection, an activation abort, and failed or refused journal storage, including an unknown commit outcome. Reload authoritative history before retrying or reconciling. Effects may run again if their reply was never committed. Deduplicate writes at their destination using the effect key. The host owns the journal, current authorization, exclusive ownership, and decisions about when to wake, abandon, or retry.
 
-The runner accepts up to 8 MiB of UTF-8 journal text. It charges the compact encoding against a separate 8 MiB run budget and reserves room for a terminal failure. Use compact JSON in storage. The direct ESM entries share the same execution guard: a root import cannot start a task or a run, while an effect may call any program. The [approval example](../../examples/durable-approval) shows a file-backed adapter and restart tests.
+The runner accepts up to 8 MiB of UTF-8 journal text. It charges the compact encoding against a separate 8 MiB run budget and reserves room for a terminal failure. An over-limit read appends nothing. Reload the same history as compact JSON to resume or read its existing receipt. The direct ESM entries share the same execution guard: a root import cannot start a task or a run, while an effect may call any program. The [approval example](../../examples/durable-approval) shows a file-backed adapter and restart tests.
 
 <!-- consumer: core-durable.ts -->
 

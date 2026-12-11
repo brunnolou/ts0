@@ -58,7 +58,7 @@ async function hostedChat(request: Request) {
   if (
     request.headers.get("content-type")?.split(";", 1)[0].toLowerCase() !==
       "application/json" ||
-    (origin && origin !== new URL(request.url).origin)
+    origin !== new URL(request.url).origin
   ) {
     return new Response("Expected a same-origin JSON request.", {
       status: 403,

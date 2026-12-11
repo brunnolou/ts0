@@ -71,9 +71,10 @@ describe("Story Studio", () => {
     expect(metrics.fuelUsed).toBeLessThan(metrics.maxFuel)
     expect(metrics.peakMemory).toBeGreaterThan(0)
     expect(metrics.maxMemory).toBe(65_536)
+    // The full returned tree is part of the call's peak memory.
     expect(
       Math.round((100 * metrics.peakMemory) / metrics.maxMemory)
-    ).toBeLessThanOrEqual(63)
+    ).toBeLessThanOrEqual(79)
   })
 
   it("renders additional UI SDK families alongside the seed report", async () => {

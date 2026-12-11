@@ -11,6 +11,7 @@ const REACT_SRC_DIR = resolve(rootDir, "packages/react/src")
 const AI_SRC_DIR = resolve(rootDir, "packages/ai/src")
 const STYLE_SRC_DIR = resolve(rootDir, "packages/style/src")
 const UI_SDK_SRC_DIR = resolve(rootDir, "packages/ui-sdk/src")
+const TS0_SRC_DIR = resolve(rootDir, "packages/ts0/src")
 
 const ALLOWED_CORE_IMPORTS = {
   "errors.ts": new Set(),
@@ -145,6 +146,10 @@ const ALLOWED_STYLE_IMPORTS = {
   "values.ts": new Set(),
   "style.ts": new Set(["style-properties.ts", "values.ts"]),
   "index.ts": new Set(["style.ts", "values.ts"]),
+}
+
+const TS0_IMPORTS = {
+  "index.ts": new Set(),
 }
 
 const ALLOWED_AI_IMPORTS = {
@@ -285,6 +290,9 @@ function externalPolicy(pkgLabel, file, spec) {
       ? AI_EXTERNALS[file][spec]
       : undefined
   }
+  if (pkgLabel === "ts0" && spec === "@ts0/core") {
+    return "runtime"
+  }
   if (pkgLabel === "@ts0/react" && spec === "@ts0/core/source") {
     return file === "compile-view.ts" ? "runtime" : undefined
   }
@@ -329,6 +337,8 @@ const BROWSER_GLOBALS = new Set([
   "getComputedStyle",
 ])
 
+const ambientGlobals = new Set(["globalThis", "process", "fetch", "require"])
+
 function isTypeOnlyImport(decl) {
   const clause = decl.importClause
   if (!clause) {
@@ -370,22 +380,11 @@ function checkCommonAstNode(node, pkgLabel, file, errors) {
     errors.push(`${pkgLabel}/${file}: dynamic import() is forbidden`)
   }
 
-  if (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    (node.expression.text === "eval" || node.expression.text === "Function")
-  ) {
-    errors.push(
-      `${pkgLabel}/${file}: call to ${node.expression.text}() is forbidden`
-    )
-  }
-
-  if (
-    ts.isNewExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === "Function"
-  ) {
-    errors.push(`${pkgLabel}/${file}: new Function() is forbidden`)
+  const access = propertyName(node)
+  const name =
+    ts.isIdentifier(node) && isNonTypeIdentifierRef(node) ? node.text : access
+  if (name === "eval" || name === "Function") {
+    errors.push(`${pkgLabel}/${file}: forbidden runtime reference "${name}"`)
   }
 
   if (ts.isIdentifier(node) && node.text === "meriyah") {
@@ -402,6 +401,42 @@ function checkCommonAstNode(node, pkgLabel, file, errors) {
   }
 }
 
+function propertyName(node) {
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text
+  }
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  ) {
+    return node.argumentExpression.text
+  }
+}
+
+function isDeclarationName(node) {
+  const parent = node.parent
+  if (!parent || parent.name !== node) {
+    return false
+  }
+  return (
+    ts.isPropertySignature(parent) ||
+    ts.isPropertyDeclaration(parent) ||
+    ts.isMethodSignature(parent) ||
+    ts.isMethodDeclaration(parent) ||
+    ts.isGetAccessorDeclaration(parent) ||
+    ts.isSetAccessorDeclaration(parent) ||
+    ts.isPropertyAssignment(parent) ||
+    ts.isVariableDeclaration(parent) ||
+    ts.isParameter(parent) ||
+    ts.isInterfaceDeclaration(parent) ||
+    ts.isTypeAliasDeclaration(parent) ||
+    ts.isEnumMember(parent) ||
+    ts.isBindingElement(parent) ||
+    ts.isImportSpecifier(parent) ||
+    ts.isExportSpecifier(parent)
+  )
+}
+
 function isNonTypeIdentifierRef(node) {
   const parent = node.parent
   if (!parent) {
@@ -410,12 +445,11 @@ function isNonTypeIdentifierRef(node) {
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
     return false
   }
-  if (ts.isPropertyAssignment(parent) && parent.name === node) {
-    return false
-  }
   if (
     ts.isTypeReferenceNode(parent) ||
-    ts.isExpressionWithTypeArguments(parent)
+    ts.isTypeQueryNode(parent) ||
+    ts.isExpressionWithTypeArguments(parent) ||
+    isDeclarationName(node)
   ) {
     return false
   }
@@ -453,11 +487,7 @@ function checkTopLevelDomAccess(sf, pkgLabel, file, errors) {
       ts.isIdentifier(node.expression) &&
       ["globalThis", "self", "global"].includes(node.expression.text)
     ) {
-      const property = ts.isPropertyAccessExpression(node)
-        ? node.name.text
-        : ts.isStringLiteralLike(node.argumentExpression)
-          ? node.argumentExpression.text
-          : undefined
+      const property = propertyName(node)
       if (property && BROWSER_GLOBALS.has(property)) {
         errors.push(
           `${pkgLabel}/${file}: top-level browser global "${property}" breaks SSR/edge safety`
@@ -520,13 +550,21 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
 
       if (
         (pkgLabel === "@ts0/react" || sealed) &&
-        ((ts.isIdentifier(node) &&
-          (node.text === "eval" || node.text === "Function")) ||
-          (ts.isStringLiteralLike(node) &&
-            ["eval", "Function", "esbuild", "zod"].includes(node.text)))
+        ts.isStringLiteralLike(node) &&
+        ["eval", "Function", "esbuild", "zod"].includes(node.text)
       ) {
         errors.push(
           `${pkgLabel}/${file}: forbidden runtime reference "${node.text}"`
+        )
+      }
+
+      if (
+        ts.isIdentifier(node) &&
+        ambientGlobals.has(node.text) &&
+        isNonTypeIdentifierRef(node)
+      ) {
+        errors.push(
+          `${pkgLabel}/${file}: ambient global "${node.text}" is forbidden`
         )
       }
 
@@ -539,7 +577,6 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
       }
 
       if (
-        sealed &&
         ts.isImportTypeNode(node) &&
         ts.isLiteralTypeNode(node.argument) &&
         ts.isStringLiteral(node.argument.literal)
@@ -617,11 +654,7 @@ function checkCoreBoundaryAccess(node, file, errors) {
     ts.isIdentifier(node.expression)
   ) {
     const obj = node.expression.text
-    const prop = ts.isPropertyAccessExpression(node)
-      ? node.name.text
-      : ts.isStringLiteralLike(node.argumentExpression)
-        ? node.argumentExpression.text
-        : undefined
+    const prop = propertyName(node)
     if (obj === "JSON" && prop === "parse" && file !== "journal-io.ts") {
       errors.push(`@ts0/core/${file}: JSON.parse belongs in journal-io.ts`)
     }
@@ -678,8 +711,15 @@ const uiSdkRes = checkPackage({
   allowedImports: UI_SDK_IMPORTS,
 })
 
+const ts0Res = checkPackage({
+  pkgLabel: "ts0",
+  srcDir: TS0_SRC_DIR,
+  allowedImports: TS0_IMPORTS,
+})
+
 const allErrors = [
   ...aiRes.errors,
+  ...ts0Res.errors,
   ...coreRes.errors,
   ...domRes.errors,
   ...reactRes.errors,
@@ -695,5 +735,5 @@ if (allErrors.length > 0) {
 }
 
 console.log(
-  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, ${aiRes.count} @ts0/ai, and ${uiSdkRes.count} @ts0/ui-sdk source files via TS AST.`
+  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, ${aiRes.count} @ts0/ai, ${uiSdkRes.count} @ts0/ui-sdk, and ${ts0Res.count} ts0 source files via TS AST.`
 )

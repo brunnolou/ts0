@@ -284,26 +284,57 @@ describe("@ts0/dom policy validation", () => {
     expectDomError(() => validateView(withGetter, policy), "INVALID_VIEW")
   })
 
+  it("bounds and escapes names in view messages and preserves the structured path", () => {
+    const policy: DomPolicy<Data, Data> = {
+      slots: { root: {} },
+      validateState: (value) => value as Data,
+      validateEffect: (value) => value as Data,
+    }
+    const name = "label\n\r\x85\u2028\u2029" + "x".repeat(200)
+    for (const view of [
+      { [name]: {} },
+      { root: { attrs: { [name]: true } } },
+      { root: { vars: { [name]: 1 } } },
+    ]) {
+      const error = expectDomError(
+        () => validateView(view, policy),
+        "INVALID_PATCH"
+      )
+      expect(error.message).toContain("…")
+      expect(error.message).not.toContain("x".repeat(64))
+      expect(error.message).not.toMatch(/[\n\r\x85\u2028\u2029]/)
+      expect(error.path?.at(-1)).toBe(name)
+    }
+  })
+
   it("normalizes events per type, derives isSelf strictly, and protects non-input values", () => {
     const divNode = { tagName: "DIV", value: "secret" }
     const inputNode = { tagName: "INPUT", value: "typed query" }
 
-    // Absent target does NOT claim isSelf=true; key/clientX/value gated by event kind
-    const keyEv = normalizeDomEvent(
-      {
-        type: "keydown",
-        key: "ArrowDown",
-        shiftKey: true,
-        clientX: 999,
-        value: "leak",
-        cancelable: true,
-      },
-      { boundNode: divNode }
-    )
-    expect(keyEv).toEqual({
+    const child = {}
+    const region = {
+      ...divNode,
+      contains: (target: unknown) => target === child,
+    }
+    const keyEvent = {
       type: "keydown",
       key: "ArrowDown",
       shiftKey: true,
+      ctrlKey: true,
+      metaKey: true,
+      altKey: true,
+      clientX: 999,
+      cancelable: true,
+    }
+    const pointerEvent = {
+      ...keyEvent,
+      type: "pointerdown",
+      button: 1,
+      clientY: 23,
+    }
+    const blankPayload = {
+      key: "",
+      shiftKey: false,
       ctrlKey: false,
       metaKey: false,
       altKey: false,
@@ -313,6 +344,40 @@ describe("@ts0/dom policy validation", () => {
       value: "",
       isSelf: false,
       cancelable: true,
+    }
+    expect(normalizeDomEvent(keyEvent, { boundNode: region })).toEqual({
+      ...blankPayload,
+      type: "keydown",
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, target: inputNode },
+        { boundNode: region }
+      )
+    ).toEqual({
+      ...blankPayload,
+      type: "pointerdown",
+    })
+    expect(
+      normalizeDomEvent({ ...keyEvent, target: child }, { boundNode: region })
+    ).toMatchObject({
+      key: "ArrowDown",
+      shiftKey: true,
+      clientX: 0,
+      isSelf: false,
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, target: child },
+        { boundNode: region }
+      )
+    ).toMatchObject({
+      key: "",
+      button: 1,
+      clientX: 999,
+      clientY: 23,
+      ctrlKey: true,
+      isSelf: false,
     })
 
     // Self match from target === boundNode, and value read from bound INPUT only on input/change
@@ -337,6 +402,108 @@ describe("@ts0/dom policy validation", () => {
         { selfRef: "search", allowValue: true }
       )
     ).toMatchObject({ isSelf: true, value: "hello" })
+
+    // A headless delegation keeps its payload: selfRef only decides isSelf.
+    expect(
+      normalizeDomEvent(
+        { ...keyEvent, targetRef: "card:t2" },
+        {
+          selfRef: "card:t1",
+        }
+      )
+    ).toMatchObject({
+      key: "ArrowDown",
+      ctrlKey: true,
+      metaKey: true,
+      altKey: true,
+      isSelf: false,
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, targetRef: "card:t2" },
+        {
+          selfRef: "card:t1",
+        }
+      )
+    ).toMatchObject({
+      button: 1,
+      clientX: 999,
+      clientY: 23,
+      isSelf: false,
+    })
+    // An unbound projection keeps the payload its event type carries.
+    expect(normalizeDomEvent(keyEvent).key).toBe("ArrowDown")
+
+    // A value snapshot is self-only: a descendant input and a ref mismatch stay empty.
+    const descendantInput = { ...inputNode, tagName: "INPUT" }
+    const outerRegion = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === descendantInput,
+    }
+    expect(
+      normalizeDomEvent(
+        {
+          type: "input",
+          target: descendantInput,
+          value: "s3cret!",
+          cancelable: false,
+        },
+        { boundNode: outerRegion, allowValue: true }
+      )
+    ).toMatchObject({ isSelf: false, value: "" })
+    expect(
+      normalizeDomEvent(
+        { type: "input", targetRef: "card:t2", value: "s3cret!" },
+        { selfRef: "card:t1", allowValue: true }
+      )
+    ).toMatchObject({ isSelf: false, value: "" })
+  })
+
+  it("keeps form field characters self-only while descendants keep shortcuts", () => {
+    const password = { tagName: "INPUT", value: "s3cret!" }
+    const region = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === password,
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "s", target: password, cancelable: true },
+        { boundNode: region }
+      )
+    ).toMatchObject({ key: "", isSelf: false })
+    const row = { tagName: "BUTTON" }
+    const rowRegion = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === row,
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "ArrowDown", target: row, cancelable: true },
+        { boundNode: rowRegion }
+      )
+    ).toMatchObject({ key: "ArrowDown", isSelf: false })
+    // A headless projection carries no element, so it keeps its key.
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "s", targetRef: "card:t2" },
+        { selfRef: "card:t1" }
+      ).key
+    ).toBe("s")
+  })
+
+  it("treats a throwing containment getter as an outside target", () => {
+    const guarded = {
+      tagName: "DIV",
+      get contains() {
+        throw new Error("host getter")
+      },
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "ArrowDown", target: {} },
+        { boundNode: guarded }
+      )
+    ).toMatchObject({ key: "", isSelf: false })
   })
 
   it("enforces CSS variable bounds after integer rounding and when schema min/max are fractional", () => {

@@ -23,7 +23,7 @@ Core requests an array of **all** own keys before checking the record's width. T
 
 **Host condition.** Ordinary decoded records suffice. Operational impact depends on the maximum size the host accepts from callers or returns from an import. **Fix.** Cap request and reply sizes during ingestion, before constructing the decoded object. Publish that prerequisite for the object API. Preserve symbol and accessor rejection. Where the library owns the decoder, enforce member and byte limits during decoding.
 
-Evidence: `packages/core/src/boundary.ts:549`, `packages/core/src/boundary.ts:914`, `packages/react/src/catalog.ts:196`, `packages/style/src/style.ts:151`, `packages/dom/src/policy.ts:75`, `packages/dom/src/policy.ts:621`.
+Evidence: `packages/core/src/boundary.ts:691`, `packages/core/src/boundary.ts:991`, `packages/react/src/catalog.ts:196`, `packages/style/src/style.ts:151`, `packages/dom/src/policy.ts:75`, `packages/dom/src/policy.ts:621`.
 
 ### Medium 2 — Host error text enters the generator's repair feedback
 
@@ -55,7 +55,7 @@ for (const n of [4, 16, 64]) {
 
 **Host condition.** No host mistake is required for the discrepancy. Its security impact depends on using fuel to limit CPU independently of memory. **Fix.** Charge a predictable unit of fuel per batch of fresh entries before walking them. Preserve the documented constant-cost path for eligible frozen outputs.
 
-Evidence: `packages/core/src/boundary.ts:505`, `packages/core/src/boundary.ts:519`, `packages/core/src/value.ts:248`, `packages/core/src/value.ts:260`.
+Evidence: `packages/core/src/boundary.ts:647`, `packages/core/src/boundary.ts:662`, `packages/core/src/value.ts:244`, `packages/core/src/value.ts:261`.
 
 ### Low 2 — Story Studio's development chat spends the server's model budget without caller authentication
 
@@ -90,7 +90,7 @@ Evidence: `packages/core/src/intrinsics.ts:163`, `packages/core/src/intrinsics.t
 
 Tests ran against a temporary archive of the reviewed commit with the frozen lockfile. The build, import-layer check, typecheck, packed consumer check, and site smoke test passed. The Node-side suites passed **1,180 tests** across the libraries and examples. A first run overlapped with the packaging check rebuilding core and failed to import a transiently missing build artifact. The complete rerun passed after packaging finished. The browser core suites passed **1,842 test executions** across Chromium, Firefox, and WebKit. Each also passed strict-CSP comparisons for 23 synchronous calls and three async/durable cases, and the URL app smoke test. The registry audit reported zero advisories across 330 dependencies at review time.
 
-- **Resource accounting.** The compiler has separate source, token, node, and depth caps. Compile latency, peak RSS under contention, and time to recover a terminated tenant need measurements on the intended hosts. Numeric record-key sorting and temporary egress entries merit instrumentation. The native sort and intermediate entry list are visible at `packages/core/src/value.ts:327` and `packages/core/src/boundary.ts:725`.
+- **Resource accounting.** The compiler has separate source, token, node, and depth caps. Compile latency, peak RSS under contention, and time to recover a terminated tenant need measurements on the intended hosts. A later measurement at `8b279a1` attributed 63 ms of an 84 ms conversion for a 60,000-key record to numeric key sorting. Temporary egress entries still merit instrumentation. The native sort and intermediate entry list are visible at `packages/core/src/value.ts:332` and `packages/core/src/boundary.ts:869`.
 - **URL app allocations.** The outer shell sends the fragment to the frame before the child applies its length checks. The Tailwind adapter caps candidates before compilation and checks generated CSS length after compilation. Apply the cheap fragment-length check on both sides and measure native allocations on accepted stylesheets. Neither a browser stall nor excess heap consumption was established. See `examples/url-app/src/main.ts:28` and `examples/url-app/src/guest-tailwind.ts:107`.
 - **Seed provenance.** The live React seed path associates a compiled view with source and catalog identity. Reuse compares catalog identity while a mounted slot also has import grants and compile limits. Hosts may reuse a catalog across principals. Verify policy identity before reusing compiled seeds across those scopes. Cross-principal invocation was not established. See `packages/react/src/compile-view.ts:125`, `packages/react/src/react-adapter.ts:405`, and `packages/react/src/react-adapter.ts:546`.
 - **Trusted integration surfaces.** Direct `renderTree` requires a previously admitted tree. Its public parameter is structurally typed. Durable journals require an authoritative host store. The review did not exercise forged host handles, mutated host prototypes, or live JavaScript Proxies. Those fall outside the documented decoded-data contract.

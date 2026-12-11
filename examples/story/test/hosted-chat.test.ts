@@ -119,6 +119,14 @@ it("rejects remote image URLs before reserving quota", async () => {
   expect(get).not.toHaveBeenCalled()
 })
 
+it("rejects a JSON request without Origin before reserving quota", async () => {
+  const request = chatRequest({ messages: [message] })
+  request.headers.delete("Origin")
+  expect((await hostedChat(request)).status).toBe(403)
+  expect(get).not.toHaveBeenCalled()
+  expect(put).not.toHaveBeenCalled()
+})
+
 it("requires the model key and quota store and only admits same-origin JSON", async () => {
   expect(await (await hostedChat(new Request(url))).json()).toEqual({
     enabled: true,

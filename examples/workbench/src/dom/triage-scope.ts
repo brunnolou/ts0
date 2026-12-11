@@ -263,10 +263,10 @@ function createTriageScope<Node>(driver: DomDriver<Node>, pane: Node) {
     if (driverError) {
       throw driverError
     }
-    const { kind, allowedIntents, cancelable } = input
+    const { kind, allowedIntents, event, allowDelegatedCancellation } = input
     const { state, effects, view, commands, prevented } = revision
     return {
-      input: { kind, allowedIntents, cancelable },
+      input: { kind, allowedIntents, event, allowDelegatedCancellation },
       data,
       snapshot: {
         state,
@@ -347,7 +347,9 @@ function makeTurn(
       : []
   return {
     kind: "user-event",
-    cancelable: event.cancelable,
+    event,
+    // The listener has already restricted events to the pane and its cards.
+    allowDelegatedCancellation: true,
     allowedIntents,
     onPreventDefault: preventDefault,
   }

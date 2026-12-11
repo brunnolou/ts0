@@ -19,6 +19,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format
       - run: pnpm lint:imports
+      - run: pnpm --filter @ts0/style style:sync
+      - run: git diff --exit-code -- packages/style/src/style-properties.ts
       - run: pnpm check:ui-sdk-parity
       - run: pnpm typecheck
       - run: pnpm build

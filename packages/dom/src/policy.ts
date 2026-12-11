@@ -124,11 +124,20 @@ function assertSafeKeys(
     if (desc !== undefined && !Object.hasOwn(desc, "value")) {
       throw new DomError(
         code,
-        `${label} field ${JSON.stringify(key)} must be a data property.`,
+        `${label} field ${quotedName(key)} must be a data property.`,
         { ...location, path: [...(location?.path ?? []), key] }
       )
     }
   }
+}
+
+function quotedName(name: string): string {
+  const clipped = name.slice(0, 64)
+  const escaped = JSON.stringify(clipped).replace(
+    /[\x7f-\x9f\u2028\u2029]/g,
+    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0")
+  )
+  return name.length > 64 ? escaped + "…" : escaped
 }
 
 function viewLocation(slot?: SlotRef, ...fields: string[]): DomErrorLocation {
@@ -154,9 +163,7 @@ function allowedValues(values: Iterable<string>): string {
     if (display.length === 10) {
       return `${display.join(", ")}, …`
     }
-    display.push(
-      JSON.stringify(value.length > 80 ? `${value.slice(0, 80)}…` : value)
-    )
+    display.push(quotedName(value))
   }
   return display.join(", ") || "none"
 }
@@ -185,7 +192,7 @@ function validateAttrSpec(
     if (!acceptsFreeString(name) && !isForbiddenAttrName(name)) {
       failView(
         "INVALID_INPUT",
-        `Attribute "${name}" cannot take a free string. Declare an enum of the values the host allows.`,
+        `Attribute ${quotedName(name)} cannot take a free string. Declare an enum of the values the host allows.`,
         slot,
         "attrs",
         name
@@ -199,7 +206,7 @@ function validateAttrSpec(
   const spec = assertSafeRecord(
     value,
     "INVALID_INPUT",
-    `Schema for attribute "${name}"`,
+    `Schema for attribute ${quotedName(name)}`,
     viewLocation(slot, "attrs", name)
   )
   if (Object.hasOwn(spec, "enum")) {
@@ -211,7 +218,7 @@ function validateAttrSpec(
     ) {
       failView(
         "INVALID_INPUT",
-        `Attribute "${name}" schema enum must be a non-empty array of strings.`,
+        `Attribute ${quotedName(name)} schema enum must be a non-empty array of strings.`,
         slot,
         "attrs",
         name
@@ -223,7 +230,7 @@ function validateAttrSpec(
         if (typeof entry?.value !== "string") {
           failView(
             "INVALID_INPUT",
-            `Attribute "${name}" schema enum must contain only strings.`,
+            `Attribute ${quotedName(name)} schema enum must contain only strings.`,
             slot,
             "attrs",
             name
@@ -247,7 +254,7 @@ function validateAttrSpec(
   ) {
     failView(
       "INVALID_INPUT",
-      `Attribute "${name}" schema must use string, boolean, number, tabindex, an enum, or finite ordered numeric bounds.`,
+      `Attribute ${quotedName(name)} schema must use string, boolean, number, tabindex, an enum, or finite ordered numeric bounds.`,
       slot,
       "attrs",
       name
@@ -269,7 +276,7 @@ function checkAttrConstraint(
     if (typeof value !== "string" || !spec.enum.includes(value)) {
       failView(
         "INVALID_PATCH",
-        `Attribute "${attr}" on slot "${slot}" must be one of ${allowedValues(spec.enum)}.`,
+        `Attribute ${quotedName(attr)} on slot ${quotedName(slot)} must be one of ${allowedValues(spec.enum)}.`,
         slot,
         "attrs",
         attr
@@ -284,7 +291,7 @@ function checkAttrConstraint(
   ) {
     failView(
       "INVALID_PATCH",
-      `Attribute "${attr}" on slot "${slot}" must be ${spec.integer ? "an integer" : "a number"} from ${spec.min} to ${spec.max}.`,
+      `Attribute ${quotedName(attr)} on slot ${quotedName(slot)} must be ${spec.integer ? "an integer" : "a number"} from ${spec.min} to ${spec.max}.`,
       slot,
       "attrs",
       attr
@@ -329,7 +336,7 @@ function formatCssVarValue(
   if (typeof raw !== "number" || !Number.isFinite(raw)) {
     failView(
       "INVALID_PATCH",
-      `CSS var "${name}" value must be a finite number.`,
+      `CSS var ${quotedName(name)} value must be a finite number.`,
       slot,
       "vars",
       name
@@ -342,7 +349,7 @@ function formatCssVarValue(
   ) {
     failView(
       "INVALID_INPUT",
-      `CSS var "${name}" schema bounds must be finite and ordered.`,
+      `CSS var ${quotedName(name)} schema bounds must be finite and ordered.`,
       slot,
       "vars",
       name
@@ -355,7 +362,7 @@ function formatCssVarValue(
     if (minInt > maxInt) {
       failView(
         "INVALID_INPUT",
-        `CSS var "${name}" integer bounds [${spec.min}, ${spec.max}] contain no valid integer.`,
+        `CSS var ${quotedName(name)} integer bounds [${spec.min}, ${spec.max}] contain no valid integer.`,
         slot,
         "vars",
         name
@@ -368,7 +375,7 @@ function formatCssVarValue(
       if (num < spec.min || num > spec.max) {
         failView(
           "INVALID_PATCH",
-          `CSS var "${name}" value ${num} is outside [${spec.min}, ${spec.max}].`,
+          `CSS var ${quotedName(name)} value ${num} is outside [${spec.min}, ${spec.max}].`,
           slot,
           "vars",
           name
@@ -378,7 +385,7 @@ function formatCssVarValue(
       if (num < spec.min || num > spec.max) {
         failView(
           "INVALID_PATCH",
-          `CSS var "${name}" rounded value ${num} is outside [${spec.min}, ${spec.max}].`,
+          `CSS var ${quotedName(name)} rounded value ${num} is outside [${spec.min}, ${spec.max}].`,
           slot,
           "vars",
           name
@@ -391,7 +398,7 @@ function formatCssVarValue(
     } else {
       failView(
         "INVALID_PATCH",
-        `CSS var "${name}" value ${num} is outside [${spec.min}, ${spec.max}].`,
+        `CSS var ${quotedName(name)} value ${num} is outside [${spec.min}, ${spec.max}].`,
         slot,
         "vars",
         name
@@ -424,7 +431,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
   if (!schema) {
     failView(
       "INVALID_PATCH",
-      `Slot "${ref}" is not permitted by policy. Allowed slots are ${allowedValues(Object.keys(policy.slots))}.`,
+      `Slot ${quotedName(ref)} is not permitted by policy. Allowed slots are ${allowedValues(Object.keys(policy.slots))}.`,
       ref
     )
   }
@@ -432,7 +439,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
   const patchObj = assertSafeRecord(
     rawPatch,
     "INVALID_PATCH",
-    `Patch for "${ref}"`,
+    `Patch for ${quotedName(ref)}`,
     viewLocation(ref)
   )
   const allowedAttrs = new Map<string, AttrSpec>()
@@ -440,7 +447,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     const attrSpecs = assertSafeRecord(
       schema.attrs,
       "INVALID_INPUT",
-      `Attribute schema for "${ref}"`,
+      `Attribute schema for ${quotedName(ref)}`,
       viewLocation(ref, "attrs")
     )
     for (const [name, spec] of Object.entries(attrSpecs)) {
@@ -467,7 +474,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     if (k !== "attrs" && k !== "vars" && k !== "text") {
       failView(
         "INVALID_PATCH",
-        `Unsupported patch section "${k}" for slot "${ref}". Allowed sections are attrs, vars, and text.`,
+        `Unsupported patch section ${quotedName(k)} for slot ${quotedName(ref)}. Allowed sections are attrs, vars, and text.`,
         ref,
         k
       )
@@ -478,7 +485,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     const rawAttrs = assertSafeRecord(
       patchObj.attrs,
       "INVALID_PATCH",
-      `attrs for "${ref}"`,
+      `attrs for ${quotedName(ref)}`,
       viewLocation(ref, "attrs")
     )
     const attrKeys = Object.keys(rawAttrs)
@@ -491,7 +498,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
       if (isForbiddenAttrName(attr)) {
         failView(
           "INVALID_PATCH",
-          `Attribute "${attr}" is forbidden on slot "${ref}".`,
+          `Attribute ${quotedName(attr)} is forbidden on slot ${quotedName(ref)}.`,
           ref,
           "attrs",
           attr
@@ -501,7 +508,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
       if (expectedType === undefined) {
         failView(
           "INVALID_PATCH",
-          `Attribute "${attr}" is not in schema for slot "${ref}". Allowed attributes are ${allowedValues([...allowedAttrs.keys()].filter((name) => !isForbiddenAttrName(name)))}.`,
+          `Attribute ${quotedName(attr)} is not in schema for slot ${quotedName(ref)}. Allowed attributes are ${allowedValues([...allowedAttrs.keys()].filter((name) => !isForbiddenAttrName(name)))}.`,
           ref,
           "attrs",
           attr
@@ -519,7 +526,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
         } else {
           failView(
             "INVALID_PATCH",
-            `Attribute "${attr}" on "${ref}" must be 0 or -1.`,
+            `Attribute ${quotedName(attr)} on ${quotedName(ref)} must be 0 or -1.`,
             ref,
             "attrs",
             attr
@@ -534,7 +541,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
         } else {
           failView(
             "INVALID_PATCH",
-            `Boolean attribute "${attr}" on "${ref}" expects boolean or "".`,
+            `Boolean attribute ${quotedName(attr)} on ${quotedName(ref)} expects boolean or "".`,
             ref,
             "attrs",
             attr
@@ -547,7 +554,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
         if (typeof val !== "number" || !Number.isFinite(val)) {
           failView(
             "INVALID_PATCH",
-            `Numeric attribute "${attr}" on "${ref}" must be a finite number.`,
+            `Numeric attribute ${quotedName(attr)} on ${quotedName(ref)} must be a finite number.`,
             ref,
             "attrs",
             attr
@@ -560,7 +567,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
         if (typeof val !== "string" || val.includes("\0")) {
           failView(
             "INVALID_PATCH",
-            `String attribute "${attr}" on "${ref}" must be a string without NUL characters.`,
+            `String attribute ${quotedName(attr)} on ${quotedName(ref)} must be a string without NUL characters.`,
             ref,
             "attrs",
             attr
@@ -569,7 +576,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
         if (val.length > maxAttrLen) {
           failView(
             "BUDGET_EXCEEDED",
-            `Attribute "${attr}" on "${ref}" exceeds length limit ${maxAttrLen}.`,
+            `Attribute ${quotedName(attr)} on ${quotedName(ref)} exceeds length limit ${maxAttrLen}.`,
             ref,
             "attrs",
             attr
@@ -585,7 +592,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     const rawVars = assertSafeRecord(
       patchObj.vars,
       "INVALID_PATCH",
-      `vars for "${ref}"`,
+      `vars for ${quotedName(ref)}`,
       viewLocation(ref, "vars")
     )
     const allowedVars = schema.vars
@@ -599,7 +606,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
       if (!CSS_VAR_RE.test(varName)) {
         failView(
           "INVALID_PATCH",
-          `Invalid CSS custom property name "${varName}". Use names such as "--gap" containing only letters, digits, underscores, and hyphens after "--".`,
+          `Invalid CSS custom property name ${quotedName(varName)}. Use names such as "--gap" containing only letters, digits, underscores, and hyphens after "--".`,
           ref,
           "vars",
           varName
@@ -612,7 +619,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
       if (spec === undefined) {
         failView(
           "INVALID_PATCH",
-          `CSS var "${varName}" is not in schema for slot "${ref}". Allowed vars are ${allowedValues(allowedVars ? Object.keys(allowedVars) : [])}.`,
+          `CSS var ${quotedName(varName)} is not in schema for slot ${quotedName(ref)}. Allowed vars are ${allowedValues(allowedVars ? Object.keys(allowedVars) : [])}.`,
           ref,
           "vars",
           varName
@@ -628,7 +635,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     if (!schema.text) {
       failView(
         "INVALID_PATCH",
-        `Patch field "text" is not permitted for slot "${ref}".`,
+        `Patch field "text" is not permitted for slot ${quotedName(ref)}.`,
         ref,
         "text"
       )
@@ -636,7 +643,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     if (typeof patchObj.text !== "string" || patchObj.text.includes("\0")) {
       failView(
         "INVALID_PATCH",
-        `Patch field "text" for slot "${ref}" must be a string without NUL characters.`,
+        `Patch field "text" for slot ${quotedName(ref)} must be a string without NUL characters.`,
         ref,
         "text"
       )
@@ -644,7 +651,7 @@ function validateSlotPatch<S extends Data, E extends Data>(
     if (patchObj.text.length > maxTextLen) {
       failView(
         "BUDGET_EXCEEDED",
-        `Patch field "text" for slot "${ref}" exceeds length limit ${maxTextLen}.`,
+        `Patch field "text" for slot ${quotedName(ref)} exceeds length limit ${maxTextLen}.`,
         ref,
         "text"
       )
@@ -711,8 +718,10 @@ function finiteNumberOrZero(v: unknown): number {
 
 /**
  * Projects a raw browser or headless event into a plain, frozen `DomEvent`.
- * Only exposes fields appropriate for the event type, derives `isSelf` strictly
- * from registered element/ref equality, and restricts `value` to bound form controls.
+ * A supplied `boundNode` gates keyboard and pointer payloads to its subtree.
+ * Without one, the payload follows the event type and `selfRef` only sets
+ * `isSelf`, because a headless or unbound event has no ownership edge to test.
+ * Reads a bound form value only for a self event.
  */
 function normalizeDomEvent(
   raw: {
@@ -754,19 +763,38 @@ function normalizeDomEvent(
     type === "mouseup"
   const isValueEvent = type === "input" || type === "change"
 
-  let isSelf = false
-  if (context?.boundNode != null) {
-    isSelf = raw.target === context.boundNode
-  } else if (context?.selfRef !== undefined) {
-    isSelf = raw.targetRef !== undefined && raw.targetRef === context.selfRef
+  const bound = context?.boundNode as
+    | {
+        readonly tagName?: unknown
+        readonly value?: unknown
+        contains?(target: unknown): boolean
+      }
+    | null
+    | undefined
+  const isSelf =
+    bound != null
+      ? raw.target === bound
+      : context?.selfRef !== undefined && raw.targetRef === context.selfRef
+  // Only a supplied bound node establishes ownership. Headless and unbound
+  // projections keep the payload their event type carries.
+  let inScope = bound == null || isSelf
+  if (!inScope && bound != null && raw.target != null) {
+    try {
+      // The property read and the call share one guard: a host getter may throw.
+      const contains = bound.contains
+      if (
+        typeof contains === "function" &&
+        contains.call(bound, raw.target) === true
+      ) {
+        inScope = true
+      }
+    } catch {
+      // Browser event targets need not be Nodes.
+    }
   }
 
   let value = ""
-  if (isValueEvent) {
-    const bound = context?.boundNode as
-      | { readonly tagName?: unknown; readonly value?: unknown }
-      | null
-      | undefined
+  if (isValueEvent && inScope && isSelf) {
     if (
       bound != null &&
       typeof bound.tagName === "string" &&
@@ -779,16 +807,28 @@ function normalizeDomEvent(
     }
   }
 
+  // A host owns every form control. Its characters reach the guest only when the
+  // projection is bound to the field itself, matching the value rule above.
+  const targetTag = (raw.target as { readonly tagName?: unknown } | null)
+    ?.tagName
+  const foreignField =
+    !isSelf &&
+    typeof targetTag === "string" &&
+    VALID_INPUT_TAGS.has(targetTag.toUpperCase())
+
   return Object.freeze({
     type,
-    key: isKeyboard && typeof raw.key === "string" ? raw.key : "",
-    shiftKey: (isKeyboard || isPointer) && Boolean(raw.shiftKey),
-    ctrlKey: (isKeyboard || isPointer) && Boolean(raw.ctrlKey),
-    metaKey: (isKeyboard || isPointer) && Boolean(raw.metaKey),
-    altKey: (isKeyboard || isPointer) && Boolean(raw.altKey),
-    button: isPointer ? finiteNumberOrZero(raw.button) : 0,
-    clientX: isPointer ? finiteNumberOrZero(raw.clientX) : 0,
-    clientY: isPointer ? finiteNumberOrZero(raw.clientY) : 0,
+    key:
+      inScope && !foreignField && isKeyboard && typeof raw.key === "string"
+        ? raw.key
+        : "",
+    shiftKey: inScope && (isKeyboard || isPointer) && Boolean(raw.shiftKey),
+    ctrlKey: inScope && (isKeyboard || isPointer) && Boolean(raw.ctrlKey),
+    metaKey: inScope && (isKeyboard || isPointer) && Boolean(raw.metaKey),
+    altKey: inScope && (isKeyboard || isPointer) && Boolean(raw.altKey),
+    button: inScope && isPointer ? finiteNumberOrZero(raw.button) : 0,
+    clientX: inScope && isPointer ? finiteNumberOrZero(raw.clientX) : 0,
+    clientY: inScope && isPointer ? finiteNumberOrZero(raw.clientY) : 0,
     value,
     isSelf,
     cancelable: Boolean(raw.cancelable),
@@ -799,6 +839,7 @@ export {
   allowedValues,
   assertSafeRecord,
   normalizeDomEvent,
+  quotedName,
   resolveSlotSchema,
   validateSlotPatch,
   validateView,

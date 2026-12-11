@@ -192,6 +192,18 @@ describe("call metrics and host spans", () => {
     ).toEqual({ line: 2, column: 26 })
   })
 
+  it("charges memory for a scalar String conversion", () => {
+    const source = `export const format = (value) => String(value)`
+    const program = compile(source)
+    const result = program.callWithMetrics("format", [123456])
+    expect(result.value).toBe("123456")
+    expect(result.metrics.peakMemory).toBeGreaterThanOrEqual(7)
+    const limited = compile(source, {
+      limits: { maxMemory: result.metrics.peakMemory - 1 },
+    })
+    expectTs0Error(() => limited.call("format", [123456]), "MEMORY_LIMIT")
+  })
+
   it("reports frozen per-call measurements with the ordinary result and errors", () => {
     const program = compile(
       'export const run = (text: string) => [text + "!"]',
@@ -585,6 +597,20 @@ describe("boundary: non-finite numbers and promises", () => {
 })
 
 describe("boundary: frozen outputs and WeakMap structural sharing", () => {
+  it("charges the whole returned tree once and retains a shared child's identity", () => {
+    const source = `export const pair = () => {
+      const row = [1, 2, 3, 4]
+      return [row, row]
+    }`
+    const run = (maxMemory: number) =>
+      compile(source, { limits: { maxMemory } }).callWithMetrics("pair")
+    const { value, metrics } = run(64)
+    const pair = value as readonly Arg[]
+    expect(pair[0]).toBe(pair[1])
+    expect(metrics.peakMemory).toBe(21)
+    expectTs0Error(() => run(17), "MEMORY_LIMIT")
+  })
+
   it("deep-freezes returned objects and arrays and preserves identity across step() calls", () => {
     const prog = compile(
       `
@@ -686,9 +712,8 @@ describe("boundary: frozen outputs and WeakMap structural sharing", () => {
     expectTs0Error(() => prog.call("wrap", [deep48]), "DEPTH_LIMIT")
     expectTs0Error(() => prog.call("id", [[deep48]]), "DEPTH_LIMIT")
 
-    // Verify O(1) WeakMap memory cost on reuse: 700-item array passes within maxMemory=1500
-    // on Call 1 (~1430 units), and on Call 2 alongside a fresh 500-item array (~1010 units)
-    // which would exceed 1500 if big were re-traversed instead of O(1) cached.
+    // Returning the tree fits alongside a fresh 500-item array because the
+    // reused input skips inbound copying.
     const o1Prog = compile(
       `
       export function init(arr: number[]) {

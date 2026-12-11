@@ -49,11 +49,19 @@ function valueTypes(name, includeFunctions, visited = new Set()) {
   return visited
 }
 
-// Shorthands and legacy aliases can set the same document-scoped names.
+// Name and scope declarations identify document features through dashed or
+// custom identifiers. View transitions also reserve class and group controls.
 const documentNames = new Set(
-  "view-transition-name view-transition-class view-transition-group view-transition-scope anchor-name anchor-scope container-name timeline-scope scroll-timeline-name view-timeline-name timeline-trigger-name".split(
-    " "
-  )
+  properties.flatMap(({ name }) => {
+    const property = `'${name}'`
+    const values = valueTypes(property, false)
+    return (/(?:-name|-scope)$/.test(name) &&
+      (values.has("dashed-ident") ||
+        grammar.get(property)?.has("custom-ident"))) ||
+      name.startsWith("view-transition-")
+      ? [property]
+      : []
+  })
 )
 const allowed = []
 const restricted = []
@@ -62,9 +70,7 @@ for (const name of new Set(properties.map(({ name }) => name))) {
   const values = valueTypes(`'${name}'`, false)
   if (
     !/^-?[a-z][a-z0-9-]*$/.test(name) ||
-    [...values].some(
-      (type) => type.startsWith("'") && documentNames.has(type.slice(1, -1))
-    )
+    [...values].some((type) => documentNames.has(type))
   ) {
     continue
   }
