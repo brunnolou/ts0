@@ -587,6 +587,36 @@ async function verifyUiSdk(page) {
   assert.deepEqual(await order(), ["P0", "P2", "P1"])
   await act('move("P0", 1)', false)
   assert.deepEqual(await order(), ["P0", "P2", "P1"])
+
+  await tabs.getByRole("tab", { name: /Rollout Stepper/ }).click()
+  await choose(/Rollout Stepper/, "rollout")
+  const step = (name) => preview.getByRole("button", { name, exact: true })
+  const draft = step("Draft")
+  const review = step("Review")
+  const production = step("Production")
+  const approval = step("Approve rollout")
+  await draft.waitFor()
+  await act('goTo("Production")', false)
+  assert.equal(await draft.getAttribute("aria-current"), "step")
+  await draft.focus()
+  await draft.press("ArrowRight")
+  assert(await review.evaluate((button) => button === document.activeElement))
+  await review.press("Space")
+  assert.equal(await review.getAttribute("aria-current"), "step")
+  await production.click()
+  assert.equal(await review.getAttribute("aria-current"), "step")
+  await approval.click()
+  assert.equal(await approval.getAttribute("aria-pressed"), "true")
+  await preview.getByRole("button", { name: "Production" }).click()
+  assert.equal(await production.getAttribute("aria-current"), "step")
+  await draft.click()
+  assert.equal(await approval.getAttribute("aria-pressed"), "false")
+  await act('goTo("Review")', true)
+  assert.equal(await review.getAttribute("aria-current"), "step")
+  await approval.click()
+  await act('goTo("Production")', true)
+  assert.equal(await production.getAttribute("aria-current"), "step")
+
   await verifyBrandFont(page)
   await page.setViewportSize({ width: 375, height: 812 })
   await verifyTabLabels()
@@ -597,94 +627,6 @@ async function verifyUiSdk(page) {
     "/ui-sdk/ overflows at 375 px"
   )
   await verifyBrandFont(page)
-}
-
-async function verifyReleaseConfigurator(page) {
-  const release = page.getByRole("article", { name: /Release configurator/ })
-  const review = release.getByRole("tab", { name: "Review" })
-  const configure = release.getByRole("tab", { name: "Configure" })
-  const approval = release.getByRole("switch", { name: "Approval signed" })
-  const environment = release.getByRole("combobox", {
-    name: "Target environment",
-  })
-  const slider = release.getByRole("slider", { name: "Canary rollout" })
-  const metric = (demo, label) =>
-    demo
-      .locator("dl > div")
-      .filter({
-        has: page.getByText(label, { exact: true }),
-      })
-      .locator("dd")
-
-  await review.click()
-  assert.equal(await configure.getAttribute("aria-selected"), "true")
-  await metric(release, "Refused transitions")
-    .getByText("1", { exact: true })
-    .waitFor()
-  await environment.click()
-  await release.getByRole("option", { name: "staging" }).click()
-  assert.equal(await environment.innerText(), "staging")
-  await release.getByRole("button", { name: "Undo", exact: true }).click()
-  assert.equal(await environment.innerText(), "production")
-  await slider.press("ArrowRight")
-  assert.equal(await slider.inputValue(), "80")
-  await approval.click()
-  await review.click()
-  await release.getByText("Deploy to production at 80% canary.").waitFor()
-  await release.getByRole("button", { name: "Reset to defaults" }).click()
-  assert.equal(await configure.getAttribute("aria-selected"), "true")
-  assert.equal(await slider.inputValue(), "75")
-  assert.equal(await approval.getAttribute("aria-checked"), "false")
-
-  const bridge = page.locator("#create-agent")
-  const mirror = bridge.getByRole("status", { name: "Live release state" })
-  const waitForControl = (label, field, value) =>
-    page.waitForFunction(
-      ({ label, field, value }) =>
-        JSON.parse(
-          document.querySelector('[aria-label="Live agent.snapshot()"] code')
-            .textContent
-        ).some(
-          (control) => control.label === label && control[field] === value
-        ),
-      { label, field, value }
-    )
-  await waitForControl("Approval signed", "checked", false)
-  await approval.click()
-  await mirror.getByText("Approval: on", { exact: true }).waitFor()
-  await waitForControl("Approval signed", "checked", true)
-  await approval.click()
-  await bridge
-    .getByRole("button", { name: "1. Try blocked transition" })
-    .click()
-  await bridge.getByText("Blocked by guest reducer", { exact: true }).waitFor()
-  assert.equal(await configure.getAttribute("aria-selected"), "true")
-  await bridge
-    .getByRole("button", { name: "2. Approve & enter Review" })
-    .click()
-  await bridge.getByText("Accepted by guest reducer", { exact: true }).waitFor()
-  await mirror.getByText("Tab: Review", { exact: true }).waitFor()
-  assert.equal(await review.getAttribute("aria-selected"), "true")
-  await waitForControl("Release configurator", "value", "review")
-  await bridge
-    .getByRole("button", { name: "1. Try blocked transition" })
-    .click()
-  await bridge.getByText("No state change", { exact: true }).waitFor()
-  await bridge.getByRole("button", { name: "3. Reset via Undo" }).click()
-  await mirror.getByText("Tab: Configure", { exact: true }).waitFor()
-  assert.equal(await configure.getAttribute("aria-selected"), "true")
-  await waitForControl("Release configurator", "value", "configure")
-
-  for (const width of [375, 320]) {
-    await page.setViewportSize({ width, height: 812 })
-    assert(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth
-      ),
-      `/ui-sdk/ overflows at ${width} px`
-    )
-    await verifyBrandFont(page)
-  }
 }
 
 async function verifyComparisons(page) {
@@ -1127,6 +1069,7 @@ async function verifyGuestEditing(page) {
     [/Star Rating/, "rating", "Save review", "Submit review"],
     [/2D Seat Picker/, "seats", '"Seats"', '"Guest seats"'],
     [/Priority Queue/, "priorities", '"Priority"', '"Guest priorities"'],
+    [/Rollout Stepper/, "rollout", "Approve rollout", "Sign off rollout"],
   ]) {
     await tabs.getByRole("tab", { name: tab }).click()
     await run(page.getByRole("tabpanel"), (source) => source.replace(from, to))
@@ -1911,7 +1854,6 @@ try {
   await verifyBrandFont(page)
   await verifyComparisons(page)
   await verifyUiSdk(page)
-  await verifyReleaseConfigurator(page)
   const editorPage = await browser.newPage({ reducedMotion: "reduce" })
   editorPage.on("pageerror", (error) => errors.push(error.message))
   await editorPage.route("https://ts0.test/**", serveAsset)

@@ -82,4 +82,24 @@
   .ui-sdk-preview [role="option"][data-pinned] {
     @apply cursor-default opacity-60;
   }
+
+  .ui-sdk-preview [data-rollout-steps] {
+    @apply grid grid-cols-3 gap-1;
+  }
+
+  .ui-sdk-preview :is([data-rollout-step], [data-rollout-approval]) {
+    @apply min-w-0 cursor-pointer border border-rule bg-face px-1.5 py-2 text-xs font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent;
+  }
+
+  .ui-sdk-preview [data-rollout-approval] {
+    @apply mt-3 px-3 aria-disabled:cursor-default aria-disabled:opacity-60;
+  }
+
+  .ui-sdk-preview
+    :is(
+      [data-rollout-step][aria-current="step"],
+      [data-rollout-approval][aria-pressed="true"]
+    ) {
+    @apply border-accent bg-brand text-brand-ink;
+  }
 }

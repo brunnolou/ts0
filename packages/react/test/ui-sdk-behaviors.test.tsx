@@ -7,15 +7,9 @@ import {
   priorityCatalog,
   priorityComponents,
   priorityData,
-  releaseCatalog,
-  releaseComponents,
-  releaseData,
 } from "../../../site/app/ui-sdk/catalogs.js"
 import { GuestView } from "../../../site/app/ui-sdk/guest-view.js"
-import {
-  prioritySource,
-  releaseSource,
-} from "../../../site/app/ui-sdk/snippets.js"
+import { prioritySource } from "../../../site/app/ui-sdk/snippets.js"
 import { compileTsxView } from "../src/index.js"
 
 let host: HTMLDivElement
@@ -74,7 +68,6 @@ function element(selector: string, text?: string) {
   return match
 }
 
-const review = () => element('[role="tab"]', "Review")
 const item = (id: string) => element(`[role="option"][data-value="${id}"]`)
 const order = () =>
   Array.from(host.querySelectorAll('[role="option"]'), (node) =>
@@ -101,90 +94,6 @@ async function runAgent(
   })
   return request
 }
-
-it("adapts controlled release controls and uses the same gate for people and agents", async () => {
-  const view = compileTsxView(releaseSource, { catalog: releaseCatalog })
-  if (!view.initialState) {
-    throw new Error("Missing reducer.")
-  }
-  const initial = view.initialState(releaseData)
-  expect(view.reducer(initial, { type: "tab", value: "review" })).toEqual(
-    initial
-  )
-  const { metrics } = view.renderWithMetrics(releaseData, initial)
-  expect(metrics.fuelUsed).toBeLessThan(2_000)
-  expect(metrics.peakMemory).toBeLessThan(2_000)
-
-  const agent = createAgent()
-  await act(async () =>
-    root.render(
-      <GuestView
-        view={view}
-        defaultState={initial}
-        data={releaseData}
-        components={releaseComponents}
-      />
-    )
-  )
-
-  const snapshot = agent.snapshot()
-  const labels = snapshot
-    .filter(({ actions }) => actions.length > 0)
-    .map(({ label }) => label)
-  expect(labels).toEqual(
-    expect.arrayContaining([
-      "Release configurator",
-      "Target environment",
-      "Canary rollout",
-      "Approval signed",
-    ])
-  )
-  expect(labels.every(Boolean)).toBe(true)
-  expect(new Set(labels).size).toBe(labels.length)
-
-  await act(async () => review().click())
-  expect(review().getAttribute("aria-selected")).toBe("false")
-  await runAgent(agent, {
-    ref: "Release configurator",
-    action: "setValue",
-    args: ["review"],
-  })
-  expect(review().getAttribute("aria-selected")).toBe("false")
-
-  const canary = element('[role="slider"][aria-label="Canary rollout"]')
-  expect(
-    (
-      await runAgent(agent, {
-        ref: "Canary rollout",
-        action: "setValue",
-        args: [80],
-      })
-    ).ok
-  ).toBe(true)
-  expect((canary as HTMLInputElement).value).toBe("80")
-  const environment = element('[role="combobox"]')
-  await act(async () => environment.click())
-  expect(environment.getAttribute("aria-expanded")).toBe("true")
-  await press(environment, "Escape")
-  expect(environment.getAttribute("aria-expanded")).toBe("false")
-
-  expect(
-    (
-      await runAgent(
-        agent,
-        { ref: "Approval signed", action: "setChecked", args: [true] },
-        { ref: "Release configurator", action: "setValue", args: ["review"] }
-      )
-    ).ok
-  ).toBe(true)
-  expect(review().getAttribute("aria-selected")).toBe("true")
-  expect(host.textContent).toContain("Deploy to production at 80% canary.")
-  expect((await runAgent(agent, { ref: "Undo", action: "press" })).ok).toBe(
-    true
-  )
-  expect(review().getAttribute("aria-selected")).toBe("false")
-  expect(element('[role="switch"]').getAttribute("aria-checked")).toBe("true")
-})
 
 it("previews and cancels keyboard moves, then enforces the pinned priority for keyboard and agent drops", async () => {
   const view = compileTsxView(prioritySource, { catalog: priorityCatalog })

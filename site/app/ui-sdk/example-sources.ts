@@ -186,4 +186,73 @@ export function View(data, state) {
   </Priority.Root>
 }`
 
-export { priorities, rating, seats }
+const rollout = `import { createParts, createRovingFocus, definePrimitive } from "@ts0/ui-sdk/guest"
+
+const steps = ["Draft", "Review", "Production"]
+
+export const rollout = () => definePrimitive({
+  name: "rollout-stepper",
+  state: () => ({ step: "Draft", approved: false }),
+  api: context => {
+    const roving = createRovingFocus(context, {
+      slot: "step", orientation: "horizontal",
+    })
+    return {
+      roving,
+      goTo: key => {
+        const state = context.store.get()
+        const index = steps.indexOf(key)
+        if (index < 0 || index > steps.indexOf(state.step) + 1 ||
+          (key === "Production" && !state.approved)) {
+          return false
+        }
+        context.store.set({ step: key, approved: key !== "Draft" && state.approved })
+        return true
+      },
+      approve: () => {
+        if (context.store.get().step !== "Review") {
+          return false
+        }
+        context.store.set({ approved: true })
+        return true
+      },
+      choices: () => steps.map(value => ({ value, label: value })),
+    }
+  },
+  slots: slot => ({
+    root: slot({ attrs: () => ({ role: "group", "aria-label": "Rollout" }) }),
+    steps: slot({ attrs: () => ({ "data-rollout-steps": "" }) }),
+    step: slot({
+      props: { value: "string" },
+      attrs: (state, { key }) => ({
+        "data-rollout-step": "",
+        "aria-current": state.step === key ? "step" : undefined,
+      }),
+      press: ({ key, api }) => api.goTo(key),
+    }),
+    approval: slot({
+      attrs: state => ({
+        "data-rollout-approval": "",
+        "aria-pressed": String(state.approved),
+        "aria-disabled": String(state.step !== "Review" || state.approved),
+      }),
+      press: ({ api }) => api.approve(),
+    }),
+  }),
+  agent: { actions: ["goTo", "approve"], items: api => api.choices() },
+})
+
+export function View() {
+  const Rollout = createParts(rollout, {
+    root: "div", steps: "div", step: "button", approval: "button",
+  })
+  return <Rollout.Root>
+    <Rollout.Steps>
+      {steps.map(step => <Rollout.Step key={step} value={step}>{step}</Rollout.Step>)}
+    </Rollout.Steps>
+    <Rollout.Approval>Approve rollout</Rollout.Approval>
+  </Rollout.Root>
+}
+`
+
+export { priorities, rating, rollout, seats }

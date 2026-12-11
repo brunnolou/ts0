@@ -13,7 +13,7 @@ import { Highlight } from "../highlight"
 import { GuestSourceEditor, guestDiagnosticColor } from "../guest-source-editor"
 import { guestDiagnostic, type GuestDiagnostic } from "../guest-diagnostic"
 import { syntaxLines } from "../syntax"
-import { priorities, rating, seats } from "./example-sources"
+import { priorities, rating, rollout, seats } from "./example-sources"
 import { demoHost, parity, strictTest } from "./snippets"
 import "./workbench.css"
 
@@ -53,6 +53,18 @@ const examples = {
     action: "move",
     accepted: { label: 'move("P1", 2)', args: ["P1", 2] },
     refused: { label: 'move("P0", 1)', args: ["P0", 1] },
+  },
+  rollout: {
+    title: "Rollout Stepper",
+    subtitle: "Guest-defined approval gate",
+    file: "rollout.ts0.tsx",
+    hint: "Use arrow keys to move focus and Space to select a step. Open Review and approve the rollout before entering Production. Going back to Draft clears approval.",
+    source: rollout,
+    part: "Rollout",
+    label: "Rollout",
+    action: "goTo",
+    accepted: { label: 'goTo("Review")', args: ["Review"] },
+    refused: { label: 'goTo("Production")', args: ["Production"] },
   },
 } as const
 
@@ -151,6 +163,8 @@ function ExampleSession({
       attributes: true,
       attributeFilter: [
         "aria-checked",
+        "aria-current",
+        "aria-pressed",
         "aria-selected",
         "aria-hidden",
         "hidden",
@@ -495,18 +509,18 @@ function LiveExamples() {
         className={`${shell} scroll-mt-4 px-[clamp(1rem,3vw,3.8rem)] pt-9 pb-5 md:pt-12`}
       >
         <h2 className="text-[clamp(2rem,4.2vw,4.2rem)] leading-none tracking-[-.04em]">
-          Live examples
+          Run guest-defined UI behaviors in <BrandText />
         </h2>
       </div>
       <TabsList
         aria-label="Live examples"
-        className={`${shell} grid border-y bg-face md:grid-cols-3`}
+        className={`${shell} grid border-y bg-face sm:grid-cols-2 lg:grid-cols-4`}
       >
         {ids.map((id) => (
           <TabsTab
             key={id}
             value={id}
-            className="group mb-0 flex h-auto min-w-0 cursor-pointer flex-col items-start gap-0 border-b border-rule px-4 py-3 text-left last:border-b-0 hover:bg-paper focus-visible:relative focus-visible:z-10 data-selected:bg-paper md:border-r md:border-b-0 md:last:border-r-0"
+            className="group mb-0 flex h-auto min-w-0 cursor-pointer flex-col items-start gap-0 border-b border-rule px-4 py-3 text-left last:border-b-0 hover:bg-paper focus-visible:relative focus-visible:z-10 data-selected:bg-paper sm:odd:border-r sm:nth-last-2:border-b-0 lg:border-r lg:border-b-0 lg:last:border-r-0"
           >
             <span className="block text-sm font-medium group-data-selected:text-accent">
               {examples[id].title}

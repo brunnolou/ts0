@@ -174,10 +174,10 @@ const exampleData = [
   },
   {
     id: "ui-sdk",
-    title: "Custom UI SDK behavior",
+    title: "Run custom UI behaviors in ts0",
     api: "Ts0View · @ui-sdk/core",
     description:
-      "Wrap a `@ui-sdk/core` behavior once on the host so guest TSX can compose custom interactions under its own rules. Press Space to pick up an item and Arrow keys to move it, or drag it. UI SDK owns focus, keyboard drag, and Escape cancellation. The guest reducer keeps P0 pinned at the top and records Undo history.",
+      "Use `@ui-sdk/core` to handle focus and drag previews while ts0 enforces the rules in a guest reducer. In this example, press Space to pick up a row, use the arrows to move it, then drop it with Space. You can also drag a row. The guest keeps P0 pinned and records Undo history.",
     side: "Frontend",
     file: "priority-queue.ts0.tsx",
     prompt:
