@@ -37,7 +37,13 @@ import {
   sourceLines,
   toolFailure as failure,
 } from "./source-tools.js"
-import type { ViewDocument, ViewRefusal, ViewStyles } from "./source-tools.js"
+import type {
+  ViewCommitResult,
+  ViewDocument,
+  ViewRefusal,
+  ViewSnapshot,
+  ViewStyles,
+} from "./source-tools.js"
 import {
   admitCapturedImages,
   captureLimits,
@@ -1448,6 +1454,8 @@ export type {
   SourceLocation,
   Ts0ViewAuthoringToolsOptions,
   Ts0ViewScriptToolsOptions,
+  ViewCommitResult,
+  ViewDocument,
   ViewFiles,
   ViewportSize,
   ViewRefusal,
@@ -1456,5 +1464,6 @@ export type {
   ViewScriptOutput,
   ViewScriptSchemaOptions,
   ViewScriptSuccess,
+  ViewSnapshot,
   ViewStyles,
 }
