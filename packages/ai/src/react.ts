@@ -1,4 +1,4 @@
-import type { Arg, CallMetrics, Limits } from "@ts0/core"
+import type { Arg, Limits } from "@ts0/core"
 import { compileTsxView, formatRenderError } from "@ts0/react"
 import type { Catalog, CompiledTsxView } from "@ts0/react"
 import type { ToolSet } from "ai"
@@ -6,6 +6,7 @@ import {
   applyElementEdit,
   commitFailure,
   componentList,
+  computeStyles,
   ownModule,
   parseElementEdit,
   readFiles,
@@ -20,6 +21,7 @@ import type {
   ViewDocument,
   ViewRefusal,
   ViewSnapshot,
+  ViewStyles,
 } from "./source-tools.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 import type { ViewToolNames } from "./view-tool-schemas.js"
@@ -32,9 +34,13 @@ type Ts0ViewToolsOptions = {
   readonly toolNames?: ViewToolNames
   readonly componentNotes?: readonly string[]
   readonly guestReference?: string
-  /** Defaults to `compileTsxView` with the catalog, limits and modules. */
+  /**
+   * Defaults to `compileTsxView` with the catalog, limits and modules. A write
+   * fails with the `styles` hook's refusal of the initial render.
+   */
   readonly compileView?: (files: Omit<ViewSnapshot, "revision">) => {
     readonly view: CompiledTsxView
+    readonly styles?: ViewStyles
   }
 }
 
@@ -69,12 +75,23 @@ function createTs0ViewTools({
     throw new TypeError("View tool names must be distinct and nonempty.")
   }
   const fullReads = new WeakMap<ViewDocument, ViewSnapshot["revision"]>()
+  // Host refusals carry the host's own guidance, so they get no retry hint.
+  const refusals = new WeakSet<object>()
 
-  function renderBudget(files: Omit<ViewSnapshot, "revision">): CallMetrics {
-    const { view } = compileView(files)
-    return view.initialState === undefined
-      ? view.renderWithMetrics(data).metrics
-      : view.renderWithMetrics(data, view.initialState(data)).metrics
+  function refusal({ code, message }: ViewRefusal) {
+    const failure = toolFailure(code, message)
+    refusals.add(failure)
+    return failure
+  }
+
+  // The initial render's tree and budget, with the compile's styles hook.
+  function render(files: Omit<ViewSnapshot, "revision">) {
+    const { view, styles } = compileView(files)
+    const { tree, metrics } =
+      view.initialState === undefined
+        ? view.renderWithMetrics(data)
+        : view.renderWithMetrics(data, view.initialState(data))
+    return { tree, metrics, styles }
   }
 
   async function execute(
@@ -85,7 +102,10 @@ function createTs0ViewTools({
   ) {
     const key = byName.get(name)
     const result = await run(key, input, target, signal)
-    return result.ok || key === undefined || !writeKeys.has(key)
+    return result.ok ||
+      key === undefined ||
+      !writeKeys.has(key) ||
+      refusals.has(result)
       ? result
       : rejectedWrite(result)
   }
@@ -121,17 +141,22 @@ function createTs0ViewTools({
       }
 
       async function commit(next: Omit<ViewSnapshot, "revision">) {
-        const budget = renderBudget(next)
+        const { tree, metrics: budget, styles } = render(next)
+        const css = styles && (await computeStyles(styles, tree))
         if (signal?.aborted) {
           return aborted()
         }
-        const refused = commitFailure(
-          await target!.commit(revision, next, { signal })
-        )
+        if (css !== undefined && typeof css !== "string") {
+          return refusal(css)
+        }
+        const saved = await target!.commit(revision, next, { signal })
+        const refused = commitFailure(saved)
         if (refused) {
           return signal?.aborted
             ? aborted()
-            : toolFailure(refused.code, refused.message)
+            : saved === false
+              ? toolFailure(refused.code, refused.message)
+              : refusal(refused)
         }
         return { ok: true as const, budget }
       }
@@ -142,8 +167,10 @@ function createTs0ViewTools({
           if (!parsed.success) {
             return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
           }
-          const result = readFiles(snapshot, parsed.data, () =>
-            renderBudget(snapshot)
+          const result = readFiles(
+            snapshot,
+            parsed.data,
+            () => render(snapshot).metrics
           )
           if (
             result.ok &&
