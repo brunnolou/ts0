@@ -241,13 +241,11 @@ export async function run() {
     expect(
       await run(
         `
-import { getSnippet, editElement, commit } from "ts0:view"
-export async function run() {
-  const s = await getSnippet("row")
-  const missing = await getSnippet("nope")
-  const r = await editElement({ line: 4, expected_tag: "Text", action: "replace", jsx: s.text })
+import { editElement, commit } from "ts0:view"
+export async function run(snippets) {
+  const r = await editElement({ line: 4, expected_tag: "Text", action: "replace", jsx: snippets.row })
   const c = await commit()
-  return { r, missing: missing.error.code, c: c.ok }
+  return { r, missing: snippets.nope === undefined, c: c.ok }
 }`,
         { snippets: { row: snippet } }
       )
@@ -256,11 +254,56 @@ export async function run() {
       committed: true,
       value: {
         r: { ok: true, lineDelta: 2 },
-        missing: "SNIPPET_NOT_FOUND",
+        missing: true,
         c: true,
       },
     })
     expect(read().source).toContain(snippet)
+  })
+
+  it("runs the instructions' example script", async () => {
+    const { run, read, instructions } = setup()
+    const example = /```ts\n([^]*?)\n```/.exec(instructions)![1]!
+    expect(
+      await run(example.replaceAll("</main>", "</Card>"), {
+        snippets: { row: '<Text title="d">Four</Text>\n  ' },
+      })
+    ).toMatchObject({ ok: true, committed: true })
+    expect(read().source).toContain('<Text title="d">Four</Text>')
+  })
+
+  it("passes an empty snippets record when the input has none", async () => {
+    const { run } = setup()
+    expect(
+      await run(`export async function run(snippets) { return snippets }`)
+    ).toMatchObject({ ok: true, value: {} })
+  })
+
+  it("has no getSnippet effect and no args input", async () => {
+    const { run } = setup()
+    expect(
+      await run(`import { getSnippet } from "ts0:view"
+export async function run() { return 1 }`)
+    ).toMatchObject({ ok: false, committed: false })
+    expect(
+      await run(`export async function run() { return 1 }`, { args: [1] })
+    ).toMatchObject({ ok: false, error: { code: "INVALID_TOOL_INPUT" } })
+  })
+
+  it("names the fix for a dynamic import of an effect module", async () => {
+    const { run } = setup()
+    expect(
+      await run(`export async function run() {
+  const { commit } = await import("ts0:view")
+  return 1
+}`)
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "DISALLOWED_SYNTAX",
+        message: expect.stringContaining('import { name } from "module"'),
+      },
+    })
   })
 
   it("aborts a pending run", async () => {
@@ -1078,6 +1121,14 @@ describe("viewScriptSchema", () => {
     expect(instructions.startsWith(schema.instructions)).toBe(true)
     expect(schema.instructions).toContain("ts0:preview")
     expect(schema.instructions).toContain("listComponents({ prefix })")
+    expect(schema.instructions).toContain(
+      'import { editView, commit } from "ts0:view"\nexport async function run(snippets) {'
+    )
+    expect(schema.instructions).toContain("snippets.row")
+    expect(schema.instructions).toContain("if (!r.ok) { return r }")
+    expect(schema.instructions).toContain("return await commit()")
+    expect(schema.instructions).not.toContain("getSnippet")
+    expect(schema.tools.script_story!.description).toContain("run(snippets)")
     expect(schema.instructions).toContain(JSON.stringify(catalog.module))
     expect(
       viewScriptSchema({ module: "ui" }).tools.run_view_script.description

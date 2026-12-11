@@ -799,7 +799,6 @@ function scriptInstructions(
   const viewApi = [
     "read(input?)",
     "listComponents({ prefix? })",
-    "getSnippet(name)",
     "listElements({ module?, tag? })",
     "editElement({ elementId | line, column?, expected_tag?, module?, action, ... })",
     "editView({ old_string, new_string, replace_all?, module? })",
@@ -818,7 +817,7 @@ function scriptInstructions(
     "capture({ target?, label?, dpr?, format?, quality? })",
   ]
   return [
-    `Use ${toolName} to run one bounded script over a draft of the view. Write \`export async function run() { ... }\` or \`export const run = async () => { ... }\`. Import effects with named imports only. Await each effect as its own statement in the task body, \`const r = await effect(...)\`, never inside callbacks, helpers or expressions. There is no try/catch and no Array.push; build arrays with spread. Each effect returns { ok: true, ... } or { ok: false, error: { code, message } }; check r.ok before continuing. Pass multi-line JSX through the snippets input and read it with getSnippet(name).`,
+    `Use ${toolName} to run one bounded script over a draft of the view. Write \`export async function run(snippets) { ... }\` or \`export const run = async (snippets) => { ... }\`. Import effects with named imports at the top of the file. Await each effect as its own statement in the task body, \`const r = await effect(...)\`, never inside callbacks, helpers or expressions. There is no try/catch and no Array.push; build arrays with spread. Each effect returns { ok: true, ... } or { ok: false, error: { code, message } }; check r.ok before continuing. Pass multi-line JSX through the snippets input; the host calls run(snippets), so read each one as snippets.name, a string. For example:\n\n\`\`\`ts\nimport { editView, commit } from "ts0:view"\nexport async function run(snippets) {\n  const r = await editView({ old_string: "</main>", new_string: snippets.row + "</main>" })\n  if (!r.ok) { return r }\n  return await commit()\n}\n\`\`\``,
     `Import from "ts0:view": ${viewApi.join(", ")}. Edits change only the draft. diagnostics() reports errors in the draft view; a script error, such as a syntax error or an exhausted budget, fails the whole run instead. commit() checks the draft and stages it. The host publishes the staged draft once, after the script returns successfully; the result's committed field says whether the view changed. Use elementId values from listElements() for successive edits; an editView, writeModule or restore call invalidates them for the edited file.`,
     hasPreview &&
       `Import from "ts0:preview": ${previewApi.join(", ")}. A committed script returns layout, the layout audit of the saved view at ${viewports.map(({ width, height }) => `${width}×${height}`).join(" and ")}, so a script needs no mount() or auditLayout() unless it tests interaction or state. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. auditLayout() returns ok: true even when it finds issues. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() is optional, for checking what the audit cannot measure, such as content: capture() shows the whole view at its full height, capture({ target }) one element, and captures return to you as images beside the script result. A failed capture must never stop a commit: call commit() whether or not capture() succeeds.`,
@@ -851,8 +850,8 @@ function viewScriptSchema({
     maxResultBytes: resultLimit(limits.maxResultBytes),
   }
   const tool = {
-    description: `Run a bounded async TypeScript script that edits a draft of the active ts0 view through "ts0:view" effects${hasPreview ? ' and checks it in a live preview through "ts0:preview" effects' : ""}. The view changes only when the script calls commit() and then returns successfully. Pass reusable JSX through snippets and read it with getSnippet(name).`,
-    inputSchema: runInput.extend({
+    description: `Run a bounded async TypeScript script that edits a draft of the active ts0 view through "ts0:view" effects${hasPreview ? ' and checks it in a live preview through "ts0:preview" effects' : ""}. The view changes only when the script calls commit() and then returns successfully. Pass reusable JSX through snippets; the script receives them as run(snippets).`,
+    inputSchema: runInput.omit({ args: true }).extend({
       snippets: z.record(z.string(), z.string().max(100_000)).optional(),
     }),
     toModelOutput: ({ output }: { output: unknown }) =>

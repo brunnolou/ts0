@@ -1060,7 +1060,6 @@
       "type ViewScriptInput = {",
       "    readonly source: string;",
       "    readonly exportName?: string;",
-      "    readonly args?: readonly unknown[];",
       "    readonly snippets?: Readonly<Record<string, string>>;",
       "};"
     ],
@@ -1206,7 +1205,6 @@
       "        inputSchema: z.ZodObject<{",
       "            source: z.ZodString;",
       "            exportName: z.ZodOptional<z.ZodString>;",
-      "            args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;",
       "            snippets: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;",
       "        }, z.core.$strict>;",
       "        toModelOutput: ({ output }: {",

@@ -19,13 +19,7 @@ import { auditViewLayout } from "./layout-audit.js"
 import type { ViewLayoutInput } from "./layout-audit.js"
 import { createTs0ViewTools } from "./react.js"
 import type { Ts0ViewToolsOptions } from "./react.js"
-import {
-  callArgs,
-  entryExport,
-  runError,
-  runFailure,
-  runResult,
-} from "./run-tool.js"
+import { entryExport, runError, runFailure, runResult } from "./run-tool.js"
 import {
   applyElementEdit,
   commitFailure,
@@ -71,7 +65,6 @@ import { viewToolSchemas } from "./view-tool-schemas.js"
 type ViewScriptInput = {
   readonly source: string
   readonly exportName?: string
-  readonly args?: readonly unknown[]
   readonly snippets?: Readonly<Record<string, string>>
 }
 
@@ -541,8 +534,7 @@ function createTs0ViewScriptTools({
         `The script exceeded its ${maxDurationMs} ms deadline.`
       )
     }
-    const { source, exportName, args, snippets } = request.data
-    const snippetTexts = new Map(Object.entries(snippets ?? {}))
+    const { source, exportName, snippets = {} } = request.data
     const captures: CapturedImage[] = []
     const turn: { session?: PreviewSession; closed: boolean } = {
       closed: false,
@@ -1330,14 +1322,6 @@ function createTs0ViewScriptTools({
               ? componentList(catalog, componentNotes, request.data.prefix)
               : request
           }),
-          getSnippet: effect((name) =>
-            typeof name === "string" && snippetTexts.has(name)
-              ? { ok: true, text: snippetTexts.get(name) }
-              : failure(
-                  "SNIPPET_NOT_FOUND",
-                  `No snippet named ${JSON.stringify(name)}. Available snippets: ${[...snippetTexts.keys()].join(", ") || "none"}.`
-                )
-          ),
           listElements: effect(listElements),
           editElement: effect(editElement),
           editView: effect(editView),
@@ -1361,7 +1345,7 @@ function createTs0ViewScriptTools({
       const task = compileAsync(source, { effects, limits })
       const { value, metrics } = await task.callWithMetrics(
         entryExport(task.exports, exportName),
-        callArgs(args),
+        [snippets],
         { signal: runSignal }
       )
       const result = runResult(value, metrics, maxBytes)
