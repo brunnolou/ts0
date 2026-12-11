@@ -8,7 +8,7 @@ For a short program, use a percent-encoded fragment.
 
 ```js
 // source is the text of your TSX program.
-const url = "https://ts0.app/#=" + encodeURIComponent(source)
+const url = "https://ts0.app/$#=" + encodeURIComponent(source)
 ```
 
 For longer programs, generate a gzip-compressed, base64url-encoded fragment from the repository root with Node 24.

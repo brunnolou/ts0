@@ -89,4 +89,8 @@ test("Pages headers and robots policy match both preview projects", (t) => {
     readFileSync(new URL("examples/url-app/dist/404.html", root), "utf8"),
     /<title>Not found<\/title>/
   )
+  assert.equal(
+    readFileSync(new URL("examples/url-app/dist/_redirects", root), "utf8"),
+    "/$ / 200\n"
+  )
 })

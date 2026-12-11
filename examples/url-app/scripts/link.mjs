@@ -12,7 +12,7 @@ try {
   }
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
   const source = decoder.decode(await blob.arrayBuffer())
-  console.log("https://ts0.app/" + (await makeProgramFragment(source)))
+  console.log("https://ts0.app/$" + (await makeProgramFragment(source)))
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

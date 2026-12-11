@@ -5,7 +5,7 @@ import {
   readProgramFragment,
 } from "../src/program-url"
 
-const link = (suffix: string) => new URL("https://ts0.app/" + suffix)
+const link = (suffix: string) => new URL("https://ts0.app/$" + suffix)
 
 function readProgramUrl(url: URL) {
   return readProgramFragment(
