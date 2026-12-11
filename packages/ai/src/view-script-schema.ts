@@ -57,13 +57,23 @@ type ViewScriptSchemaOptions = ModelOutputLimits & {
   /** Describes the `"ts0:preview"` effects. Defaults to false. */
   readonly hasPreview?: boolean
   /**
-   * The viewports the instructions ask a script to check a change at.
-   * Defaults to one 1280×800 viewport.
+   * The viewports the instructions name for a committed script's layout
+   * audit. Defaults to one 1280×800 viewport.
    */
   readonly viewports?: readonly ViewportSize[]
 }
 
 const defaultViewports: readonly ViewportSize[] = [{ width: 1280, height: 800 }]
+
+function viewportSize(value: unknown): value is ViewportSize {
+  return (
+    isRecord(value) &&
+    [value.width, value.height].every(
+      (side) =>
+        Number.isInteger(side) && 0 < Number(side) && Number(side) <= 10_000
+    )
+  )
+}
 
 type ToolResultOutput = Awaited<
   ReturnType<NonNullable<Tool<unknown, unknown>["toModelOutput"]>>
@@ -592,12 +602,14 @@ type ScriptSummaryResult =
             readonly committed: boolean
             readonly undefined: true
             readonly budget: ScriptMetrics
+            readonly layout?: JSONValue
           }
         | {
             readonly ok: true
             readonly committed: boolean
             readonly value: JSONValue
             readonly budget: ScriptMetrics
+            readonly layout?: JSONValue
           }
         | {
             readonly ok: false
@@ -612,6 +624,44 @@ type ScriptSummaryResult =
       readonly committed: boolean
     }
 
+// Each entry's viewport with its issues, or with the error that stopped its
+// audit. Issue fields pass as plain JSON.
+function layoutOf(value: unknown) {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const entries: Record<string, unknown>[] = []
+  for (const entry of value) {
+    if (!isRecord(entry) || !viewportSize(entry.viewport)) {
+      return undefined
+    }
+    const { width, height } = entry.viewport
+    const viewport = { width, height }
+    const { error, issues, truncated } = entry
+    if (error !== undefined) {
+      const { code, message } = isRecord(error) ? error : {}
+      if (
+        typeof code !== "string" ||
+        typeof message !== "string" ||
+        issues !== undefined ||
+        truncated !== undefined
+      ) {
+        return undefined
+      }
+      entries.push({ viewport, error: { code, message } })
+    } else if (
+      Array.isArray(issues) &&
+      issues.every(isRecord) &&
+      (truncated === undefined || truncated === true)
+    ) {
+      entries.push({ viewport, issues, ...(truncated && { truncated }) })
+    } else {
+      return undefined
+    }
+  }
+  return entries
+}
+
 // The known fields of a script output, bounded before materializing large values.
 function scriptSummary(output: unknown, maxBytes: number): ScriptSummaryResult {
   if (!isRecord(output)) {
@@ -623,6 +673,18 @@ function scriptSummary(output: unknown, maxBytes: number): ScriptSummaryResult {
     if (!budget) {
       return { ok: false, reason: "invalid" }
     }
+    // Only a published view has a layout audit.
+    let extra: { layout?: JSONValue } = {}
+    if (output.layout !== undefined) {
+      const layout = committed ? layoutOf(output.layout) : undefined
+      const bounded = layout ? boundedJsonValue(layout, maxBytes) : undefined
+      if (!bounded?.ok) {
+        return bounded?.reason === "too-large"
+          ? { ok: false, reason: "too-large", committed }
+          : { ok: false, reason: "invalid" }
+      }
+      extra = { layout: bounded.value }
+    }
     if (output.undefined !== undefined) {
       if (output.undefined !== true || Object.hasOwn(output, "value")) {
         return { ok: false, reason: "invalid" }
@@ -632,6 +694,7 @@ function scriptSummary(output: unknown, maxBytes: number): ScriptSummaryResult {
         committed,
         undefined: true as const,
         budget,
+        ...extra,
       }
       const { committed: _committed, ...result } = summary
       return utf8Length(JSON.stringify(result)) > maxBytes
@@ -642,7 +705,7 @@ function scriptSummary(output: unknown, maxBytes: number): ScriptSummaryResult {
       return { ok: false, reason: "invalid" }
     }
     const envelopeBytes = utf8Length(
-      JSON.stringify({ ok: true, value: null, budget })
+      JSON.stringify({ ok: true, value: null, budget, ...extra })
     )
     const remaining = maxBytes - (envelopeBytes - 4)
     if (remaining < 1) {
@@ -656,7 +719,7 @@ function scriptSummary(output: unknown, maxBytes: number): ScriptSummaryResult {
     }
     return {
       ok: true,
-      summary: { ok, committed, value: bounded.value, budget },
+      summary: { ok, committed, value: bounded.value, budget, ...extra },
     }
   }
   if (ok === false && committed === false) {
@@ -733,12 +796,6 @@ function scriptInstructions(
   hasPreview: boolean,
   viewports: readonly ViewportSize[]
 ) {
-  const checks = viewports
-    .map(
-      ({ width, height }) =>
-        `mount({ viewport: { width: ${width}, height: ${height} } })`
-    )
-    .join(" and at ")
   const viewApi = [
     "read(input?)",
     "listComponents({ prefix? })",
@@ -764,7 +821,7 @@ function scriptInstructions(
     `Use ${toolName} to run one bounded script over a draft of the view. Write \`export async function run() { ... }\` or \`export const run = async () => { ... }\`. Import effects with named imports only. Await each effect as its own statement in the task body, \`const r = await effect(...)\`, never inside callbacks, helpers or expressions. There is no try/catch and no Array.push; build arrays with spread. Each effect returns { ok: true, ... } or { ok: false, error: { code, message } }; check r.ok before continuing. Pass multi-line JSX through the snippets input and read it with getSnippet(name).`,
     `Import from "ts0:view": ${viewApi.join(", ")}. Edits change only the draft. diagnostics() reports errors in the draft view; a script error, such as a syntax error or an exhausted budget, fails the whole run instead. commit() checks the draft and stages it. The host publishes the staged draft once, after the script returns successfully; the result's committed field says whether the view changed. Use elementId values from listElements() for successive edits; an editView, writeModule or restore call invalidates them for the edited file.`,
     hasPreview &&
-      `Import from "ts0:preview": ${previewApi.join(", ")}. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() shows the whole view at its full height; capture({ target }) shows one element. Captures return to you as images beside the script result. To check a change visually, run a script that edits, mounts, audits and captures without calling commit(), at ${checks}. Then look at the captures for content as well as layout: auditLayout() measures only geometry, and returns ok: true even when it finds issues. Then commit the same edits, with any fixes, in a new script. Prefer capture({ target }) on the changed part to a capture of the whole view.`,
+      `Import from "ts0:preview": ${previewApi.join(", ")}. A committed script returns layout, the layout audit of the saved view at ${viewports.map(({ width, height }) => `${width}×${height}`).join(" and ")}, so a script needs no mount() or auditLayout() unless it tests interaction or state. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. auditLayout() returns ok: true even when it finds issues. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() is optional, for checking what the audit cannot measure, such as content: capture() shows the whole view at its full height, capture({ target }) one element, and captures return to you as images beside the script result. A failed capture must never stop a commit: call commit() whether or not capture() succeeds.`,
   ].filter((line): line is string => typeof line === "string")
 }
 
@@ -777,24 +834,14 @@ function viewScriptSchema({
   module,
   toolName = "run_view_script",
   hasPreview = false,
-  viewports = defaultViewports,
+  viewports,
   ...limits
 }: ViewScriptSchemaOptions) {
   if (!toolName) {
     throw new TypeError("The view script tool name must be nonempty.")
   }
-  if (
-    viewports.length === 0 ||
-    !viewports.every(
-      ({ width, height }) =>
-        Number.isInteger(width) &&
-        Number.isInteger(height) &&
-        width > 0 &&
-        height > 0 &&
-        width <= 10_000 &&
-        height <= 10_000
-    )
-  ) {
+  const sizes = viewports ?? defaultViewports
+  if (sizes.length === 0 || !sizes.every(viewportSize)) {
     throw new TypeError(
       "View script viewports must be one or more integer sizes from 1 to 10000."
     )
@@ -812,7 +859,7 @@ function viewScriptSchema({
       viewScriptToModelOutput(output, outputLimits),
   }
   const instructions = [
-    ...scriptInstructions(toolName, hasPreview, viewports),
+    ...scriptInstructions(toolName, hasPreview, sizes),
     `In a script, listComponents() returns every catalog component; listComponents({ prefix }) returns those whose names start with the case-sensitive prefix. Its guest import module is ${JSON.stringify(module)}.`,
   ].join("\n\n")
   const tools: Record<string, typeof tool> = { [toolName]: tool }

@@ -1,7 +1,8 @@
 import type { Arg, Limits } from "@ts0/core"
 import { compileTsxView, formatRenderError } from "@ts0/react"
-import type { Catalog, CompiledTsxView } from "@ts0/react"
+import type { Catalog, CompiledTsxView, ReactRegistry } from "@ts0/react"
 import type { ToolSet } from "ai"
+import { auditViewLayout, viewportList, viewportNames } from "./layout-audit.js"
 import {
   applyElementEdit,
   commitFailure,
@@ -23,6 +24,8 @@ import type {
   ViewSnapshot,
   ViewStyles,
 } from "./source-tools.js"
+import type { ViewportSize } from "./view-script-schema.js"
+import type { PreviewAdapter } from "./view-script.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 import type { ViewToolNames } from "./view-tool-schemas.js"
 
@@ -34,12 +37,26 @@ type Ts0ViewToolsOptions = {
   readonly toolNames?: ViewToolNames
   readonly componentNotes?: readonly string[]
   readonly guestReference?: string
+  /** Audits the layout of each saved write. */
+  readonly preview?: PreviewAdapter
+  /**
+   * Describes the layout audit for browser-owned runs without an adapter.
+   * Defaults to `preview !== undefined`.
+   */
+  readonly hasPreview?: boolean
+  /**
+   * The viewports a saved write's layout audit runs at. Defaults to one
+   * 1280×800 viewport.
+   */
+  readonly viewports?: readonly ViewportSize[]
   /**
    * Defaults to `compileTsxView` with the catalog, limits and modules. A write
-   * fails with the `styles` hook's refusal of the initial render.
+   * fails with the `styles` hook's refusal of the initial render. The layout
+   * audit mounts `components` in place of the preview adapter's.
    */
   readonly compileView?: (files: Omit<ViewSnapshot, "revision">) => {
     readonly view: CompiledTsxView
+    readonly components?: ReactRegistry
     readonly styles?: ViewStyles
   }
 }
@@ -63,6 +80,9 @@ function createTs0ViewTools({
   document,
   toolNames,
   componentNotes = [],
+  preview,
+  hasPreview = preview !== undefined,
+  viewports,
   guestReference = "Export View(data) and import catalog names from the provided module. For an interactive view, also export initialState(data) and reducer(state, action), then use View(data, state). Describe an action with { type, payload? }.",
   compileView = ({ source, modules }) => ({
     view: compileTsxView(source, { catalog, limits, modules }),
@@ -74,6 +94,7 @@ function createTs0ViewTools({
   if (byName.size !== keys.length || [...byName.keys()].some((name) => !name)) {
     throw new TypeError("View tool names must be distinct and nonempty.")
   }
+  const sizes = viewportList(viewports)
   const fullReads = new WeakMap<ViewDocument, ViewSnapshot["revision"]>()
   // Host refusals carry the host's own guidance, so they get no retry hint.
   const refusals = new WeakSet<object>()
@@ -84,24 +105,26 @@ function createTs0ViewTools({
     return failure
   }
 
-  // The initial render's tree and budget, with the compile's styles hook.
+  // The initial render's tree and budget, with the compile.
   function render(files: Omit<ViewSnapshot, "revision">) {
-    const { view, styles } = compileView(files)
+    const compiled = compileView(files)
+    const { view } = compiled
     const { tree, metrics } =
       view.initialState === undefined
         ? view.renderWithMetrics(data)
         : view.renderWithMetrics(data, view.initialState(data))
-    return { tree, metrics, styles }
+    return { ...compiled, tree, metrics }
   }
 
   async function execute(
     name: string,
     input: unknown,
     target = document,
+    targetPreview = preview,
     signal?: AbortSignal
   ) {
     const key = byName.get(name)
-    const result = await run(key, input, target, signal)
+    const result = await run(key, input, target, targetPreview, signal)
     return result.ok ||
       key === undefined ||
       !writeKeys.has(key) ||
@@ -114,6 +137,7 @@ function createTs0ViewTools({
     key: ViewToolKey | undefined,
     input: unknown,
     target: ViewDocument | undefined,
+    targetPreview: PreviewAdapter | undefined,
     signal: AbortSignal | undefined
   ) {
     if (key === undefined) {
@@ -141,7 +165,7 @@ function createTs0ViewTools({
       }
 
       async function commit(next: Omit<ViewSnapshot, "revision">) {
-        const { tree, metrics: budget, styles } = render(next)
+        const { view, components, styles, tree, metrics: budget } = render(next)
         const css = styles && (await computeStyles(styles, tree))
         if (signal?.aborted) {
           return aborted()
@@ -158,7 +182,18 @@ function createTs0ViewTools({
               ? toolFailure(refused.code, refused.message)
               : refusal(refused)
         }
-        return { ok: true as const, budget }
+        // The saved view's audit never turns the write into a failure.
+        const layout =
+          targetPreview &&
+          (await auditViewLayout(targetPreview, {
+            view,
+            data,
+            ...(components && { components }),
+            ...(styles && { styles }),
+            viewports: sizes,
+            ...(signal && { signal }),
+          }))
+        return { ok: true as const, budget, ...(layout && { layout }) }
       }
 
       switch (key) {
@@ -281,7 +316,8 @@ function createTs0ViewTools({
             execute: (
               input: unknown,
               execution?: { readonly abortSignal?: AbortSignal }
-            ) => execute(name, input, document, execution?.abortSignal),
+            ) =>
+              execute(name, input, document, preview, execution?.abortSignal),
           }),
         },
       ]
@@ -291,8 +327,12 @@ function createTs0ViewTools({
     `Edit a ts0 view with ${names.get("edit_element")} for one JSX element or ${names.get("edit_view")} for exact source spans. Use a selection's line, column, module, and expected_tag.`,
     `Read the outline with ${names.get("read_view")}({}). Prefer declaration or line slices. Read with full: true before using ${names.get("write_view")}.`,
     `Call ${names.get("list_components")} for the catalog. Its guest import module is ${JSON.stringify(catalog.module)}.`,
+    hasPreview &&
+      `Each saved ${names.get("edit_element")}, ${names.get("edit_view")} or ${names.get("write_view")} returns layout, the layout audit of the saved view at ${viewportNames(sizes)}, with each issue's source line. Fix the issues it reports with another edit.`,
     guestReference,
-  ].join("\n\n")
+  ]
+    .filter((line): line is string => typeof line === "string")
+    .join("\n\n")
   return { tools, execute, instructions }
 }
 

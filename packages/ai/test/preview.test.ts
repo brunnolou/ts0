@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { compileTsxView, defineCatalog, prop } from "@ts0/react"
 import type { CatalogComponentProps } from "@ts0/react"
-import { createElement, useEffect, useLayoutEffect, useRef } from "react"
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react"
 import type { ReactNode } from "react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
@@ -85,6 +92,9 @@ const catalog = defineCatalog({
       },
     },
     Hidden: { children: true },
+    Print: { children: true, props: { ...place, size: prop.number() } },
+    Plot: {},
+    Themed: {},
     Chart: {},
     Link: { children: true },
     Form: { children: true },
@@ -92,8 +102,11 @@ const catalog = defineCatalog({
   },
 })
 type Props<
-  Name extends "Box" | "Pane" | "Button" | "Field" | "Copy" | "Block",
+  Name extends "Box" | "Pane" | "Button" | "Field" | "Copy" | "Block" | "Print",
 > = CatalogComponentProps<typeof catalog, Name>
+
+// A host context that a preview wrap provides.
+const Theme = createContext("none")
 
 // Lays elements out at absolute preview coordinates.
 function layout({
@@ -296,6 +309,26 @@ const components = {
       },
       children
     ),
+  // Text set in a `size` px font.
+  Print: ({ x, y, w, h, size, children, ...rest }: Props<"Print">) =>
+    createElement(
+      "div",
+      { ...rest, style: { ...layout({ x, y, w, h }), fontSize: `${size}px` } },
+      children
+    ),
+  // An SVG label set in an 8px font.
+  Plot: () =>
+    createElement(
+      "svg",
+      { style: layout({ w: 100, h: 50 }) },
+      createElement(
+        "text",
+        { style: { ...layout({ w: 40, h: 10 }), fontSize: "8px" } },
+        "Axis"
+      )
+    ),
+  Themed: () =>
+    createElement("p", { style: layout({ w: 100, h: 20 }) }, useContext(Theme)),
   // Text that browsers lay out without a box.
   Chart: () =>
     createElement(
@@ -1817,6 +1850,180 @@ describe("preview audit rules", () => {
     })
     expect(await session.auditLayout()).toMatchObject({ issues: [] })
     await session.dispose()
+  })
+})
+
+describe("preview text size and wrap", () => {
+  const source = `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Print x={0} y={0} w={200} h={20} size={9}>Tiny <Print x={0} y={0} w={100} h={10} size={9}>nested</Print></Print>
+  <Print x={0} y={30} w={200} h={20} size={12}>Fine</Print>
+  <Print x={0} y={60} w={200} h={20} size={11.5}>Close</Print>
+  <Print x={0} y={90} w={200} h={20} size={6}></Print>
+  <Plot />
+  <Hidden><Print x={0} y={0} w={100} h={10} size={8}>Skip</Print></Hidden>
+</Box>`
+
+  it("reports visible text outside svg below minFontSize", async () => {
+    const session = await previewAdapter({ minFontSize: 12 }).createSession()
+    await session.mount({ view: compileTsxView(source, { catalog }), viewport })
+    const { issues } = await session.auditLayout()
+    expect(issues).toEqual([
+      {
+        kind: "small-text",
+        severity: "error",
+        message: "<div> text is 9px, below the 12px minimum.",
+        selector: ":scope > div > div:nth-of-type(1)",
+        instanceId: expect.stringMatching(/^inst_\d+$/),
+        rect: { x: 0, y: 0, width: 200, height: 20 },
+        text: "Tiny nested",
+        source: { line: 2, column: 3, expectedTag: "Print" },
+      },
+      expect.objectContaining({
+        kind: "small-text",
+        message: "<div> text is 11.5px, below the 12px minimum.",
+        text: "Close",
+      }),
+    ])
+    await session.dispose()
+    // The default minimum is 11px.
+    const standard = await previewAdapter().createSession()
+    await standard.mount({
+      view: compileTsxView(source, { catalog }),
+      viewport,
+    })
+    expect((await standard.auditLayout()).issues).toMatchObject([
+      { kind: "small-text", text: "Tiny nested" },
+    ])
+    await standard.dispose()
+    for (const minFontSize of [0, -1, Number.NaN, Infinity]) {
+      expect(() =>
+        createDomPreviewAdapter({ components, minFontSize })
+      ).toThrow(RangeError)
+    }
+  })
+
+  it("renders each view inside the host's wrap with the frame document", async () => {
+    const docs: Document[] = []
+    const session = await previewAdapter({
+      wrap: (view, doc) => {
+        docs.push(doc)
+        return createElement(Theme.Provider, { value: "host theme" }, view)
+      },
+    }).createSession()
+    expect(
+      await session.mount({
+        view: compileTsxView("export const View = () => <Themed />", {
+          catalog,
+        }),
+        viewport,
+      })
+    ).toMatchObject({ ok: true, errors: [] })
+    expect(frameDocument().querySelector("p")!.textContent).toBe("host theme")
+    expect(docs[0]).toBe(frameDocument())
+    await session.dispose()
+    const failing = await previewAdapter({
+      wrap: () => {
+        throw new Error("no provider")
+      },
+    }).createSession()
+    expect(
+      await failing.mount({
+        view: compileTsxView("export const View = () => <Themed />", {
+          catalog,
+        }),
+        viewport,
+      })
+    ).toMatchObject({
+      ok: true,
+      errors: [{ message: "Could not render the TSX view." }],
+    })
+    await failing.dispose()
+  })
+})
+
+describe("capture byte budget", () => {
+  // An image whose base64 size grows with quality and the dpr squared.
+  const capture = vi.fn<CaptureFn>(
+    async (_element, { dpr = 1, quality = 1 }) => ({
+      ok: true,
+      image: {
+        id: "",
+        mediaType: "image/webp",
+        data: "A".repeat(Math.round(1000 * quality * dpr * dpr)),
+        width: 1,
+        height: 1,
+      },
+    })
+  )
+  const tried = () =>
+    capture.mock.calls.map(([, { quality, dpr }]) => [quality, dpr])
+
+  async function session() {
+    capture.mockClear()
+    const opened = await previewAdapter({ capture }).createSession()
+    await opened.mount({
+      view: compileTsxView(
+        "export const View = () => <Box w={320} h={200} />",
+        {
+          catalog,
+        }
+      ),
+      viewport,
+    })
+    return opened
+  }
+
+  it("lowers quality, then dpr, until a capture fits maxBytes", async () => {
+    const preview = await session()
+    expect(await preview.capture({ maxBytes: 500 })).toMatchObject({
+      ok: true,
+      dpr: 1,
+      image: { data: "A".repeat(400) },
+    })
+    expect(tried()).toEqual([
+      [0.8, 1],
+      [0.6, 1],
+      [0.4, 1],
+    ])
+    capture.mockClear()
+    expect(await preview.capture({ maxBytes: 200 })).toMatchObject({
+      ok: true,
+      dpr: 0.63,
+    })
+    expect(tried().at(-1)).toEqual([0.4, 0.63])
+    capture.mockClear()
+    expect(await preview.capture({ maxBytes: 50 })).toMatchObject({
+      ok: false,
+      error: {
+        code: "CAPTURE_TOO_LARGE",
+        message: expect.stringContaining("at quality 0.4 and dpr 0.5"),
+      },
+    })
+    expect(tried().at(-1)).toEqual([0.4, 0.5])
+    capture.mockClear()
+    // PNG has no quality to lower.
+    expect(
+      await preview.capture({ maxBytes: 500, format: "png" })
+    ).toMatchObject({ ok: true, dpr: 0.71 })
+    expect(tried()).toEqual([
+      [0.8, 1],
+      [0.8, 0.71],
+    ])
+    await preview.dispose()
+  })
+
+  it("takes one capture with an explicit dpr or quality, or no budget", async () => {
+    const preview = await session()
+    for (const options of [
+      { maxBytes: 50, dpr: 1 },
+      { maxBytes: 50, quality: 0.8 },
+      {},
+    ]) {
+      capture.mockClear()
+      expect(await preview.capture(options)).toMatchObject({ ok: true })
+      expect(capture).toHaveBeenCalledOnce()
+    }
+    await preview.dispose()
   })
 })
 
