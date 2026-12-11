@@ -735,6 +735,10 @@ describe("linear scaling", () => {
   // A GC pause or scheduling gap in one sample cannot pass for superlinear
   // growth, while a quadratic front end still slows every sample. Over an 8x
   // step, linear growth measures about 9 and quadratic growth about 64.
+  //
+  // Each sample repeats the measurement so its total outlasts a coarse clock:
+  // the browser engines quantize `performance.now()` to 0.1-1 ms, and a single
+  // scan of the small source can round to 0 there and divide by zero.
   function growth(
     build: (n: number) => string,
     small: number,
@@ -743,12 +747,15 @@ describe("linear scaling", () => {
     const big = resolveLimits({ maxSourceLength: 262_144 })
     const sources = [build(small), build(large)]
     const fastest = [Infinity, Infinity]
-    for (let i = 0; i < 9; i++) {
+    const repetitions = 4
+    for (let i = 0; i < 5; i++) {
       sources.forEach((src, j) => {
-        const ms = timeIt(() =>
-          bind(src, parse(src, scan(src, big), big), new Map())
-        )
-        fastest[j] = Math.min(fastest[j]!, ms)
+        const ms = timeIt(() => {
+          for (let run = 0; run < repetitions; run += 1) {
+            bind(src, parse(src, scan(src, big), big), new Map())
+          }
+        })
+        fastest[j] = Math.min(fastest[j]!, ms / repetitions)
       })
     }
     return fastest[1]! / fastest[0]!
