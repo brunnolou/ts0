@@ -980,7 +980,11 @@ function scanInto(
           break
         }
         if (next === 62 || next === 125) {
-          fail("SYNTAX_ERROR", "Escape this character in JSX text.", end)
+          fail(
+            "SYNTAX_ERROR",
+            `Escape this character in JSX text: write {"${source[end]}"}.`,
+            end
+          )
         }
         end += 1
       }
@@ -1052,6 +1056,13 @@ function scanInto(
         const value = decodeJsxEntities(source.slice(start + 1, pos))
         pos += 1
         push("str", start, pos, value)
+      } else if (c === 44 && frame.index === tokens.length - 2) {
+        // `<T,>(x: T) => x`: TSX's generic arrow form.
+        fail(
+          "UNSUPPORTED_TYPE",
+          "Generic arrow functions are not supported; in TSX, write a function declaration: function id<T>(x: T).",
+          start
+        )
       } else {
         fail("SYNTAX_ERROR", "Unexpected character in JSX tag.", start)
       }
@@ -1525,7 +1536,11 @@ function scanInto(
           continue
         }
         if (!prevEndsExpression()) {
-          disallowed("Regular expression literals", start)
+          fail(
+            "DISALLOWED_SYNTAX",
+            "Regular expressions are not supported; use split, includes or startsWith.",
+            start
+          )
         }
         if (d === 61) {
           compoundAssignment(start)

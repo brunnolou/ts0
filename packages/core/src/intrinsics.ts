@@ -1,4 +1,9 @@
-import { type DiagnosticSource, escapeErrorIdent, makeError } from "./errors.js"
+import {
+  ARRAY_METHOD_HINTS,
+  type DiagnosticSource,
+  escapeErrorIdent,
+  makeError,
+} from "./errors.js"
 import type { Budget } from "./budget.js"
 import {
   addRecordEntry,
@@ -101,6 +106,30 @@ const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
   "toSorted",
   "toReversed",
 ])
+
+const NO_REGEXP = "There is no RegExp; use includes, indexOf or split."
+
+const STRING_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
+  ["replace", "Use split(a).join(b)."],
+  ["replaceAll", "Use split(a).join(b)."],
+  ["match", NO_REGEXP],
+  ["matchAll", NO_REGEXP],
+  ["search", NO_REGEXP],
+  ["localeCompare", "Use < or >."],
+])
+
+/** Repair for a method the receiver does not have, or "". */
+function methodHint(receiver: VMValue, name: string): string {
+  if (isVMArray(receiver)) {
+    return ` ${ARRAY_METHOD_HINTS.get(name) ?? `Array methods: ${[...ARRAY_METHOD_NAMES].join(", ")}.`}`
+  }
+  if (typeof receiver === "string") {
+    return ` ${STRING_METHOD_HINTS.get(name) ?? `String methods: ${[...STRING_METHOD_NAMES].join(", ")}.`}`
+  }
+  return typeof receiver === "number"
+    ? " Numbers have no methods; use Math.round or String(n)."
+    : ""
+}
 
 function hasBuiltin(name: string): boolean {
   return BUILTIN_NAMES.has(name)
@@ -982,6 +1011,7 @@ export {
   hasArrayMethod,
   hasBuiltin,
   hasStringMethod,
+  methodHint,
   STRING_METHOD_NAMES,
 }
 export type { InvokeFn }

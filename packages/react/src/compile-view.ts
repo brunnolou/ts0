@@ -6,6 +6,7 @@ import {
   type Data,
   type HostFn,
   type Limits,
+  type Program,
 } from "@ts0/core"
 import { compilePreview, declarationPrefixLength } from "@ts0/core/source"
 import {
@@ -159,6 +160,24 @@ function compileTsxView<C extends CatalogConfig>(
   return compileView(source, options)
 }
 
+/** Names the view model when a source reaches for a React hook. */
+function withHooksHint(error: unknown): unknown {
+  if (
+    error instanceof Ts0Error &&
+    error.code === "UNKNOWN_IDENTIFIER" &&
+    /^Unknown identifier "(?:use(?:State|Effect|Memo|Callback|Ref|Reducer)|dispatch)"/.test(
+      error.message
+    )
+  ) {
+    return new Ts0Error(
+      error.code,
+      `${error.message} No hooks in ts0 views: export initialState and reducer, and bind handlers as { type, payload }.`,
+      error.span
+    )
+  }
+  return error
+}
+
 // A streamed frame compiles with the catalog's inert element types only, never
 // with `extraImports`, so a preview never calls the host. `pending` is the
 // element type of an unresolved tag. A frame's view is never returned.
@@ -206,13 +225,18 @@ function compileView<C extends CatalogConfig>(
         : undefined,
     limits: options.limits,
   }
-  const program =
-    frame === undefined
-      ? compile(source, compileOptions)
-      : compilePreview(source, {
-          ...compileOptions,
-          jsxFallback: frame.pending,
-        })
+  let program: Program
+  try {
+    program =
+      frame === undefined
+        ? compile(source, compileOptions)
+        : compilePreview(source, {
+            ...compileOptions,
+            jsxFallback: frame.pending,
+          })
+  } catch (error) {
+    throw withHooksHint(error)
+  }
   const hasInitializer = program.exports.includes("initialState")
   const hasReducer = program.exports.includes("reducer")
   if (hasInitializer !== hasReducer) {

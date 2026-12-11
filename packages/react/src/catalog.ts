@@ -798,7 +798,11 @@ function validateShape(
       if (isForbiddenProp(name, schema)) {
         fail(
           "INVALID_PROP",
-          `<${component}>: prop ${quotedName(name)} is forbidden.`
+          `<${component}>: prop ${quotedName(name)} is forbidden.${
+            BLOCKED_PROPS.has(name.toLowerCase())
+              ? ""
+              : " Use an interactive catalog component instead."
+          }`
         )
       }
       if (name === "key" && schema === undefined) {

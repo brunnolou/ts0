@@ -104,6 +104,21 @@ const DISALLOWED_EXPR_WORDS: ReadonlySet<string> = new Set([
   "throw",
 ])
 
+const NO_ENUMS = "Enums are not supported; use a union of string literals."
+
+/** What to write instead of an unsupported expression keyword. */
+const KEYWORD_REPAIRS: ReadonlyMap<string, string> = new Map([
+  [
+    "function",
+    "Function expressions are not supported; use an arrow function.",
+  ],
+  ["new", '"new" is not supported; use records and arrays, or a host import.'],
+  [
+    "delete",
+    '"delete" is not supported; use destructuring rest: const { key, ...rest } = obj.',
+  ],
+])
+
 /** Global literal names that cannot be rebound. */
 const LITERAL_NAMES: ReadonlySet<string> = new Set([
   "undefined",
@@ -869,7 +884,7 @@ class Parser {
           this.fail("DISALLOWED_SYNTAX", "Classes are not supported.", tok)
           break
         case "enum":
-          this.fail("UNSUPPORTED_TYPE", "Enums are not supported.", tok)
+          this.fail("UNSUPPORTED_TYPE", NO_ENUMS, tok)
           break
         case "declare":
         case "namespace":
@@ -892,9 +907,10 @@ class Parser {
           break
       }
     }
+    const found = this.src.slice(tok.start, tok.start + 41).split(/\s/, 1)[0]!
     this.fail(
       "DISALLOWED_SYNTAX",
-      "Only imports, functions, constants and types are allowed at the top level.",
+      `Unexpected "${escapeErrorIdent(found)}" at the top level; only imports, functions, constants and types are allowed at the top level.`,
       tok
     )
   }
@@ -987,7 +1003,7 @@ class Parser {
     if (tok.kind === "*") {
       this.fail(
         "DISALLOWED_SYNTAX",
-        "Namespace imports (import * as) are not supported.",
+        'Namespace imports (import * as) are not supported; use import { name } from "module".',
         tok
       )
     }
@@ -1080,7 +1096,7 @@ class Parser {
             if (exported === "default") {
               this.fail(
                 "DISALLOWED_SYNTAX",
-                "Default exports are not supported.",
+                "Default exports are not supported; use export function name(...).",
                 exportedTok
               )
             }
@@ -1157,7 +1173,7 @@ class Parser {
         case "default":
           this.fail(
             "DISALLOWED_SYNTAX",
-            "Default exports are not supported.",
+            "Default exports are not supported; use export function name(...).",
             tok
           )
           break
@@ -1173,7 +1189,7 @@ class Parser {
           this.fail("DISALLOWED_SYNTAX", "Classes are not supported.", tok)
           break
         case "enum":
-          this.fail("UNSUPPORTED_TYPE", "Enums are not supported.", tok)
+          this.fail("UNSUPPORTED_TYPE", NO_ENUMS, tok)
           break
         case "declare":
         case "namespace":
@@ -1450,6 +1466,7 @@ class Parser {
         let param = this.parseBindingTarget()
         if (this.cur().kind === "?") {
           this.pos += 1
+          param = { ...param, optional: true }
         }
         if (this.cur().kind === ":") {
           this.pos += 1
@@ -1655,7 +1672,7 @@ class Parser {
           tok
         )
       case "enum":
-        return this.fail("UNSUPPORTED_TYPE", "Enums are not supported.", tok)
+        return this.fail("UNSUPPORTED_TYPE", NO_ENUMS, tok)
       default:
         return false
     }
@@ -1908,7 +1925,9 @@ class Parser {
     if (this.cur().kind === "=") {
       this.fail(
         "DISALLOWED_SYNTAX",
-        "Assignment is only supported as a statement (`name = value`).",
+        result!.kind === "chain" && result!.links.at(-1)!.kind !== "call"
+          ? "Properties cannot be assigned; values are immutable. Build a new record: { ...o, a: value }."
+          : "Assignment is only supported as a statement (`name = value`).",
         this.cur()
       )
     }
@@ -2047,7 +2066,9 @@ class Parser {
         if (tok.value === "in" || tok.value === "instanceof") {
           this.fail(
             "DISALLOWED_SYNTAX",
-            `The "${tok.value}" operator is not supported.`,
+            tok.value === "in"
+              ? 'The "in" operator is not supported; use Object.hasOwn(o, key).'
+              : 'The "instanceof" operator is not supported; use typeof or Array.isArray().',
             tok
           )
         }
@@ -2149,7 +2170,12 @@ class Parser {
         )
       }
       if (this.isWord(tok, "void") || this.isWord(tok, "delete")) {
-        this.fail("DISALLOWED_SYNTAX", `"${tok.value}" is not supported.`, tok)
+        this.fail(
+          "DISALLOWED_SYNTAX",
+          KEYWORD_REPAIRS.get(tok.value as string) ??
+            `"${tok.value}" is not supported.`,
+          tok
+        )
       }
       break
     }
@@ -2196,7 +2222,7 @@ class Parser {
         if (this.cur().kind === "...") {
           this.fail(
             "DISALLOWED_SYNTAX",
-            "Spread arguments in calls are not supported.",
+            "Spread arguments in calls are not supported; pass the array, or use reduce.",
             this.cur()
           )
         }
@@ -2699,9 +2725,7 @@ class Parser {
     if (DISALLOWED_EXPR_WORDS.has(name)) {
       this.fail(
         "DISALLOWED_SYNTAX",
-        name === "function"
-          ? "Function expressions are not supported; use an arrow function."
-          : `"${name}" is not supported.`,
+        KEYWORD_REPAIRS.get(name) ?? `"${name}" is not supported.`,
         tok
       )
     }

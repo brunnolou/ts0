@@ -136,6 +136,7 @@ type Ts0ErrorCode =
   | "UNSUPPORTED_TYPE"
   | "DEPTH_LIMIT"
   | "UNKNOWN_IDENTIFIER"
+  | "ARITY_MISMATCH"
   | "DUPLICATE_BINDING"
   | "CONST_REASSIGN"
   | "CLOSURE_MUTATION"
@@ -189,6 +190,7 @@ const ERROR_CATEGORIES: Readonly<Record<Ts0ErrorCode, Ts0ErrorCategory>> = {
   TROJAN_SOURCE: "syntax",
   UNSUPPORTED_TYPE: "type",
   UNKNOWN_IDENTIFIER: "binding",
+  ARITY_MISMATCH: "binding",
   DUPLICATE_BINDING: "binding",
   CONST_REASSIGN: "binding",
   CLOSURE_MUTATION: "binding",
@@ -406,10 +408,19 @@ function spellingDistance(left: string, right: string): number {
   return previous[b.length]!
 }
 
-// Shared by the binder and array intrinsics without crossing layer boundaries.
-const ARRAY_METHOD_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
-  ["sort", "toSorted"],
-  ["reverse", "toReversed"],
+const IMMUTABLE_ARRAY =
+  "Arrays are immutable; use map or filter, or [...a, x] if small."
+
+// Shared by the binder and the VM without crossing layer boundaries.
+const ARRAY_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
+  ["push", IMMUTABLE_ARRAY],
+  ["unshift", IMMUTABLE_ARRAY],
+  ["pop", IMMUTABLE_ARRAY],
+  ["shift", IMMUTABLE_ARRAY],
+  ["forEach", "Use for...of."],
+  ["sort", "Use toSorted() to return a new array."],
+  ["reverse", "Use toReversed() to return a new array."],
+  ["splice", "Use slice or filter to return a new array."],
 ])
 
 /** Constructs a `Ts0Error` with optional lazy source span calculation. */
@@ -427,7 +438,7 @@ function makeError(
 }
 
 export {
-  ARRAY_METHOD_REPLACEMENTS,
+  ARRAY_METHOD_HINTS,
   computeSpan,
   DEFAULT_LIMITS,
   errorCategory,

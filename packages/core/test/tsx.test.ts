@@ -858,3 +858,52 @@ export function View() {
     )
   })
 })
+
+describe("repair messages", () => {
+  it.each([
+    [
+      "[object Object]function View() { return 1 }",
+      'Unexpected "[object" at the top level; only imports, functions, constants and types are allowed at the top level.',
+    ],
+    [
+      "export function f(o) { o.a = 2; return o }",
+      "Properties cannot be assigned; values are immutable. Build a new record: { ...o, a: value }.",
+    ],
+    [
+      "export function f(a) { a[0] = 2; return a }",
+      "Properties cannot be assigned; values are immutable. Build a new record: { ...o, a: value }.",
+    ],
+    [
+      'import * as ui from "ui"\nexport const f = () => 1',
+      'Namespace imports (import * as) are not supported; use import { name } from "module".',
+    ],
+    [
+      "export default function View() { return 1 }",
+      "Default exports are not supported; use export function name(...).",
+    ],
+    [
+      "export const f = (s) => s.split(/a/)",
+      "Regular expressions are not supported; use split, includes or startsWith.",
+    ],
+    [
+      'export const f = (o) => "a" in o',
+      'The "in" operator is not supported; use Object.hasOwn(o, key).',
+    ],
+    [
+      "export const f = (xs) => Math.max(...xs)",
+      "Spread arguments in calls are not supported; pass the array, or use reduce.",
+    ],
+    [
+      "export const View = () => <p>a > b</p>",
+      'Escape this character in JSX text: write {">"}.',
+    ],
+    [
+      "export const View = () => <React.Fragment>a</React.Fragment>",
+      "Unknown component <React.Fragment>. Write a fragment as <>...</>.",
+    ],
+  ])("names the repair: %s", (source, message) => {
+    expect(() => compile(source, { jsx: true })).toThrow(
+      expect.objectContaining({ message })
+    )
+  })
+})

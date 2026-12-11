@@ -766,6 +766,7 @@ describe("errors", () => {
       TROJAN_SOURCE: "syntax",
       UNSUPPORTED_TYPE: "type",
       UNKNOWN_IDENTIFIER: "binding",
+      ARITY_MISMATCH: "binding",
       DUPLICATE_BINDING: "binding",
       CONST_REASSIGN: "binding",
       CLOSURE_MUTATION: "binding",

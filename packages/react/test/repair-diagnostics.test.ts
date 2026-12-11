@@ -482,4 +482,55 @@ export const View = (_, state) => <div className="ok">{state}</div>`
     })
     expect((await stream.next()).done).toBe(true)
   })
+
+  it.each([
+    "const [n, setN] = useState(0)",
+    "useEffect(() => 1)",
+    "const v = useMemo(() => 1)",
+    "const cb = useCallback(() => 1)",
+    "const r = useRef(0)",
+    'dispatch({ type: "save" })',
+  ])("explains the view model when a view reaches for a hook: %s", (line) => {
+    const source = `export const View = () => {\n  ${line}\n  return <Panel />\n}`
+    expect(() => compileTsxView(source, { catalog })).toThrow(
+      expect.objectContaining({
+        code: "UNKNOWN_IDENTIFIER",
+        message: expect.stringMatching(
+          /^Unknown identifier "\w+"\. No hooks in ts0 views: export initialState and reducer, and bind handlers as \{ type, payload \}\.$/
+        ),
+        span: { line: 2, column: expect.any(Number) },
+      })
+    )
+  })
+
+  it("leaves other unknown identifiers without the hooks hint", () => {
+    expect(() =>
+      compileTsxView("export const View = () => <Panel>{missing}</Panel>", {
+        catalog,
+      })
+    ).toThrow(
+      expect.objectContaining({ message: 'Unknown identifier "missing".' })
+    )
+  })
+
+  it("points a handler on a plain element to an interactive component", () => {
+    const view = compileStatelessView(
+      'export const View = () => <div className="a" onClick={{ type: "save" }} />',
+      { catalog }
+    )
+    expect(() => view.render()).toThrow(
+      expect.objectContaining({
+        message:
+          '<div>: prop "onClick" is forbidden. Use an interactive catalog component instead.',
+      })
+    )
+    expect(() =>
+      compileStatelessView(
+        'export const View = () => <div className="a" ref="x" />',
+        { catalog }
+      ).render()
+    ).toThrow(
+      expect.objectContaining({ message: '<div>: prop "ref" is forbidden.' })
+    )
+  })
 })

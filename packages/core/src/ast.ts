@@ -105,8 +105,8 @@ type ParsedParamProp = {
   readonly offset: number
 }
 
-/** Binding / destructuring pattern in parsed AST. */
-type ParsedParam =
+/** Binding / destructuring pattern in parsed AST. `optional` marks `p?: T`. */
+type ParsedParam = { readonly optional?: true } & (
   | {
       readonly kind: "id"
       readonly name: string
@@ -127,6 +127,7 @@ type ParsedParam =
       readonly default?: ParsedExpr
       readonly offset: number
     }
+)
 
 /** Single link in a member/index/call chain (optional or non-optional). */
 type ParsedChainLink =

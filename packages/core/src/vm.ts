@@ -1,5 +1,4 @@
 import {
-  ARRAY_METHOD_REPLACEMENTS,
   escapeErrorIdent,
   type DiagnosticSource,
   type JsxCall,
@@ -22,6 +21,7 @@ import {
   hasArrayMethod,
   hasBuiltin,
   hasStringMethod,
+  methodHint,
   type InvokeFn,
 } from "./intrinsics.js"
 import {
@@ -36,6 +36,7 @@ import {
   makeArray,
   makeBuiltinClosure,
   makeClosure,
+  nullishRead,
   vmCompareStrings,
   vmGetIndex,
   vmGetProp,
@@ -1166,9 +1167,6 @@ function callMember(
 ): VMValue | typeof SHORT {
   const { budget, source } = ctx
   const offset = call.offset
-  if (cur === null || cur === undefined) {
-    return vmGetProp(cur, key, budget, source, offset)
-  }
   if (isVMRecord(cur) && vmHasProp(cur, key, budget, source, offset)) {
     const callee = vmGetProp(cur, key, budget, source, offset)
     if (call.optional && (callee === null || callee === undefined)) {
@@ -1201,17 +1199,10 @@ function callMember(
     if (call.optional) {
       return SHORT
     }
-    const replacement = isVMArray(cur)
-      ? ARRAY_METHOD_REPLACEMENTS.get(key)
-      : undefined
     return fail(
       ctx,
       "DISALLOWED_METHOD",
-      `Method "${escapeErrorIdent(key)}" is not allowed on ${describe(cur)}.${
-        replacement === undefined
-          ? ""
-          : ` Use ${replacement}() to return a new array.`
-      }`,
+      `Method "${escapeErrorIdent(key)}" is not allowed on ${describe(cur)}.${methodHint(cur, key)}`,
       offset
     )
   }
@@ -1223,14 +1214,53 @@ function callMember(
   )
 }
 
-function evalChain(
+type ChainExpr = Extract<BoundExpr, { kind: "chain" }>
+
+/**
+ * Names the nullish expression read at `end` and, when it was read at `from`
+ * from a record or array, what that parent holds.
+ */
+function nullishLink(
   ctx: Ctx,
-  expr: Extract<BoundExpr, { kind: "chain" }>,
-  frame: Frame
-): VMValue {
+  expr: ChainExpr,
+  end: number,
+  cur: null | undefined,
+  key: VMValue,
+  parent: VMValue,
+  from: number
+): never {
+  const { source } = ctx
+  const code = (to: number): string => {
+    const text = (typeof source === "string" ? source : source.text)
+      .slice(expr.offset, to)
+      .replace(/\s+/g, " ")
+      .trim()
+    return `\`${escapeErrorIdent(text.length > 39 ? "..." + text.slice(-36) : text)}\``
+  }
+  return nullishRead(
+    cur,
+    typeof key === "string" || typeof key === "number" ? String(key) : "?",
+    source,
+    end,
+    `${code(end)} is ${cur}; ${
+      from < 0
+        ? ""
+        : isVMRecord(parent)
+          ? `${code(from)} has keys: ${parent.keys.slice(0, 8).map(escapeErrorIdent).join(", ") || "none"}; `
+          : isVMArray(parent)
+            ? `${code(from)} has length ${parent.length}; `
+            : ""
+    }`
+  )
+}
+
+function evalChain(ctx: Ctx, expr: ChainExpr, frame: Frame): VMValue {
   const { budget, source } = ctx
   const links = expr.links
   let cur = evalExpr(ctx, expr.base, frame)
+  // The value `cur` was read from, and that read's offset, or -1 after a call.
+  let parent: VMValue
+  let from = -1
   let i = 0
   while (i < links.length) {
     const link = links[i]!
@@ -1251,30 +1281,36 @@ function evalChain(
       cur = withEvalArgs(ctx, link.args, frame, link.offset, (args) =>
         callClosure(ctx, callee, args, link.offset)
       )
+      from = -1
       i += 1
       continue
     }
     const next = links[i + 1]
     if (next !== undefined && next.kind === "call") {
       const key = linkKey(ctx, link, frame)
+      if (cur === null || cur === undefined) {
+        return nullishLink(ctx, expr, link.offset, cur, key, parent, from)
+      }
       const result = callMember(ctx, cur, key, next, frame)
       if (result === SHORT) {
         return undefined
       }
       cur = result
+      from = -1
       i += 2
       continue
     }
-    if (link.kind === "member") {
-      cur = readMember(ctx, cur, link.prop, link.offset)
-    } else {
-      const keyVal = evalExpr(ctx, link.key, frame)
-      if (typeof keyVal === "string") {
-        cur = readMember(ctx, cur, keyVal, link.offset)
-      } else {
-        cur = vmGetIndex(cur, keyVal, budget, source, link.offset)
-      }
+    const key =
+      link.kind === "member" ? link.prop : evalExpr(ctx, link.key, frame)
+    if (cur === null || cur === undefined) {
+      return nullishLink(ctx, expr, link.offset, cur, key, parent, from)
     }
+    parent = cur
+    from = link.offset
+    cur =
+      typeof key === "string"
+        ? readMember(ctx, cur, key, link.offset)
+        : vmGetIndex(cur, key, budget, source, link.offset)
     i += 1
   }
   return cur

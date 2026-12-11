@@ -659,15 +659,17 @@ function vmLooseEquals(
   )
 }
 
+/** `detail` is trusted text that names the nullish expression. */
 function nullishRead(
   obj: null | undefined,
   prop: string,
   source?: DiagnosticSource,
-  offset?: number
+  offset?: number,
+  detail = ""
 ): never {
   throw makeError(
     "TYPE_ERROR",
-    `Cannot read properties of ${String(obj)} (reading '${escapeErrorIdent(prop)}').`,
+    `Cannot read properties of ${String(obj)} (${detail}reading '${escapeErrorIdent(prop)}').`,
     source,
     offset
   )
@@ -884,6 +886,7 @@ export {
   makeBuiltinClosure,
   makeClosure,
   makeRecord,
+  nullishRead,
   valueDepth,
   valueTreeSize,
   vmCompareStrings,

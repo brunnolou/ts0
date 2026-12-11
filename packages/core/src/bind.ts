@@ -1,5 +1,5 @@
 import {
-  ARRAY_METHOD_REPLACEMENTS,
+  ARRAY_METHOD_HINTS,
   escapeErrorIdent,
   makeError,
   MAX_SLOTS,
@@ -50,6 +50,25 @@ const NAMESPACES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["Object", new Set(["keys", "values", "entries", "fromEntries", "hasOwn"])],
 ])
 
+/** Hints for familiar namespace members that ts0 leaves out. */
+const BUILTIN_HINTS: ReadonlyMap<string, string> = new Map([
+  ["Object.assign", " Use spread: { ...a, ...b }."],
+  ["Math.random", " There is no randomness in ts0."],
+])
+
+/** Familiar JavaScript globals that ts0 leaves out, by reason. */
+const ABSENT_GLOBALS: readonly (readonly [string, string])[] = [
+  [
+    "Date Intl setTimeout setInterval fetch window document globalThis process",
+    "ts0 has no ambient globals; pass values in as arguments.",
+  ],
+  [
+    "Map Set WeakMap WeakSet RegExp Promise Symbol Error structuredClone",
+    "use records and arrays.",
+  ],
+  ["console JSON", "return values instead."],
+]
+
 /** Global pure builtin functions. */
 const GLOBAL_FNS: ReadonlySet<string> = new Set([
   "Number",
@@ -67,15 +86,23 @@ type FunctionBinding = {
   readonly imported?: true
 }
 
-type TopBinding =
-  | { readonly kind: "const"; readonly slot: number; tdz: boolean }
-  | FunctionBinding
-  | ImportBinding
+/** Parameters of a function whose direct calls are checked for arity. */
+type Signature = readonly ParsedParam[]
+
+type ConstBinding = {
+  readonly kind: "const"
+  readonly slot: number
+  tdz: boolean
+  readonly params?: Signature
+}
+
+type TopBinding = ConstBinding | FunctionBinding | ImportBinding
 
 type LocalBinding = {
   readonly slot: number
   readonly mutable: boolean
   tdz: boolean
+  params?: Signature
 }
 
 type FnCtx = {
@@ -96,7 +123,7 @@ type LocalRef = {
 
 type Resolved =
   | LocalRef
-  | { readonly kind: "const"; readonly slot: number }
+  | ConstBinding
   | FunctionBinding
   | ImportBinding
   | { readonly kind: "builtin"; readonly name: string }
@@ -121,6 +148,8 @@ class LinkState {
   readonly consts: BoundConst[] = []
   constSlotCount = 0
   readonly importUses = new Map<string, Map<string, ImportUse>>()
+  /** Signatures by function ID, including functions of other guest modules. */
+  readonly signatures: Signature[] = []
   jsxCalls?: Map<DiagnosticSource, Map<number, number>>
   constructor(
     readonly moduleExports?: ReadonlyMap<string, ReadonlyMap<string, number>>
@@ -267,16 +296,21 @@ class Binder {
     }
     this.parsed.functions.forEach((f, id) => {
       this.declareTop(f.name, { kind: "fn", fnId: this.fnBase + id }, f.offset)
+      this.state.signatures[this.fnBase + id] = f.params
       this.state.functions.length++
     })
     for (const c of this.parsed.consts) {
+      const params = arrowParams(c.param, c.init)
       forEachName(c.param, (name, offset) => {
         if (this.state.constSlotCount === MAX_SLOTS) {
           this.fail("SLOT_LIMIT", "Too many module constant bindings.", offset)
         }
+        const slot = this.state.constSlotCount++
         this.declareTop(
           name,
-          { kind: "const", slot: this.state.constSlotCount++, tdz: true },
+          params === undefined
+            ? { kind: "const", slot, tdz: true }
+            : { kind: "const", slot, tdz: true, params },
           offset
         )
       })
@@ -287,6 +321,8 @@ class Binder {
     if (param.kind === "id" && init.kind === "arrow") {
       const closure = this.bindArrow(init, null, param.name)
       this.constArrowFns.set(param.name, closure.fnId)
+      // A guest module that imports this export checks calls by function ID.
+      this.state.signatures[closure.fnId] = init.params
       // References through the local constant and its export share one function.
       return {
         kind: "slot",
@@ -578,8 +614,9 @@ class Binder {
         .slice(0, 5)
         .map(([candidate]) => `<${escapeErrorIdent(candidate)}>`)
         .join(", ")
-      const hint =
-        names === ""
+      const hint = /(^|\.)Fragment$/.test(jsxTag)
+        ? " Write a fragment as <>...</>."
+        : names === ""
           ? " Declare it as a component or import it."
           : ` Did you mean ${names}?`
       this.fail(
@@ -588,11 +625,86 @@ class Binder {
         offset
       )
     }
+    return this.unknownIdentifier(name, offset, ctx)
+  }
+
+  private unknownIdentifier(
+    name: string,
+    offset: number,
+    ctx: FnCtx | null
+  ): never {
+    const absent = ABSENT_GLOBALS.find(([names]) =>
+      names.split(" ").includes(name)
+    )
+    if (absent !== undefined) {
+      this.fail(
+        "UNKNOWN_IDENTIFIER",
+        `${this.q(name)} is not available; ${absent[1]}`,
+        offset
+      )
+    }
+    // Scans at most 128 candidates, nearest scope first.
+    let scanned = 0
+    let best = ""
+    let bestDistance = Math.min(3, name.length)
+    const visit = (_: unknown, candidate: string): void => {
+      const distance =
+        scanned++ < 128 ? spellingDistance(name, candidate) : bestDistance
+      if (distance < bestDistance) {
+        best = candidate
+        bestDistance = distance
+      }
+    }
+    for (let fn = ctx; fn !== null; fn = fn.parent) {
+      for (let i = fn.scopes.length - 1; i >= 0; i--) {
+        fn.scopes[i]!.forEach(visit)
+      }
+    }
+    for (const names of [this.top, this.implicit, NAMESPACES]) {
+      names?.forEach(visit)
+    }
+    GLOBAL_FNS.forEach(visit)
     return this.fail(
       "UNKNOWN_IDENTIFIER",
-      `Unknown identifier ${this.q(name)}.`,
+      `Unknown identifier ${this.q(name)}.${best && ` Did you mean ${this.q(best)}?`}`,
       offset
     )
+  }
+
+  /** Requires `min <= got <= max`; JSX passes one props object and allows `max === 0`. */
+  private checkArity(
+    name: string,
+    params: Signature | undefined,
+    got: number,
+    jsx: boolean,
+    offset: number
+  ): void {
+    if (params === undefined) {
+      return
+    }
+    const max = params.length
+    let min = 0
+    for (let i = 0; i < max; i++) {
+      if (!params[i]!.optional && params[i]!.default === undefined) {
+        min = i + 1
+      }
+    }
+    if (jsx ? min > 1 : got < min || got > max) {
+      const names = params.map(
+        (p, i) =>
+          (p.kind === "id"
+            ? escapeErrorIdent(p.name)
+            : p.kind === "obj"
+              ? "{}"
+              : "[]") + (i < min ? "" : "?")
+      )
+      const list = names.length > 0 ? ` (${names.join(", ")})` : ""
+      this.fail(
+        "ARITY_MISMATCH",
+        `${this.q(name)} expects ${min < max ? `${min}-` : ""}${max} argument${max === 1 ? "" : "s"}${list}; got ${jsx ? "one JSX props object" : got}.`,
+        offset
+      )
+    }
   }
 
   /** Builds a bound pattern, binding defaults in order and ending each TDZ. */
@@ -668,6 +780,11 @@ class Binder {
     for (const s of stmts) {
       if (s.kind === "decl") {
         this.declarePattern(s.param, ctx, s.declKind === "let")
+        const params =
+          s.declKind === "const" ? arrowParams(s.param, s.init) : undefined
+        if (params !== undefined && s.param.kind === "id") {
+          ctx.scopes.at(-1)!.get(s.param.name)!.params = params
+        }
       }
     }
   }
@@ -868,11 +985,7 @@ class Binder {
         offset
       )
     }
-    return this.fail(
-      "UNKNOWN_IDENTIFIER",
-      `Unknown identifier ${this.q(name)}.`,
-      offset
-    )
+    return this.unknownIdentifier(name, offset, ctx)
   }
 
   // -------------------------------------------------------------------------
@@ -1084,6 +1197,21 @@ class Binder {
     const base = e.base
     if (base.kind === "ident") {
       const r = this.resolve(base.name, base.offset, ctx, base.jsxTag)
+      if (first.kind === "call") {
+        this.checkArity(
+          base.name,
+          r.kind === "fn"
+            ? this.state.signatures[r.fnId]
+            : r.kind === "const"
+              ? r.params
+              : r.kind === "local" || r.kind === "capture"
+                ? r.binding.params
+                : undefined,
+          first.args.length,
+          base.jsxTag !== undefined,
+          base.offset
+        )
+      }
       if (
         base.jsxTag !== undefined &&
         this.jsx?.callSites &&
@@ -1177,9 +1305,14 @@ class Binder {
           } else {
             const what =
               first.kind === "member" ? `${r.name}.${first.prop}` : r.name
+            const hint =
+              BUILTIN_HINTS.get(what) ??
+              (members === undefined || first.kind !== "member"
+                ? ""
+                : ` ${r.name} has: ${[...members].join(", ")}.`)
             return this.fail(
               "UNKNOWN_IDENTIFIER",
-              `${this.q(what)} is not an available builtin.`,
+              `${this.q(what)} is not an available builtin.${hint}`,
               first.offset
             )
           }
@@ -1225,11 +1358,11 @@ class Binder {
         first.kind === "member" &&
         links[1]?.kind === "call"
       ) {
-        const replacement = ARRAY_METHOD_REPLACEMENTS.get(first.prop)
-        if (replacement !== undefined && !links[1].optional) {
+        const hint = ARRAY_METHOD_HINTS.get(first.prop)
+        if (hint !== undefined && !links[1].optional) {
           this.fail(
             "DISALLOWED_METHOD",
-            `Array method "${first.prop}" is not allowed. Use ${replacement}() to return a new array.`,
+            `Array method "${first.prop}" is not allowed. ${hint}`,
             first.offset
           )
         }
@@ -1261,6 +1394,14 @@ class Binder {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Parameters of `const name = (...) => ...`, whose calls are checked for arity. */
+function arrowParams(
+  param: ParsedParam,
+  init: ParsedExpr | undefined
+): Signature | undefined {
+  return param.kind === "id" && init?.kind === "arrow" ? init.params : undefined
+}
 
 function isStmtList(
   body: readonly ParsedStmt[] | ParsedExpr
