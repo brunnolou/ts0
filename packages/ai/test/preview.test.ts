@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { compileTsxView, defineCatalog, prop } from "@ts0/react"
 import type { CatalogComponentProps } from "@ts0/react"
-import { createElement, useEffect, useRef } from "react"
+import { createElement, useEffect, useLayoutEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
@@ -677,8 +677,9 @@ export const View = (data, state) => <Box />`,
 import { mount, capture } from "ts0:preview"
 export async function run() {
   const m = await mount({ viewport: { width: 320, height: 200 } })
+  const missing = await capture({ target: "nav" })
   const c = await capture({ label: "hero" })
-  return c
+  return !missing.ok && missing.error.code === "TARGET_NOT_FOUND" ? c : missing
 }`)
     expect(result).toMatchObject({
       ok: true,
@@ -1109,6 +1110,105 @@ export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
     await session.dispose()
   })
 
+  it("captures the whole view at its full content height, then restores it", async () => {
+    const shown: string[] = []
+    const capture = vi.fn<CaptureFn>(async (element) => {
+      const { height, overflow } = (element as HTMLElement).style
+      shown.push(`${height} ${overflow}`)
+      return {
+        ok: true,
+        image: {
+          id: "",
+          mediaType: "image/png",
+          data: "",
+          width: 1,
+          height: 1,
+        },
+      }
+    })
+    const session = await previewAdapter({
+      capture,
+      maxCapturePixels: 320 * 900,
+    }).createSession()
+    await session.mount({
+      view: compileTsxView("export const View = () => <Box />", { catalog }),
+      viewport,
+    })
+    const host = frameDocument().body.firstElementChild as HTMLElement
+    Object.defineProperty(host, "scrollHeight", {
+      configurable: true,
+      value: 900,
+    })
+    expect(await session.capture()).toMatchObject({ ok: true })
+    expect(capture.mock.calls[0]![0]).toBe(host)
+    expect(shown).toEqual(["900px hidden"])
+    expect([host.style.height, host.style.overflow]).toEqual(["200px", "auto"])
+    // The limit applies to the unfolded box.
+    Object.defineProperty(host, "scrollHeight", {
+      configurable: true,
+      value: 901,
+    })
+    expect(await session.capture()).toMatchObject({
+      ok: false,
+      error: {
+        code: "CAPTURE_TOO_LARGE",
+        message: expect.stringContaining("A 320 x 901 capture"),
+      },
+    })
+    expect(capture).toHaveBeenCalledOnce()
+    expect([host.style.height, host.style.overflow]).toEqual(["200px", "auto"])
+    await session.dispose()
+  })
+
+  it("captures one element by instanceId or selector", async () => {
+    const capture = vi.fn<CaptureFn>(async () => ({
+      ok: true,
+      image: { id: "", mediaType: "image/png", data: "", width: 1, height: 1 },
+    }))
+    const session = await previewAdapter({
+      capture,
+      maxCapturePixels: 80 * 30,
+    }).createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Button x={0} y={0} w={80} h={30}>A</Button>
+  <Button x={0} y={40} w={80} h={30}>B</Button>
+</Box>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    expect(await session.capture({ target: "button" })).toMatchObject({
+      ok: false,
+      error: { code: "AMBIGUOUS_TARGET" },
+    })
+    expect(await session.capture({ target: "nav" })).toMatchObject({
+      ok: false,
+      error: { code: "TARGET_NOT_FOUND" },
+    })
+    const found = await session.query("button")
+    const second = found.ok ? found.matches[1]!.instanceId : ""
+    expect(await session.capture({ target: second, label: "b" })).toMatchObject(
+      { ok: true }
+    )
+    const [element, options] = capture.mock.calls[0]!
+    expect(element.textContent).toBe("B")
+    expect(options).toMatchObject({ label: "b", dpr: 1 })
+    expect(options).not.toHaveProperty("target")
+    expect(
+      await session.capture({ target: "button:nth-of-type(1)", dpr: 2 })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "CAPTURE_TOO_LARGE",
+        message: expect.stringContaining("A 80 x 30 capture at dpr 2"),
+      },
+    })
+    expect(capture).toHaveBeenCalledOnce()
+    await session.dispose()
+  })
+
   it("cleans up iframe when setupDocument throws, checks measured capture size, and sets truncated on final-pair overlap", async () => {
     let failOnce = true
     const session = await createDomPreviewAdapter({
@@ -1346,6 +1446,26 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(styleText()).toBe(".c2 { }")
     expect(styles).toHaveBeenCalledTimes(3)
+    await session.dispose()
+  })
+
+  it("commits each render only once its styles apply", async () => {
+    const seen: string[] = []
+    // Records the CSS that the first layout of each commit sees.
+    const Probe = ({ children }: Props<"Box">) => {
+      const ref = useRef<HTMLDivElement>(null)
+      useLayoutEffect(() => {
+        seen.push(adoptedCss(ref.current!.ownerDocument))
+      })
+      return createElement("div", { ref }, children)
+    }
+    const session = await previewAdapter({
+      components: { ...components, Box: Probe },
+    }).createSession()
+    const styles = async (tree: unknown) => `.c${countOf(tree)} {}`
+    await session.mount({ view: counter, viewport, styles })
+    await session.interact({ dispatch: { type: "inc" } })
+    expect(seen).toEqual([".c0 { }", ".c1 { }"])
     await session.dispose()
   })
 
