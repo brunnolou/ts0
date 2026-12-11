@@ -155,9 +155,10 @@ is omitted.
 `button`, `clientX` and `clientY`. Both can supply `shiftKey`, `ctrlKey`,
 `metaKey` and `altKey`. For targets outside the bound node, these payload
 fields are empty, zero or false. Descendant events can carry their payload,
-and `isSelf` is true only on an exact target match. Without a bound node, as in
-a headless or unbound projection, the payload follows the event type and
-`selfRef` only sets `isSelf`.
+except that a form field's characters and value reach the guest only on a self
+event, because the host owns every control. `isSelf` is true only on an exact
+target match. Without a bound node, as in a headless or unbound projection, the
+payload follows the event type and `selfRef` only sets `isSelf`.
 
 For `input` and `change`, a bound input, textarea or select supplies its
 value on a self event. A host supplying a headless snapshot can bind

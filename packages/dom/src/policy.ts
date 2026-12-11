@@ -807,9 +807,21 @@ function normalizeDomEvent(
     }
   }
 
+  // A host owns every form control. Its characters reach the guest only when the
+  // projection is bound to the field itself, matching the value rule above.
+  const targetTag = (raw.target as { readonly tagName?: unknown } | null)
+    ?.tagName
+  const foreignField =
+    !isSelf &&
+    typeof targetTag === "string" &&
+    VALID_INPUT_TAGS.has(targetTag.toUpperCase())
+
   return Object.freeze({
     type,
-    key: inScope && isKeyboard && typeof raw.key === "string" ? raw.key : "",
+    key:
+      inScope && !foreignField && isKeyboard && typeof raw.key === "string"
+        ? raw.key
+        : "",
     shiftKey: inScope && (isKeyboard || isPointer) && Boolean(raw.shiftKey),
     ctrlKey: inScope && (isKeyboard || isPointer) && Boolean(raw.ctrlKey),
     metaKey: inScope && (isKeyboard || isPointer) && Boolean(raw.metaKey),

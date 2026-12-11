@@ -459,6 +459,38 @@ describe("@ts0/dom policy validation", () => {
     ).toMatchObject({ isSelf: false, value: "" })
   })
 
+  it("keeps form field characters self-only while descendants keep shortcuts", () => {
+    const password = { tagName: "INPUT", value: "s3cret!" }
+    const region = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === password,
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "s", target: password, cancelable: true },
+        { boundNode: region }
+      )
+    ).toMatchObject({ key: "", isSelf: false })
+    const row = { tagName: "BUTTON" }
+    const rowRegion = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === row,
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "ArrowDown", target: row, cancelable: true },
+        { boundNode: rowRegion }
+      )
+    ).toMatchObject({ key: "ArrowDown", isSelf: false })
+    // A headless projection carries no element, so it keeps its key.
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "s", targetRef: "card:t2" },
+        { selfRef: "card:t1" }
+      ).key
+    ).toBe("s")
+  })
+
   it("treats a throwing containment getter as an outside target", () => {
     const guarded = {
       tagName: "DIV",
