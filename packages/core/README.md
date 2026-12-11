@@ -175,9 +175,11 @@ reference survives a call. Use the [guest reference](../../docs/guest-reference.
 when authoring guest code. The meter reports successful calls in engine units.
 The memory charge depends on guest execution and boundary values, with a one-unit
 conversion charge for reusable engine-produced arguments and import replies.
-A container result also charges its full tree size, counting each shared
-reference. This can reduce the size of results a call can return. Host
-callback time and host heap are outside the meter.
+A synchronous container result also charges its full tree size, counting each
+shared reference, and keeps that sharing in the host value. An async task result
+and an effect reply cross by value, so a repeated reference arrives as a separate
+copy. Either way the tree charge can reduce the size of results a call can
+return. Host callback time and host heap are outside the meter.
 
 ## Source tools
 
