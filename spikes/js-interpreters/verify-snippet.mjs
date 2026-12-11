@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { registerHooks } from "node:module"
-import { compilePricingRule as compileSvalPricingRule } from "./pricing-sval.mjs"
+import { compilePricingFixture } from "./pricing-sval.mjs"
 import { workloads } from "./workloads.mjs"
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8")
@@ -34,17 +34,19 @@ function checkPrice() {
   )
   assert.equal(source, read("./pricing-ts0.mjs").trim())
   const ts0Price = compileTs0PricingRule(typedRule)
-  const svalPrice = compileSvalPricingRule(typedRule)
+  const svalPrice = compilePricingFixture()
   assert.equal(ts0Price(pricing.input), pricing.expected)
   assert.equal(svalPrice(pricing.input), pricing.expected)
   const smallOrder = { unitCents: 500, quantity: 3 }
   assert.equal(ts0Price(smallOrder), 1_500)
   assert.equal(svalPrice(smallOrder), 1_500)
+  const storeRule = "export function price(): number { return 200 }"
+  assert.equal(compileTs0PricingRule(storeRule)(smallOrder), 200)
+  assert.equal(compilePricingFixture(storeRule)(smallOrder), 1_500)
   const oversizedRule = typedRule.padEnd(4_097)
   assert.throws(() => compileTs0PricingRule(oversizedRule), {
     code: "SOURCE_LIMIT",
   })
-  assert.throws(() => compileSvalPricingRule(oversizedRule), RangeError)
 }
 
 async function checkHost() {

@@ -1,12 +1,13 @@
+import { readFileSync } from "node:fs"
 import { transform } from "sucrase"
 import Sval from "sval"
 
-const limits = { maxSourceLength: 4_096 }
-
-function compilePricingRule(typedRule) {
-  if (typedRule.length > limits.maxSourceLength) {
-    throw new RangeError("Pricing rule is too long")
-  }
+function compilePricingFixture() {
+  // Sval shares host prototypes. Keep this bundled fixture trusted.
+  const typedRule = readFileSync(
+    new URL("./pricing.ts.txt", import.meta.url),
+    "utf8"
+  )
   const { code } = transform(typedRule, {
     transforms: ["typescript"],
     disableESTransforms: true,
@@ -16,4 +17,4 @@ function compilePricingRule(typedRule) {
   return (order) => interpreter.exports.price(order)
 }
 
-export { compilePricingRule }
+export { compilePricingFixture }

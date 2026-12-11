@@ -83,9 +83,13 @@ core with the two interpreter and transpiler combinations.
 The probes check direct source acceptance, guest-visible names, mutation of a
 plain record, execution and memory controls on small finite programs, and
 availability of clock and random functions. A global name's type does not
-identify the object behind it. The comparison page should use Sval's default
-configuration. Each probe also runs with explicit `sandBox: true`, the same
-sandbox setting as the default. Cloning input is a host integration choice.
+identify the object behind it. The probes compare Sval's default configuration
+with explicit `sandBox: true`, the same sandbox setting as the default. Cloning
+input is a host integration choice.
+
+The comparison page's Node example for Sval runs the bundled `pricing.ts.txt`
+fixture as trusted code. Use the bounded ts0 host example for store-authored
+rules.
 
 The resource probes run each interpreter and configuration in a dedicated Web
 Worker. Each worker warms up 10 times and retains 50 elapsed times. The worker

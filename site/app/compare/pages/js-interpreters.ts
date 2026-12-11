@@ -217,9 +217,9 @@ const jsInterpreters: ComparisonPage = {
     {
       title: "Run a pricing rule from the host",
       description:
-        "Say each store in your app writes its own pricing rule in TypeScript. Both hosts set the same source length limit, use the same rule, and call its price export. ts0 compiles the rule directly and applies its default fuel, memory and stack limits. Sval uses Sucrase to turn it into JavaScript and has no built-in limits, so stopping a runaway rule needs host supervision, such as a worker with a timeout, which this example leaves out.",
+        "Use the ts0 host for store-authored pricing rules. It compiles TypeScript directly with a source length limit and applies fuel, memory and stack limits. The Sval host is a Node example that reads the bundled pricing.ts.txt fixture next to the host module and strips its types with Sucrase. Keep that file trusted because Sval shares host prototypes.",
       alternative: {
-        label: "Sval host",
+        label: "Sval host with a trusted fixture",
         kind: "host",
         source: fromSpike("pricing-sval.mjs"),
       },
@@ -231,7 +231,7 @@ const jsInterpreters: ComparisonPage = {
       },
       supportingCode: [
         {
-          label: "Pricing rule written by the model",
+          label: "Pricing fixture (pricing.ts.txt)",
           source: pricing,
           kind: "guest",
         },

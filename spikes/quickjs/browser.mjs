@@ -13,8 +13,9 @@ const types = {
 }
 const policy = "script-src 'self'"
 
-async function browserRun(assets, run) {
+async function browserRun(assets, pricingJs, run) {
   const files = new Map(assets)
+  files.set("pricing-source.mjs", `export default ${JSON.stringify(pricingJs)}`)
   await Promise.all(
     support.map(async (name) => {
       const file = `${name}.mjs`

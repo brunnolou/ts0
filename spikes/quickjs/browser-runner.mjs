@@ -1,4 +1,5 @@
 import { firstResult } from "./cold.mjs"
+import jsSource from "./pricing-source.mjs"
 
 const query = new URLSearchParams(location.search)
 const load = (name) => import(`./${name}.mjs`)
@@ -12,11 +13,7 @@ try {
     }
   } else {
     globalThis.spikeResult = {
-      elapsed: await firstResult(
-        query.get("engine"),
-        load,
-        query.get("source")
-      ),
+      elapsed: await firstResult(query.get("engine"), load, jsSource),
     }
   }
 } catch (error) {

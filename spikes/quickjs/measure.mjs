@@ -112,9 +112,9 @@ function coldMetrics(environment, method, values) {
 }
 
 async function browserMetrics(assets) {
-  return browserRun(assets, async (sample, version) => {
+  return browserRun(assets, jsSource, async (sample, version) => {
     const cold = await coldMeasurements(async (engine) => {
-      const { elapsed, error } = await sample({ engine, source: jsSource })
+      const { elapsed, error } = await sample({ engine })
       if (error) {
         throw new Error(`Chromium cold start (${engine}): ${error}`)
       }
@@ -135,7 +135,7 @@ async function browserMetrics(assets) {
     }
     const blocked = []
     for (const engine of ["minimal", "default"]) {
-      const attempt = await sample({ engine, source: jsSource }, "strict")
+      const attempt = await sample({ engine }, "strict")
       const detail = [attempt.error, ...attempt.errors]
         .filter(Boolean)
         .join(" ")
@@ -148,7 +148,11 @@ async function browserMetrics(assets) {
         throw new Error(`Unexpected CSP result for ${engine}: ${detail}`)
       }
       blocked.push(message)
-      const allowed = await sample({ engine, source: jsSource }, "wasm")
+      // Check the fixed fixture with a legacy source query.
+      const allowed = await sample(
+        { engine, source: "export function price() { return 0 }" },
+        "wasm"
+      )
       if (
         allowed.error ||
         !Number.isFinite(allowed.elapsed) ||
@@ -256,7 +260,7 @@ async function main() {
     ),
     ...coldMetrics(
       "Chromium",
-      "Fresh page and browser context for each sample. From loader start through dynamic import and first result. Assets are served locally with cache disabled.",
+      "Fresh page and browser context for each sample. The pricing fixture is loaded before timing. Measures from before engine imports through the first result. Assets are served locally with cache disabled.",
       browser.cold
     ),
     ...coldMetrics(

@@ -21,9 +21,9 @@ pnpm --filter @ts0-spike/quickjs spike
 
 The script writes [results.json](results.json) only after the fixtures and probes
 pass. It records the benchmark input fingerprint, versions, and environment.
-Static export checks the fingerprint and package versions. The
-committed run uses an Apple M4 Pro with 24 GiB RAM, macOS 27.2.1, and headless
-Chromium on localhost. esbuild and Playwright come from the root lockfile.
+Static export checks the fingerprint and package versions. See the results for
+the committed run's machine and browser. esbuild and Playwright come from the
+root lockfile.
 
 ## Measurements
 
@@ -41,15 +41,17 @@ Chromium on localhost. esbuild and Playwright come from the root lockfile.
   JavaScript baseline uses the same source stripped ahead of time. A host that
   already receives JavaScript or strips types elsewhere can omit the browser
   transform. [Sucrase transforms](https://github.com/alangpierce/sucrase#transforms).
-- **Cold first result.** The timer starts in the loader before dynamic imports
-  and stops once a host-accessible result is available. The first call compiles
-  and runs the pricing rule. QuickJS loads, compiles, and instantiates its WASM
-  and creates a context. Each Chromium sample uses a fresh page and browser
-  context with HTTP caching disabled. The loopback server serves raw bytes, so
-  the timings include local requests and exclude internet or CDN latency. Each
-  Node sample uses a fresh subprocess with the compile cache disabled. Starting
-  Chromium or Node and operating-system disk cache misses are outside the
-  benchmark protocol. Each setup discards five warm-up samples and records 35.
+- **Cold first result.** Every browser mode loads the fixed, pre-stripped
+  pricing fixture module before the timer starts. The timer starts in the loader
+  before dynamic imports and stops once a host-accessible result is available.
+  The first call compiles and runs the pricing rule. QuickJS loads, compiles,
+  and instantiates its WASM and creates a context. Each Chromium sample uses a
+  fresh page and browser context with HTTP caching disabled. The loopback server
+  serves raw bytes, so the timings include local requests and exclude internet
+  or CDN latency. Each Node sample uses a fresh subprocess with the compile
+  cache disabled. Starting Chromium or Node and operating-system disk cache
+  misses are outside the benchmark protocol. Each setup discards five warm-up
+  samples and records 35.
 - **Warm preparation.** The three programs price an order, filter and rank
   records, and reduce a UI action into state. ts0 compiles the typed source.
   QuickJS evaluates the pre-stripped ES modules using `evalCode` in a running
@@ -75,8 +77,9 @@ Chromium on localhost. esbuild and Playwright come from the root lockfile.
 - **CSP.** The page loads its scripts externally under `script-src 'self'`.
   The spike checks that ts0 returns the pricing result and that Chromium rejects
   WASM initialization for both QuickJS setups. Both are rerun with
-  `'wasm-unsafe-eval'` as a positive control. The browser message appears in the
-  result. [CSP Level 3 WASM compilation rules](https://w3c.github.io/webappsec-csp/#can-compile-wasm-bytes).
+  `'wasm-unsafe-eval'` as a positive control. A `source` query value with a
+  different price also checks that the runner uses the fixed fixture. The
+  browser message appears in the result. [CSP Level 3 WASM compilation rules](https://w3c.github.io/webappsec-csp/#can-compile-wasm-bytes).
 - **Stopping runaway work.** QuickJS runs `for (;;) {}` under an interrupt
   handler with a 10 ms deadline. ts0 meters a nested `for...of` over 1,000 values
   and returns a fuel error at 100,000 units. The spike times host-visible stops
