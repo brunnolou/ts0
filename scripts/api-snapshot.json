@@ -395,7 +395,7 @@
     ],
     "replaceSourceSpan": [
       "value",
-      "declare function replaceSourceSpan(source: string, oldString: string, newString: string, replaceAll?: boolean): SpanReplacement;",
+      "declare function replaceSourceSpan(source: string, oldString: string, newString: string, replaceAll?: boolean, maxSourceLength?: number): SpanReplacement;",
       "type SourceDiagnostic = {",
       "    ok: false;",
       "    code: string;",

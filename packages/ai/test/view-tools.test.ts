@@ -253,6 +253,16 @@ describe("view authoring tools", () => {
     }
   )
 
+  it("rejects a limit outside the core source bounds", () => {
+    expect(replaceSourceSpan("a", "a", "b", false, 0)).toMatchObject({
+      ok: false,
+      code: "INVALID_LIMIT",
+    })
+    expect(
+      replaceSourceSpan("a", "a", "b", false, Number.MAX_SAFE_INTEGER)
+    ).toMatchObject({ ok: false, code: "INVALID_LIMIT" })
+  })
+
   it("counts each preserved line ending in a mixed source", () => {
     expect(replaceSourceSpan("x\nx\r\n", "x\n", "y\n\n", true, 8)).toEqual({
       ok: true,
