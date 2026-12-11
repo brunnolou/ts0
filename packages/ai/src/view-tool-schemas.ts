@@ -85,5 +85,33 @@ const viewToolSchemas = {
 
 type ViewToolNames = Partial<Record<keyof typeof viewToolSchemas, string>>
 
-export { viewToolSchemas }
+/** One line: an object's expected keys, its unknown keys, then other issues. */
+function inputIssues(schema: z.ZodType, input: unknown, error: z.ZodError) {
+  const shape = schema instanceof z.ZodObject ? schema.shape : undefined
+  const given = typeof input === "object" && input !== null ? input : {}
+  const parts = error.issues.flatMap((issue) => {
+    const path = issue.path.join(".")
+    if (issue.code === "unrecognized_keys") {
+      return [`unknown keys${path && ` at ${path}`} ${issue.keys.join(", ")}`]
+    }
+    // The expected keys already name a missing one.
+    if (
+      shape !== undefined &&
+      issue.path.length === 1 &&
+      !Object.hasOwn(given, issue.path[0]!)
+    ) {
+      return []
+    }
+    return [`${path || "input"}: ${issue.message}`]
+  })
+  if (shape !== undefined) {
+    const keys = Object.entries(shape).map(([key, field]) =>
+      (field as z.ZodType).safeParse(undefined).success ? `${key}?` : key
+    )
+    parts.unshift(`Expected { ${keys.join(", ")} }`)
+  }
+  return `${parts.join("; ")}.`
+}
+
+export { inputIssues, viewToolSchemas }
 export type { ViewToolNames }

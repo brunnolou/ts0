@@ -806,7 +806,7 @@ function scriptInstructions(
     "search({ query, module?, caseSensitive? })",
     "diagnostics()",
     "checkpoint(label?)",
-    "restore(id)",
+    "restore(checkpoint)",
     "commit()",
   ]
   const previewApi = [

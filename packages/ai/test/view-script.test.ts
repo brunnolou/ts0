@@ -131,11 +131,12 @@ export async function run() {
   const cp = await checkpoint("before")
   const bad = await editView({ old_string: "<Text title=\\"a\\">", new_string: "<Text title={1}>" })
   const broken = await diagnostics()
-  const back = await restore(cp.id)
+  const back = await restore(cp)
   const fixed = await diagnostics()
   const slice = await read({ offset: 3, limit: 1 })
-  const missing = await restore("cp_99")
-  return { cp, bad: bad.ok, broken: broken.errors[0].code, back: back.ok, fixed: fixed.errors.length, line: slice.content, missing: missing.error.code }
+  const missing = await restore({ id: "cp_99" })
+  const bare = await restore(cp.id)
+  return { cp, bad: bad.ok, broken: broken.errors[0].code, back: back.ok, fixed: fixed.errors.length, line: slice.content, missing: missing.error.code, bare: bare.error.message }
 }`)
     expect(result).toMatchObject({
       ok: true,
@@ -148,6 +149,7 @@ export async function run() {
         fixed: 0,
         line: '3|     <Text title="a">One</Text>',
         missing: "CHECKPOINT_NOT_FOUND",
+        bare: "Pass the result of checkpoint().",
       },
     })
     expect(commit).not.toHaveBeenCalled()
@@ -277,6 +279,45 @@ export async function run(snippets) {
     expect(
       await run(`export async function run(snippets) { return snippets }`)
     ).toMatchObject({ ok: true, value: {} })
+  })
+
+  it("names expected and unknown keys for scripts and their effects", async () => {
+    const { run } = setup()
+    expect(
+      await run(`import { editView } from "ts0:view"
+export async function run() {
+  const r = await editView({ oldString: "One", newString: "Uno" })
+  return r.error.message
+}`)
+    ).toMatchObject({
+      ok: true,
+      value:
+        "Expected { old_string, new_string, replace_all?, module? }; unknown keys oldString, newString.",
+    })
+    expect(
+      await run(`export async function run() { return 1 }`, { args: [1] })
+    ).toMatchObject({
+      error: {
+        code: "INVALID_TOOL_INPUT",
+        message: expect.stringMatching(
+          /^Expected \{ source, .*\}; unknown keys args\.$/
+        ),
+      },
+    })
+  })
+
+  it("points a missing element at listElements()", async () => {
+    const { run } = setup()
+    expect(
+      await run(`import { editElement } from "ts0:view"
+export async function run() {
+  const r = await editElement({ line: 4, column: 1, expected_tag: "Text", action: "remove" })
+  return r.error.message
+}`)
+    ).toMatchObject({
+      value:
+        "No JSX element starts at line 4, column 1. Elements start at lines 4 and 5. Call listElements() for current lines.",
+    })
   })
 
   it("has no getSnippet effect and no args input", async () => {

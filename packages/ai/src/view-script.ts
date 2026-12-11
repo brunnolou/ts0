@@ -60,7 +60,7 @@ import type {
   ViewScriptSchemaOptions,
   ViewportSize,
 } from "./view-script-schema.js"
-import { viewToolSchemas } from "./view-tool-schemas.js"
+import { inputIssues, viewToolSchemas } from "./view-tool-schemas.js"
 
 type ViewScriptInput = {
   readonly source: string
@@ -411,7 +411,7 @@ function parsed<T>(schema: z.ZodType<T>, input: unknown) {
   const result = schema.safeParse(input)
   return result.success
     ? ({ ok: true, data: result.data } as const)
-    : failure("INVALID_TOOL_INPUT", result.error.message)
+    : failure("INVALID_TOOL_INPUT", inputIssues(schema, input, result.error))
 }
 
 function renderError(error: unknown) {
@@ -520,7 +520,10 @@ function createTs0ViewScriptTools({
     }
     const request = scriptInput.safeParse(input)
     if (!request.success) {
-      return scriptFailure("INVALID_TOOL_INPUT", request.error.message)
+      return scriptFailure(
+        "INVALID_TOOL_INPUT",
+        inputIssues(scriptInput, input, request.error)
+      )
     }
     if (!target) {
       return scriptFailure("NO_DOCUMENT", "Supply the active view document.")
@@ -850,7 +853,12 @@ function createTs0ViewScriptTools({
         const inspection = inspect(module, text)
         const applied = applyElementEdit(text, edit.edit, inspection.elements)
         if (!applied.ok) {
-          return failure(applied.code, applied.message)
+          return failure(
+            applied.code,
+            applied.code === "ELEMENT_NOT_FOUND"
+              ? `${applied.message} Call listElements() for current lines.`
+              : applied.message
+          )
         }
         const next = applied.edit.source
         if (next === text) {
@@ -1002,12 +1010,13 @@ function createTs0ViewScriptTools({
         }
       }
 
-      function restore(id: unknown) {
+      function restore(checkpoint: unknown) {
+        const id = isRecord(checkpoint) ? checkpoint.id : undefined
         const saved = typeof id === "string" ? checkpoints.get(id) : undefined
         if (!saved) {
           return failure(
             "CHECKPOINT_NOT_FOUND",
-            "Pass an ID returned by checkpoint()."
+            "Pass the result of checkpoint()."
           )
         }
         const rejected = update(clone(saved))
