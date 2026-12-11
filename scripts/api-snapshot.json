@@ -343,6 +343,15 @@
     ]
   },
   "@ts0/ai/react": {
+    "EditError": [
+      "type",
+      "type EditError = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
+      "    readonly line?: number | null | undefined;",
+      "    readonly module?: string | undefined;",
+      "};"
+    ],
     "ElementEdit": [
       "type",
       "type ElementAction = {",
@@ -369,6 +378,14 @@
       "    column?: number;",
       "    expected_tag: string;",
       "} & ElementAction;"
+    ],
+    "FileEdit": [
+      "type",
+      "type FileEdit = {",
+      "    readonly module?: string | undefined;",
+      "    readonly before: string;",
+      "    readonly after: string;",
+      "};"
     ],
     "SelectionOptions": [
       "type",
@@ -534,6 +551,10 @@
     "declarationAtLine": [
       "value",
       "declare function declarationAtLine(declarations: ReturnType<typeof listDeclarations>, line: number): string | undefined;"
+    ],
+    "editErrorMessage": [
+      "value",
+      "declare function editErrorMessage({ code, message, line, module }: EditError, { module: edited, before, after }: FileEdit): string;"
     ],
     "formatSelectionContext": [
       "value",

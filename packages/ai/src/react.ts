@@ -8,7 +8,7 @@ import {
   commitFailure,
   componentList,
   computeStyles,
-  editedLine,
+  editErrorMessage,
   ownModule,
   parseElementEdit,
   readFiles,
@@ -19,6 +19,7 @@ import {
   toolFailure,
 } from "./source-tools.js"
 import type {
+  FileEdit,
   ViewCommitResult,
   ViewDocument,
   ViewRefusal,
@@ -162,7 +163,7 @@ function createTs0ViewTools({
       return aborted()
     }
     // The file an edit tool changed, to point at its own unknown names.
-    let edited: { module?: string; before: string; after: string } | undefined
+    let edited: FileEdit | undefined
     try {
       const snapshot = await readSnapshot(target, signal)
       const { source, modules, revision } = snapshot
@@ -316,18 +317,12 @@ function createTs0ViewTools({
         return aborted()
       }
       const { code, message, span } = formatRenderError(error)
-      const unknownEdit =
-        code === "UNKNOWN_IDENTIFIER" &&
-        edited !== undefined &&
-        span !== undefined &&
-        span.module === edited.module &&
-        editedLine(edited.before, edited.after, span.line)
       return {
         ok: false as const,
         error: {
           code,
-          message: unknownEdit
-            ? `${message} Declare it in the same edit as its first use, or declare it first.`
+          message: edited
+            ? editErrorMessage({ code, message, ...span }, edited)
             : message,
           ...span,
         },
@@ -384,6 +379,7 @@ export {
   applyElementEdit,
   canSetElementText,
   declarationAtLine,
+  editErrorMessage,
   listDeclarations,
   literalText,
   numberLines,
@@ -393,7 +389,7 @@ export {
   replaceSourceSpan,
   sourceLines,
 } from "./source-tools.js"
-export type { ElementEdit } from "./source-tools.js"
+export type { EditError, ElementEdit, FileEdit } from "./source-tools.js"
 export { formatSelectionContext } from "./selection-context.js"
 export type { SelectionOptions } from "./selection-context.js"
 export { viewToolSchemas }
