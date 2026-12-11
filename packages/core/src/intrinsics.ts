@@ -47,6 +47,7 @@ const BUILTIN_NAMES: ReadonlySet<string> = new Set([
   "Number.isFinite",
   "Number.isNaN",
   "Number.isInteger",
+  "Number.isSafeInteger",
   "Number.parseFloat",
   "Number.parseInt",
   "Math.round",
@@ -57,6 +58,15 @@ const BUILTIN_NAMES: ReadonlySet<string> = new Set([
   "Math.sign",
   "Math.min",
   "Math.max",
+  "Math.sqrt",
+  "Math.pow",
+  "Math.exp",
+  "Math.log",
+  "Math.log2",
+  "Math.log10",
+  "Math.sin",
+  "Math.cos",
+  "Math.atan2",
   "Array.isArray",
   "Array.from",
   "Object.keys",
@@ -78,6 +88,8 @@ const STRING_METHOD_NAMES: ReadonlySet<string> = new Set([
   "indexOf",
   "lastIndexOf",
   "split",
+  "replace",
+  "replaceAll",
   "toLowerCase",
   "toUpperCase",
   "padStart",
@@ -85,13 +97,17 @@ const STRING_METHOD_NAMES: ReadonlySet<string> = new Set([
   "repeat",
   "at",
   "charAt",
+  "toString",
 ])
 
 const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
   "map",
   "filter",
+  "flatMap",
   "find",
   "findIndex",
+  "findLast",
+  "findLastIndex",
   "some",
   "every",
   "includes",
@@ -105,16 +121,18 @@ const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
   "reduce",
   "toSorted",
   "toReversed",
+  "toSpliced",
+  "with",
+])
+
+const NUMBER_METHOD_NAMES: ReadonlySet<string> = new Set([
+  "toFixed",
+  "toString",
 ])
 
 const NO_REGEXP = "There is no RegExp; use includes, indexOf or split."
 
 const STRING_METHOD_HINTS: ReadonlyMap<string, string> = new Map([
-  [
-    "replace",
-    "Use i = s.indexOf(a), then i < 0 ? s : s.slice(0, i) + b + s.slice(i + a.length).",
-  ],
-  ["replaceAll", "Use split(a).join(b)."],
   ["match", NO_REGEXP],
   ["matchAll", NO_REGEXP],
   ["search", NO_REGEXP],
@@ -130,7 +148,7 @@ function methodHint(receiver: VMValue, name: string): string {
     return ` ${STRING_METHOD_HINTS.get(name) ?? `String methods: ${[...STRING_METHOD_NAMES].join(", ")}.`}`
   }
   return typeof receiver === "number"
-    ? " Numbers have no methods; use Math.round or String(n)."
+    ? ` Number methods: ${[...NUMBER_METHOD_NAMES].join(", ")}.`
     : ""
 }
 
@@ -138,12 +156,18 @@ function hasBuiltin(name: string): boolean {
   return BUILTIN_NAMES.has(name)
 }
 
-function hasStringMethod(name: string): boolean {
-  return STRING_METHOD_NAMES.has(name)
-}
-
-function hasArrayMethod(name: string): boolean {
-  return ARRAY_METHOD_NAMES.has(name)
+/** Whether `name` is an allowlisted method of the primitive or array `receiver`. */
+function hasMethod(receiver: VMValue, name: string): boolean {
+  switch (typeof receiver) {
+    case "string":
+      return STRING_METHOD_NAMES.has(name)
+    case "number":
+      return NUMBER_METHOD_NAMES.has(name)
+    case "boolean":
+      return name === "toString"
+    default:
+      return isVMArray(receiver) && ARRAY_METHOD_NAMES.has(name)
+  }
 }
 
 /** Per-call context threaded through the helpers below. */
@@ -279,6 +303,10 @@ function typeError(c: Call, message: string): never {
   throw makeError("TYPE_ERROR", message, c.source, c.offset)
 }
 
+function rangeError(c: Call, message: string): never {
+  throw makeError("RANGE_ERROR", message, c.source, c.offset)
+}
+
 function callback(c: Call, name: string): VMClosure {
   const fn = arg(c, 0)
   if (!isVMClosure(fn)) {
@@ -343,6 +371,10 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
       const v = arg(c, 0)
       return typeof v === "number" && Number.isInteger(v)
     }
+    case "Number.isSafeInteger": {
+      const v = arg(c, 0)
+      return typeof v === "number" && Number.isSafeInteger(v)
+    }
     case "Math.round":
       return mathOf(c, Math.round)
     case "Math.floor":
@@ -355,6 +387,26 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
       return mathOf(c, Math.abs)
     case "Math.sign":
       return mathOf(c, Math.sign)
+    case "Math.sqrt":
+      return mathOf(c, Math.sqrt)
+    case "Math.exp":
+      return mathOf(c, Math.exp)
+    case "Math.log":
+      return mathOf(c, Math.log)
+    case "Math.log2":
+      return mathOf(c, Math.log2)
+    case "Math.log10":
+      return mathOf(c, Math.log10)
+    case "Math.sin":
+      return mathOf(c, Math.sin)
+    case "Math.cos":
+      return mathOf(c, Math.cos)
+    case "Math.pow":
+    case "Math.atan2": {
+      const a = num(c, arg(c, 0))
+      const b = num(c, arg(c, 1))
+      return name === "Math.pow" ? Math.pow(a, b) : Math.atan2(a, b)
+    }
     case "Math.min":
     case "Math.max": {
       c.budget.chargeFuel(c.args.length, c.source, c.offset)
@@ -587,6 +639,11 @@ function callStringMethod(s: string, name: string, c: Call): VMValue {
       return s.at(toInt(c, arg(c, 0)))
     case "charAt":
       return s.charAt(toInt(c, arg(c, 0)))
+    case "replace":
+    case "replaceAll":
+      return replace(s, name === "replaceAll", c)
+    case "toString":
+      return s
     default:
       throw makeError(
         "DISALLOWED_METHOD",
@@ -595,6 +652,90 @@ function callStringMethod(s: string, name: string, c: Call): VMValue {
         c.offset
       )
   }
+}
+
+// Literal text, or a substitution tag: 0 is `$&`, 1 is `` $` ``, 2 is `$'`.
+// With a string search there are no captures, so every other `$` is literal.
+type Piece = string | number
+
+function substitution(template: string, c: Call): Piece[] {
+  work(c, template.length)
+  const pieces: Piece[] = []
+  let text = ""
+  for (let i = 0; i < template.length; i++) {
+    const next = template[i + 1]
+    if (template[i] !== "$" || next === undefined || !"$&`'".includes(next)) {
+      text += template[i]
+    } else if (next === "$") {
+      text += "$"
+      i += 1
+    } else {
+      pieces.push(text, "&`'".indexOf(next))
+      text = ""
+      i += 1
+    }
+  }
+  pieces.push(text)
+  return pieces
+}
+
+// String-search replace and replaceAll. Sizes each replacement before building
+// it, so `$\`` and callback results cannot outgrow the memory budget.
+function replace(s: string, all: boolean, c: Call): string {
+  const search = str(c, arg(c, 0))
+  const replacer = arg(c, 1)
+  const fn = isVMClosure(replacer) ? replacer : undefined
+  const pieces = fn === undefined ? substitution(str(c, replacer), c) : []
+  const m = search.length
+  work(c, Math.max(s.length + m, searchComparisons(s.length, m)))
+  const out: string[] = []
+  let total = 0
+  let end = 0
+  let pos = s.indexOf(search)
+  while (pos !== -1) {
+    c.budget.chargeFuel(1 + pieces.length, c.source, c.offset)
+    out.push(s.slice(end, pos))
+    total += pos - end
+    if (fn !== undefined) {
+      const r = str(c, c.invoke(fn, [search, pos, s], c.offset))
+      out.push(r)
+      total += r.length
+      ensureMemory(c, total)
+    } else {
+      const tail = pos + m
+      for (const p of pieces) {
+        total +=
+          typeof p === "string"
+            ? p.length
+            : p === 0
+              ? m
+              : p === 1
+                ? pos
+                : s.length - tail
+      }
+      ensureMemory(c, total)
+      for (const p of pieces) {
+        out.push(
+          typeof p === "string"
+            ? p
+            : p === 0
+              ? search
+              : p === 1
+                ? s.slice(0, pos)
+                : s.slice(tail)
+        )
+      }
+    }
+    end = pos + m
+    const from = pos + Math.max(1, m)
+    pos = all && from <= s.length ? s.indexOf(search, from) : -1
+  }
+  if (out.length === 0) {
+    return s
+  }
+  out.push(s.slice(end))
+  work(c, total + s.length - end)
+  return alloc(c, out.join(""))
 }
 
 function split(s: string, c: Call): VMValue {
@@ -647,12 +788,7 @@ function pad(s: string, start: boolean, c: Call): VMValue {
 function repeat(s: string, c: Call): VMValue {
   const count = toInt(c, arg(c, 0))
   if (count < 0 || count === Number.POSITIVE_INFINITY) {
-    throw makeError(
-      "RANGE_ERROR",
-      `Invalid repeat count: ${String(count)}.`,
-      c.source,
-      c.offset
-    )
+    return rangeError(c, `Invalid repeat count: ${String(count)}.`)
   }
   if (count === 0 || s.length === 0) {
     return ""
@@ -696,16 +832,38 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       }
       return makeArray(out, budget, c.source, c.offset, reserved)
     }
-    case "find":
-    case "findIndex": {
+    case "flatMap": {
       const fn = callback(c, name)
+      budget.chargeMemory(1, c.source, c.offset)
+      let reserved = 1
+      const out: VMValue[] = []
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
-          return name === "find" ? els[i] : i
+        const item = invoke(fn, [els[i], i, a], c.offset)
+        const items = isVMArray(item) ? item.elements : [item]
+        budget.chargeFuel(items.length, c.source, c.offset)
+        budget.chargeMemory(items.length, c.source, c.offset)
+        reserved += items.length
+        for (const x of items) {
+          out.push(x)
         }
       }
-      return name === "find" ? undefined : -1
+      return makeArray(out, budget, c.source, c.offset, reserved)
+    }
+    case "find":
+    case "findIndex":
+    case "findLast":
+    case "findLastIndex": {
+      const fn = callback(c, name)
+      const last = name.startsWith("findLast")
+      for (let n = 0; n < els.length; n++) {
+        const i = last ? els.length - 1 - n : n
+        budget.chargeFuel(1, c.source, c.offset)
+        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
+          return name.endsWith("Index") ? i : els[i]
+        }
+      }
+      return name.endsWith("Index") ? -1 : undefined
     }
     case "some":
     case "every": {
@@ -783,6 +941,37 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       budget.chargeFuel(1 + els.length, c.source, c.offset)
       ensureMemory(c, els.length + 1)
       return arr(c, els.slice().reverse())
+    case "with": {
+      const rel = toInt(c, arg(c, 0))
+      const i = rel < 0 ? els.length + rel : rel
+      if (i < 0 || i >= els.length) {
+        return rangeError(c, `Invalid index: ${String(rel)}.`)
+      }
+      budget.chargeFuel(1 + els.length, c.source, c.offset)
+      ensureMemory(c, els.length + 1)
+      const out = els.slice()
+      out[i] = arg(c, 1)
+      return arr(c, out)
+    }
+    case "toSpliced": {
+      const len = els.length
+      const start = sliceIndex(toInt(c, arg(c, 0)), len)
+      const skip =
+        c.args.length === 0
+          ? 0
+          : c.args.length === 1
+            ? len - start
+            : Math.min(Math.max(toInt(c, arg(c, 1)), 0), len - start)
+      const items = c.args.slice(2)
+      const size = len - skip + items.length
+      budget.chargeFuel(1 + size, c.source, c.offset)
+      ensureMemory(c, size + 1)
+      return arr(c, [
+        ...els.slice(0, start),
+        ...items,
+        ...els.slice(start + skip),
+      ])
+    }
     default:
       throw makeError(
         "DISALLOWED_METHOD",
@@ -967,6 +1156,26 @@ function toSorted(a: VMArray, c: Call): VMValue {
   return makeArray(sorted, c.budget, c.source, c.offset, reserved)
 }
 
+function callNumberMethod(n: number, name: string, c: Call): VMValue {
+  const digits = arg(c, 0)
+  if (name === "toFixed") {
+    const f = toInt(c, digits)
+    if (f < 0 || f > 100) {
+      return rangeError(c, "toFixed() digits must be between 0 and 100.")
+    }
+    return alloc(c, n.toFixed(f))
+  }
+  const radix = digits === undefined ? 10 : toInt(c, digits)
+  if (radix < 2 || radix > 36) {
+    return rangeError(c, "toString() radix must be between 2 and 36.")
+  }
+  // Engines format fractions in other bases differently.
+  if (radix !== 10 && Number.isFinite(n) && !Number.isInteger(n)) {
+    return rangeError(c, "toString(radix) formats fractions only in base 10.")
+  }
+  return alloc(c, n.toString(radix))
+}
+
 /** Calls an allowlisted builtin function by its dotted name. */
 function callBuiltin(
   name: string,
@@ -998,6 +1207,12 @@ function callMethod(
   if (isVMArray(receiver)) {
     return callArrayMethod(receiver, name, c)
   }
+  if (typeof receiver === "number" && NUMBER_METHOD_NAMES.has(name)) {
+    return callNumberMethod(receiver, name, c)
+  }
+  if (typeof receiver === "boolean" && name === "toString") {
+    return String(receiver)
+  }
   throw makeError(
     "DISALLOWED_METHOD",
     `Method "${escapeErrorIdent(name)}" is not allowed on ${describe(receiver)}.`,
@@ -1011,9 +1226,8 @@ export {
   BUILTIN_NAMES,
   callBuiltin,
   callMethod,
-  hasArrayMethod,
   hasBuiltin,
-  hasStringMethod,
+  hasMethod,
   methodHint,
   STRING_METHOD_NAMES,
 }

@@ -509,7 +509,7 @@ describe("intrinsics", () => {
 
   it("rejects non-allowlisted methods", () => {
     const b = budgetOf()
-    expect(codeOf(() => callMethod("a", "replace", [], b, noInvoke))).toBe(
+    expect(codeOf(() => callMethod("a", "match", [], b, noInvoke))).toBe(
       "DISALLOWED_METHOD"
     )
     expect(
@@ -713,8 +713,8 @@ describe("vm", () => {
     expect(run(m)).toBe("AB,B,?,!")
   })
 
-  it("rejects for...of over non-arrays", () => {
-    const m = mod([fn(0, [], 1, [forOf(0, lit("abc"), [])])])
+  it("rejects for...of over values other than arrays and strings", () => {
+    const m = mod([fn(0, [], 1, [forOf(0, lit(42), [])])])
     expect(codeOf(() => run(m))).toBe("TYPE_ERROR")
   })
 
@@ -807,7 +807,7 @@ describe("vm", () => {
     const read = mod([fn(0, [], 0, [ret(chain(lit("abc"), member("trim")))])])
     expect(codeOf(() => run(read))).toBe("DISALLOWED_METHOD")
     const unknown = mod([
-      fn(0, [], 0, [ret(chain(lit("abc"), member("replace"), call([])))]),
+      fn(0, [], 0, [ret(chain(lit("abc"), member("match"), call([])))]),
     ])
     expect(codeOf(() => run(unknown))).toBe("DISALLOWED_METHOD")
     const unknownBuiltin = mod([

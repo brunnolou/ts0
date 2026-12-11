@@ -22,7 +22,7 @@
     "zod (A2UI)": "3.25.76",
     "esbuild": "0.28.2"
   },
-  "inputsSha256": "c8da5699e9d90f913d85f828c007447c763393fa61515cacabeeb0da2d3bb831",
+  "inputsSha256": "3c9a9294c928c2e63a02494ce538d67e4154ea48be8962818feedf734a167a53",
   "metrics": [
     {
       "id": "bundle-gzip",
@@ -34,7 +34,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 48789
+          "value": 51967
         },
         {
           "subject": "alternative",
@@ -58,7 +58,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 161029
+          "value": 169768
         },
         {
           "subject": "alternative",
@@ -106,15 +106,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 57.58,
-          "p95": 77.04,
+          "value": 63.17,
+          "p95": 98.29,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 7,
-          "p95": 9.04,
+          "value": 7.46,
+          "p95": 11.75,
           "samples": 2000
         }
       ]
@@ -129,15 +129,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 62.29,
-          "p95": 92.58,
+          "value": 63.54,
+          "p95": 80.17,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 23.79,
-          "p95": 36.29,
+          "value": 24.63,
+          "p95": 34.08,
           "samples": 2000
         }
       ]
@@ -177,21 +177,21 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 80,
-          "p95": 135,
+          "p95": 120,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 40,
-          "p95": 75,
+          "p95": 65,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 165,
-          "p95": 270,
+          "value": 160,
+          "p95": 240,
           "samples": 240
         }
       ]
@@ -206,22 +206,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 80,
-          "p95": 125,
+          "value": 85,
+          "p95": 140,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 35,
-          "p95": 60,
+          "p95": 65,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 95,
-          "p95": 155,
+          "value": 100,
+          "p95": 165,
           "samples": 240
         }
       ]
@@ -265,7 +265,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1366
+          "value": 1502
         },
         {
           "subject": "alternative",
@@ -318,7 +318,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1354
+          "value": 1490
         },
         {
           "subject": "alternative",
