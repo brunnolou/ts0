@@ -1,4 +1,5 @@
-import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+import { Ts0Error } from "@ts0/core"
+import { CatalogError, compileTsxView, defineCatalog, prop } from "@ts0/react"
 import { describe, expect, it, vi } from "vitest"
 import {
   createTs0ViewTools,
@@ -593,6 +594,86 @@ describe("view authoring tools", () => {
       await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
     ).toMatchObject({ ok: true })
     expect(snapshot.source).toContain("Hi")
+  })
+
+  it("compiles with compileTsxView, the catalog, limits and modules by default", async () => {
+    const initial = `import { copy } from "lib:copy"\n${source.replace("Hello", "{copy()}")}`
+    const document: ViewDocument = {
+      read: () => ({ revision: 1, source: initial, modules }),
+      commit: () => true,
+    }
+    const limits = { maxFuel: 54321 }
+    const { execute } = createTs0ViewTools({ catalog, limits, document })
+    expect(await execute("read_view", {})).toMatchObject({
+      budget: { maxFuel: 54321 },
+    })
+    expect(
+      await execute("edit_view", { old_string: '"old"', new_string: "{1}" })
+    ).toMatchObject({ error: { code: "INVALID_PROP" } })
+  })
+
+  it("measures a stateful compileView result from its initial state", async () => {
+    const compiled = compileTsxView(
+      `export const initialState = (data: { n: number }) => ({ n: data.n + 1 })
+export const reducer = (state: { n: number }) => state
+export const View = (data: { n: number }, state: { n: number }) => <Label>{state.n}</Label>`,
+      { catalog }
+    )
+    if (compiled.initialState === undefined) {
+      throw new Error("Expected a stateful view.")
+    }
+    const renderWithMetrics = vi.fn(compiled.renderWithMetrics)
+    const { execute } = createTs0ViewTools({
+      catalog,
+      data: { n: 7 },
+      document: { read: () => ({ revision: 1, source }), commit: () => true },
+      compileView: () => ({ view: { ...compiled, renderWithMetrics } }),
+    })
+    expect(await execute("read_view", {})).toMatchObject({ ok: true })
+    expect(renderWithMetrics).toHaveBeenCalledWith({ n: 7 }, { n: 8 })
+  })
+
+  it.each([
+    [new Ts0Error("UNKNOWN_IDENTIFIER", "Unknown x.", { line: 2, column: 3 })],
+    [new CatalogError("INVALID_PROP", "Bad prop.", { line: 2, column: 3 })],
+  ])("rejects a write when compileView throws %s", async (thrown) => {
+    const commit = vi.fn<ViewDocument["commit"]>(() => true)
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: { read: () => ({ revision: 1, source }), commit },
+      compileView: () => {
+        throw thrown
+      },
+    })
+    expect(
+      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+    ).toEqual({
+      ok: false,
+      error: { code: thrown.code, message: thrown.message, line: 2, column: 3 },
+      retry: expect.any(String),
+    })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it("hides a host error that compileView throws", async () => {
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: { read: () => ({ revision: 1, source }), commit: () => true },
+      compileView: () => {
+        throw new Error("secret host detail")
+      },
+    })
+    const result = await execute("edit_view", {
+      old_string: "Hello",
+      new_string: "Hi",
+    })
+    expect(result).toMatchObject({
+      error: {
+        code: "RENDER_ERROR",
+        message: "Could not render the TSX view.",
+      },
+    })
+    expect(JSON.stringify(result)).not.toContain("secret")
   })
 
   it("uses compare-and-swap for overlapping edits", async () => {
