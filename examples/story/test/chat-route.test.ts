@@ -194,6 +194,7 @@ it("completes a normal reply without aborting the model on response close", asyn
   await route.closed
   expect(reply.status).toBe(200)
   expect(reply.text).toContain("Hello back.")
+  expect(reply.text).toContain('"messageMetadata":{"usage":{"inputTokens":10')
   expect(reply.text).toContain("data: [DONE]")
   expect(await route.settled).toBeUndefined()
   expect(model.doStreamCalls[0].abortSignal?.aborted).toBe(false)

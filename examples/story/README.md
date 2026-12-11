@@ -271,4 +271,15 @@ The author eval calls the OpenAI API. `--tools direct`, the default, offers the
 direct story tools. `--tools script` adds `run_view_script` without a preview,
 because Node has no DOM. The report records the choice.
 
+`--session view-edits` sends six edit requests in sequence to one story and
+grades each turn and the final story. It writes `session.json`, and each turn's
+story files and diff, to the output directory. `--regrade <dir>` grades a saved
+session again without model calls. `node examples/story/scripts/eval-browser.mjs
+--env-file <path>` runs the same session in Chromium against the development chat
+server, where `run_view_script` has the live preview. The development server adds
+each step's token usage to the stream's message metadata for this driver.
+`node examples/story/scripts/eval-audit.mjs <dir>` loads every saved turn into
+Story Studio and audits its layout at 375 and 1280 pixels wide through the app's
+preview, with no model calls.
+
 [ts0 API feedback](./API_FEEDBACK.md)

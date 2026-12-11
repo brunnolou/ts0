@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { simulateReadableStream } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
 import { describe, expect, it } from "vitest"
@@ -5,6 +8,8 @@ import {
   formatTracesMarkdown,
   runAuthorEval,
   runAuthorEvalCli,
+  runSessionEval,
+  writeSessionReport,
 } from "../scripts/eval-author-runner.ts"
 import { defaultModel } from "../server/story-model.ts"
 import { seedSource } from "../src/story.ts"
@@ -71,6 +76,116 @@ const caption = seedPosition("<figcaption ")
 const yearEdit = {
   old_string: 'year: "2024",',
   new_string: 'year: "2022",',
+}
+
+// The view-edits session's six edits, written by hand. Each source builds on
+// the last, so every turn's checks pass.
+function sessionSources() {
+  const swap = (source: string, before: string, after: string) => {
+    expect(source).toContain(before)
+    return source.replace(before, after)
+  }
+  const statRow = swap(
+    seedSource,
+    `        Illustrative data
+      </p>
+    </>`,
+    `        Illustrative data
+      </p>
+      <div className="mt-8 grid gap-4 sm:grid-cols-3">
+        <Stat value="24" label="Districts" />
+        <Stat value="12" label="Summers" />
+        <Stat value="3" label="Zones" />
+      </div>
+    </>`
+  )
+  const sideBySide = swap(
+    statRow,
+    `      <CanalTrend trend={trend} />
+      <ShadePattern latest={latest} />`,
+    `      <div className="grid gap-x-8 md:grid-cols-2">
+        <CanalTrend trend={trend} />
+        <ShadePattern latest={latest} />
+      </div>`
+  )
+  const zoneTable = swap(
+    swap(
+      sideBySide,
+      `      </div>
+      <GapSteps`,
+      `      </div>
+      <ZoneTable rows={rows} />
+      <GapSteps`
+    ),
+    `function Closing() {`,
+    `function ZoneTable({ rows }) {
+  const average = (list, field) =>
+    mean(
+      list.reduce((sum, row) => sum + row[field], 0),
+      list.length
+    )
+  const table = zones.map((zone) => {
+    const early = rows.filter((row) => row.zone === zone && row.year === 2013)
+    const late = rows.filter((row) => row.zone === zone && row.year === 2024)
+    const first = average(early, "hotNights")
+    const last = average(late, "hotNights")
+    return {
+      zone,
+      first,
+      last,
+      change: Math.round((last - first) * 10) / 10,
+      canopy: average(late, "canopy"),
+      sites: average(late, "coolingSites"),
+      density: average(late, "residentsPerHectare"),
+    }
+  })
+  return (
+    <DataTable
+      label="Zone comparison"
+      rows={table}
+      columns={[
+        { field: "zone", label: "Zone" },
+        { field: "first", label: "Hot nights 2013" },
+        { field: "last", label: "Hot nights 2024" },
+        { field: "change", label: "Change" },
+        { field: "canopy", label: "Canopy %" },
+        { field: "sites", label: "Cooling sites" },
+        { field: "density", label: "Residents / ha" },
+      ]}
+      rowKey="zone"
+      sort="zone:asc"
+      onSort={{ type: "sort" }}
+    />
+  )
+}
+
+function Closing() {`
+  )
+  const captions = swap(
+    zoneTable,
+    `<figcaption className="text-xs leading-[1.55]`,
+    `<figcaption className="border-l border-solid border-[#cdc5b5] pl-3 text-[13px] italic leading-[1.55]`
+  )
+  const callout = swap(
+    captions,
+    `      </div>
+    </Section>
+  )
+}
+
+function CanalTrend`,
+    `      </div>
+      <p className="rounded-md bg-[#f3ede1] p-4 text-sm dark:bg-[#2c2a25]">
+        Every number in this story comes from simulated data.
+      </p>
+    </Section>
+  )
+}
+
+function CanalTrend`
+  )
+  const spacing = swap(callout, "mt-[62px]", "mt-[41px]")
+  return [statRow, sideBySide, zoneTable, captions, callout, spacing]
 }
 
 describe("Story Studio author eval", () => {
@@ -528,6 +643,82 @@ export async function run() {
     const markdown = formatTracesMarkdown(report)
     expect(markdown).toContain("- Tools **script**")
     expect(markdown).toContain("run_view_script **1**")
+  })
+
+  it("keeps the story across session turns and grades each turn and the final story", async () => {
+    const sources = sessionSources()
+    const model = new MockLanguageModelV4({
+      doStream: sources.flatMap((source, index) => [
+        call("read_story", { full: true }, `read-${index + 1}`),
+        call("write_story", { source }, `write-${index + 1}`),
+        reply(),
+      ]),
+    })
+    const report = await runSessionEval({ model, runs: 1 })
+    const [result] = report.results
+    expect(result.turns).toHaveLength(6)
+    for (const turn of result.turns) {
+      expect(
+        turn.checks.details.filter(({ passed }) => !passed),
+        `turn ${turn.turn}`
+      ).toEqual([])
+      expect(turn.metrics).toMatchObject({ totalSteps: 3, writeStoryCalls: 1 })
+      expect(turn.files.source).toBe(sources[turn.turn - 1])
+    }
+    expect(result.retained.passed).toBe(true)
+    expect(result.metrics).toMatchObject({ totalSteps: 18, writeStoryCalls: 6 })
+    // Turn 2 sends turn 1's messages, and each turn's assistant message has its own id.
+    expect(
+      model.doStreamCalls[3].prompt.filter(({ role }) => role === "user")
+    ).toHaveLength(2)
+
+    const dir = await mkdtemp(join(tmpdir(), "session-"))
+    try {
+      await writeSessionReport(dir, report)
+      expect((await readdir(join(dir, "run-1"))).sort()).toEqual(
+        [1, 2, 3, 4, 5, 6].flatMap((turn) => [
+          `turn-${turn}.diff`,
+          `turn-${turn}.json`,
+        ])
+      )
+      expect(
+        JSON.parse(await readFile(join(dir, "run-1", "turn-6.json"), "utf8"))
+      ).toEqual({ source: sources[5], modules: {} })
+      expect(
+        await readFile(join(dir, "run-1", "turn-6.diff"), "utf8")
+      ).toContain("+ ")
+    } finally {
+      await rm(dir, { recursive: true })
+    }
+  })
+
+  it("fails a session turn that leaves the story unchanged", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: Array.from({ length: 6 }, () => reply("No change.")),
+    })
+    const report = await runSessionEval({ model })
+    const [result] = report.results
+    expect(result.turns.map(({ checks }) => checks.passed)).toEqual(
+      Array(6).fill(false)
+    )
+    expect(result.turns[5].checks.details).toContainEqual(
+      expect.objectContaining({ name: "Headline unchanged", passed: true })
+    )
+    expect(result.retained.passed).toBe(false)
+  })
+
+  it("rejects --task with --session before it needs an API key", async () => {
+    await expect(
+      runAuthorEvalCli([
+        "--task",
+        "selected-set-text",
+        "--session",
+        "view-edits",
+      ])
+    ).rejects.toThrow("Pass --task or --session, not both.")
+    await expect(runAuthorEvalCli(["--session", "unknown"])).rejects.toThrow(
+      "Unknown author eval session: unknown."
+    )
   })
 
   it("rejects an unknown --tools value before it needs an API key", async () => {

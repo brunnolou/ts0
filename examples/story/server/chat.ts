@@ -124,6 +124,9 @@ function storyChat(
             originalMessages: messages,
             sendReasoning: true,
             sendSources: true,
+            // Local evals read each step's usage from the stream.
+            messageMetadata: ({ part }) =>
+              part.type === "finish" ? { usage: part.totalUsage } : undefined,
             onError: () =>
               "The model request failed. Check the API key and model in .env.local.",
           })

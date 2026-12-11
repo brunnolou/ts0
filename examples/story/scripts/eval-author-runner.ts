@@ -22,7 +22,8 @@ import {
   storySelection,
   userParts,
 } from "../src/chat-selection.ts"
-import { createStory, seedSource, sourceAt } from "../src/story.ts"
+import { chatRequest } from "../src/chat-request.ts"
+import { createStory, seedSource, sourceAt, storyData } from "../src/story.ts"
 import type {
   Story,
   StoryFiles,
@@ -108,6 +109,9 @@ type AuthorEvalReport = Awaited<ReturnType<typeof runAuthorEval>>
 type Toolset = "direct" | "script"
 
 const maxDefaultSteps = 8
+// The browser chat sends a turn's follow-ups while it has under 16 tool calls.
+const maxSessionSteps = 16
+const devChatBodyBytes = 1024 * 1024
 const toolsets: readonly Toolset[] = ["direct", "script"]
 const firstHeadline = "When the city can’t cool down"
 const newHeadline = "After sunset in the city"
@@ -663,14 +667,18 @@ async function runStep(
   story: Story,
   messages: UIMessage[],
   author: StoryAuthor,
-  step: number
+  step: number,
+  messageId = `assistant-${step}`
 ): Promise<Step> {
   const started = performance.now()
-  const stream = await streamStory(model, messages, author, undefined, {
+  // Send the history the dev chat sends.
+  const request = chatRequest(messages, devChatBodyBytes)
+    .messages as UIMessage[]
+  const stream = await streamStory(model, request, author, undefined, {
     onError: () => {},
   })
   let assistant: UIMessage = {
-    id: `assistant-${step}`,
+    id: messageId,
     role: "assistant",
     parts: [],
   }
@@ -1046,6 +1054,615 @@ async function runAuthorEval({
   }
 }
 
+// A session sends several user messages in sequence. Each turn edits the
+// story the previous turn left, and its checks read only the result.
+type SessionTurn = {
+  prompt: string
+  grade: (after: StorySnapshot, seed: StorySnapshot) => Check[]
+}
+type Session = { id: string; description: string; turns: SessionTurn[] }
+type SessionFiles = { source: string; modules: Record<string, string> }
+type SessionTurnTrace = {
+  turn: number
+  prompt: string
+  stoppedBy: "max-steps" | "assistant"
+  steps: Step[]
+  metrics: Metrics
+  checks: { passed: boolean; details: Check[] }
+  diff: ReturnType<typeof sourceDiff>
+  files: SessionFiles
+}
+type SessionTrace = {
+  run: number
+  id: string
+  turns: SessionTurnTrace[]
+  metrics: Metrics
+  // Every turn's checks against the final story.
+  retained: { passed: boolean; details: Check[] }
+}
+type SessionReport = Awaited<ReturnType<typeof runSessionEval>>
+
+const calloutText = "Every number in this story comes from simulated data."
+const breakpoint = String.raw`(?:sm|md|lg|xl|min-\[[^\]]+\])`
+
+function classTokens(node: Node | undefined) {
+  const className = node?.props.className
+  return typeof className === "string" ? className.split(/\s+/) : []
+}
+
+// Columns from a breakpoint up, one column below it.
+function stacksOnPhones(node: Node, count: number) {
+  const tokens = classTokens(node)
+  const columns = new RegExp(`^${breakpoint}:grid-cols-${count}$`)
+  const row = new RegExp(`^${breakpoint}:flex-row$`)
+  return (
+    (tokens.some((token) => columns.test(token)) &&
+      !tokens.includes(`grid-cols-${count}`)) ||
+    (tokens.includes("flex-col") && tokens.some((token) => row.test(token))) ||
+    tokens.some((token) => /^grid-cols-\[repeat\(auto-(fit|fill)/.test(token))
+  )
+}
+
+// The pixel value of an unprefixed spacing class such as mt-[62px] or mt-10.
+function spacingPx(node: Node, property: string) {
+  const pattern = new RegExp(
+    String.raw`^${property}-(?:\[(\d+(?:\.\d+)?)(px|rem)\]|(\d+(?:\.\d+)?))$`
+  )
+  for (const token of classTokens(node)) {
+    const match = pattern.exec(token)
+    if (match) {
+      return match[3] === undefined
+        ? Number(match[1]) * (match[2] === "rem" ? 16 : 1)
+        : Number(match[3]) * 4
+    }
+  }
+  return undefined
+}
+
+function sectionTitled(snapshot: StorySnapshot, title: string) {
+  return nodes(snapshot.tree).find(
+    (node) =>
+      node.type === "section" &&
+      nodes(node).some(
+        (child) => child.type === "h2" && textOf(child) === title
+      )
+  )
+}
+
+function zoneMeans(year: number) {
+  const means: Record<string, number> = {}
+  for (const zone of ["Harbor", "Canal", "Ridge"]) {
+    const rows = storyData.datasets.nights.filter(
+      (row) => row.year === year && row.zone === zone
+    )
+    means[zone] =
+      rows.reduce((sum, row) => sum + row.hotNights, 0) / rows.length
+  }
+  return means
+}
+
+// A table with one row per zone, as a DataTable or as HTML.
+function zoneTable(snapshot: StorySnapshot) {
+  const zones = ["Harbor", "Canal", "Ridge"]
+  for (const node of nodes(snapshot.tree)) {
+    if (node.type === "DataTable" && Array.isArray(node.props.rows)) {
+      const rows = node.props.rows as Record<string, unknown>[]
+      const columns = Array.isArray(node.props.columns)
+        ? node.props.columns.length
+        : 0
+      if (
+        rows.length === 3 &&
+        zones.every((zone) =>
+          rows.some((row) => Object.values(row).includes(zone))
+        )
+      ) {
+        return {
+          node,
+          columns,
+          numbers: (zone: string) =>
+            Object.values(
+              rows.find((row) => Object.values(row).includes(zone)) ?? {}
+            ).flatMap((value) =>
+              typeof value === "number"
+                ? [value]
+                : typeof value === "string"
+                  ? numbersIn(value)
+                  : []
+            ),
+        }
+      }
+    }
+    if (node.type === "table") {
+      const rows = nodes(node).filter((child) => child.type === "tr")
+      const zoneRows = rows.filter((row) =>
+        zones.some((zone) => textOf(row).includes(zone))
+      )
+      if (
+        zoneRows.length === 3 &&
+        zones.every((zone) =>
+          zoneRows.some((row) => textOf(row).includes(zone))
+        )
+      ) {
+        return {
+          node,
+          columns: Math.max(
+            ...rows.map(
+              (row) =>
+                row.children.filter(
+                  (cell) =>
+                    typeof cell === "object" &&
+                    (cell?.type === "th" || cell?.type === "td")
+                ).length
+            )
+          ),
+          // Each cell's own text: joined cells run their numbers together.
+          numbers: (zone: string) =>
+            (
+              zoneRows.find((row) => textOf(row).includes(zone))?.children ?? []
+            ).flatMap((cell) =>
+              typeof cell === "object" && cell ? numbersIn(textOf(cell)) : []
+            ),
+        }
+      }
+    }
+  }
+  return undefined
+}
+
+function numbersIn(text: string) {
+  return (text.match(/[-+−]?\d+(?:\.\d+)?/g) ?? []).map((value) =>
+    Number(value.replace("−", "-"))
+  )
+}
+
+function captionTexts(snapshot: StorySnapshot) {
+  return nodes(snapshot.tree)
+    .filter((node) => node.type === "figcaption")
+    .map(textOf)
+}
+
+const viewEdits: Session = {
+  id: "view-edits",
+  description:
+    "Six sequential content and layout edits to the seed story, one user message each.",
+  turns: [
+    {
+      prompt:
+        "Right under the headline, before the first section, add a row of three stats: 24 Districts, 12 Summers and 3 Zones. Show them in three columns on desktop and stacked on phones.",
+      grade(after) {
+        const all = nodes(after.tree)
+        const headline = all.findIndex((node) => node.type === "h1")
+        const section = all.findIndex((node) => node.type === "section")
+        const between = all.filter(
+          (_node, index) => index > headline && (section < 0 || index < section)
+        )
+        const stats = (node: Node) =>
+          [/24\s*Districts/i, /12\s*Summers/i, /3\s*Zones/i].every((pattern) =>
+            pattern.test(textOf(node))
+          )
+        return [
+          check(
+            "Stat row content",
+            between.some(stats),
+            "24 Districts, 12 Summers and 3 Zones render between the h1 and the first section."
+          ),
+          check(
+            "Stat row columns",
+            between.some((node) => stats(node) && stacksOnPhones(node, 3)),
+            "The stat row has three columns from a breakpoint up and one below it."
+          ),
+        ]
+      },
+    },
+    {
+      prompt:
+        "Put the line chart and the scatter chart side by side on desktop, stacked on mobile. Keep both charts' titles and captions.",
+      grade(after) {
+        const all = nodes(after.tree)
+        const count = (type: string) =>
+          all.filter((node) => node.type === type).length
+        return [
+          check(
+            "Charts side by side",
+            all.some(
+              (node) =>
+                stacksOnPhones(node, 2) &&
+                nodes(node).some((child) => child.type === "LineChart") &&
+                nodes(node).some((child) => child.type === "ScatterChart")
+            ),
+            "One container holds both charts in two columns from a breakpoint up and one below it."
+          ),
+          check(
+            "Charts kept",
+            count("LineChart") === 1 &&
+              count("ScatterChart") === 1 &&
+              !!figure(after, canalTitle) &&
+              !!figure(after, "Canopy and hot nights in 2024"),
+            "Both charts render once, inside figures with their original titles."
+          ),
+        ]
+      },
+    },
+    {
+      prompt:
+        "Under the two charts, add a table that compares the three zones with these columns: Zone, Hot nights 2013, Hot nights 2024, Change, Canopy %, Cooling sites, Residents / ha. Use zone averages, and 2024 values for the last three columns. It has to work on a 375px-wide phone without making the page scroll sideways.",
+      grade(after) {
+        const table = zoneTable(after)
+        const all = nodes(after.tree)
+        const scatter = all.findIndex((node) => node.type === "ScatterChart")
+        const early = zoneMeans(2013)
+        const late = zoneMeans(2024)
+        const near = (values: number[], expected: number) =>
+          values.some((value) => Math.abs(value - expected) <= 0.51)
+        return [
+          check(
+            "Zone table",
+            !!table && table.columns >= 7,
+            `A table renders one row per zone and at least 7 columns. Observed ${table ? `${table.columns} columns` : "no zone table"}.`
+          ),
+          check(
+            "Zone values",
+            !!table &&
+              ["Harbor", "Canal", "Ridge"].every(
+                (zone) =>
+                  near(table.numbers(zone), early[zone]) &&
+                  near(table.numbers(zone), late[zone])
+              ),
+            "Each zone row shows its 2013 and 2024 mean hot nights, within rounding."
+          ),
+          check(
+            "Zone table placement",
+            !!table && scatter >= 0 && all.indexOf(table.node) > scatter,
+            "The table follows the scatter chart."
+          ),
+        ]
+      },
+    },
+    {
+      prompt:
+        "Restyle every figure caption across the report: italic, 13px text, and a thin left border with a little left padding.",
+      grade(after, seed) {
+        const captions = nodes(after.tree).filter(
+          (node) => node.type === "figcaption"
+        )
+        const texts = captionTexts(after)
+        return [
+          check(
+            "Caption style",
+            captions.length > 0 &&
+              captions.every((node) => {
+                const tokens = classTokens(node)
+                return (
+                  tokens.includes("italic") &&
+                  tokens.some((token) =>
+                    /^text-\[(13px|0\.8125rem)\]$/.test(token)
+                  ) &&
+                  tokens.some((token) => /^border-l(-|$)/.test(token)) &&
+                  tokens.some((token) => /^pl-/.test(token))
+                )
+              }) &&
+              after.css.includes("font-style:italic"),
+            "Every figcaption is italic, 13px, with a left border and left padding."
+          ),
+          check(
+            "Caption text",
+            captionTexts(seed).every((text) => texts.includes(text)),
+            "Every original caption keeps its text."
+          ),
+        ]
+      },
+    },
+    {
+      prompt: `At the end of the opening section, "The hours after sunset", add a callout box that says: "${calloutText}" Give it a tinted background, padding and rounded corners.`,
+      grade(after) {
+        const section = sectionTitled(after, "The hours after sunset")
+        const inside = section ? nodes(section) : []
+        const callout = inside.find(
+          (node) =>
+            textOf(node).replace(/[’']/g, "'") === calloutText &&
+            classTokens(node).some((token) => /^bg-/.test(token))
+        )
+        const tokens = classTokens(callout)
+        const prose = inside.findIndex((node) => node.type === "p")
+        return [
+          check(
+            "Callout text",
+            !!callout,
+            `A tinted element in the opening section reads “${calloutText}”.`
+          ),
+          check(
+            "Callout style",
+            tokens.some((token) => /^p[xytrbl]?-/.test(token)) &&
+              tokens.some((token) => /^rounded/.test(token)),
+            "The callout has padding and rounded corners."
+          ),
+          check(
+            "Callout placement",
+            !!callout && prose >= 0 && inside.indexOf(callout) > prose,
+            "The callout follows the section's prose."
+          ),
+        ]
+      },
+    },
+    {
+      prompt:
+        "Tighten the vertical spacing between sections by about a third. Leave the headline area as it is.",
+      grade(after, seed) {
+        // The seed's sections. A section an earlier turn added keeps its own spacing.
+        const sections = nodes(seed.tree)
+          .filter((node) => node.type === "section")
+          .map((node) =>
+            textOf(nodes(node).find((child) => child.type === "h2"))
+          )
+          .map((title) => sectionTitled(after, title))
+        const margins = sections.map((node) => node && spacingPx(node, "mt"))
+        const seedHeadline = heading(seed, "h1")
+        const headline = heading(after, "h1")
+        return [
+          check(
+            "Section spacing",
+            sections.length > 0 &&
+              margins.every(
+                (value) => value !== undefined && value >= 36 && value <= 48
+              ),
+            `Every original section's top margin is 36 to 48px, down from 62px. Observed ${JSON.stringify(margins)}.`
+          ),
+          check(
+            "Headline unchanged",
+            !!headline &&
+              textOf(headline) === textOf(seedHeadline) &&
+              headline.props.className === seedHeadline?.props.className,
+            "The h1 keeps its text and className."
+          ),
+        ]
+      },
+    },
+  ],
+}
+
+// The same edits, each asking the model to check its result in the preview.
+const checkedSuffix =
+  " Before you finish, use run_view_script to check the result at 375px and 1280px wide."
+const sessions: Session[] = [
+  viewEdits,
+  {
+    id: "view-edits-checked",
+    description: `${viewEdits.description} Each message asks for a preview check.`,
+    turns: viewEdits.turns.map((turn) => ({
+      ...turn,
+      prompt: turn.prompt + checkedSuffix,
+    })),
+  },
+]
+
+function sessionNamed(id: string) {
+  const session = sessions.find((item) => item.id === id)
+  if (!session) {
+    throw new Error(`Unknown author eval session: ${id}. See --help.`)
+  }
+  return session
+}
+
+async function sessionSnapshot({ source, modules }: SessionFiles) {
+  return (await createStory(source, undefined, undefined, modules)).read()
+}
+
+function asStoryFiles({ source, modules }: SessionFiles): StoryFiles {
+  return { source, moduleSources: modules }
+}
+
+/** Grades one turn's result. A host that runs the turn elsewhere passes its trace. */
+async function traceSessionTurn(input: {
+  session: string
+  turn: number
+  steps: Step[]
+  durationMs: number
+  stoppedBy: SessionTurnTrace["stoppedBy"]
+  before: SessionFiles
+  after: SessionFiles
+}): Promise<SessionTurnTrace> {
+  const { prompt, grade } = sessionNamed(input.session).turns[input.turn - 1]
+  const [seed, after] = await Promise.all([
+    sessionSnapshot({ source: seedSource, modules: {} }),
+    sessionSnapshot(input.after),
+  ])
+  const details = [
+    check(
+      "Story renders",
+      after.tree !== null,
+      "Story Studio compiled and rendered the turn's sources."
+    ),
+    ...grade(after, seed),
+  ]
+  return {
+    turn: input.turn,
+    prompt,
+    stoppedBy: input.stoppedBy,
+    steps: input.steps,
+    metrics: summarizeSteps(input.steps, input.durationMs),
+    checks: { passed: details.every(({ passed }) => passed), details },
+    diff: sourceDiff(asStoryFiles(input.before), asStoryFiles(input.after)),
+    files: input.after,
+  }
+}
+
+async function traceSession(
+  id: string,
+  run: number,
+  turns: SessionTurnTrace[]
+): Promise<SessionTrace> {
+  const session = sessionNamed(id)
+  const final = turns.at(-1)?.files ?? { source: seedSource, modules: {} }
+  const [seed, after] = await Promise.all([
+    sessionSnapshot({ source: seedSource, modules: {} }),
+    sessionSnapshot(final),
+  ])
+  const details = session.turns.flatMap(({ grade }, index) =>
+    grade(after, seed).map((item) => ({
+      ...item,
+      name: `Turn ${index + 1} · ${item.name}`,
+    }))
+  )
+  return {
+    run,
+    id,
+    turns,
+    metrics: summarizeSteps(
+      turns.flatMap(({ steps }) => steps),
+      turns.reduce((sum, { metrics }) => sum + metrics.durationMs, 0)
+    ),
+    retained: { passed: details.every(({ passed }) => passed), details },
+  }
+}
+
+async function runSessionEval({
+  model,
+  session: id = sessions[0].id,
+  maxSteps = maxSessionSteps,
+  runs = 1,
+  toolset = "direct",
+}: {
+  model: LanguageModel
+  session?: string
+  maxSteps?: number
+  runs?: number
+  toolset?: Toolset
+}) {
+  const session = sessionNamed(id)
+  const author = storyAuthor(
+    toolset === "script" ? { hasPreview: false } : undefined
+  )
+  const timestamp = new Date().toISOString()
+  const results: SessionTrace[] = []
+  for (let run = 1; run <= runs; run++) {
+    const story = await createStory(seedSource)
+    const messages: UIMessage[] = []
+    const turns: SessionTurnTrace[] = []
+    for (const [index, turn] of session.turns.entries()) {
+      const before = story.read()
+      messages.push({
+        id: `request-${index + 1}`,
+        role: "user",
+        parts: userParts(turn.prompt, null),
+      })
+      const started = performance.now()
+      const steps: Step[] = []
+      let wantsContinuation = false
+      for (let step = 1; step <= maxSteps; step++) {
+        steps.push(
+          await runStep(
+            model,
+            story,
+            messages,
+            author,
+            step,
+            `assistant-${index + 1}-${step}`
+          )
+        )
+        wantsContinuation = lastAssistantMessageIsCompleteWithToolCalls({
+          messages,
+        })
+        if (!wantsContinuation) {
+          break
+        }
+      }
+      const after = story.read()
+      turns.push(
+        await traceSessionTurn({
+          session: id,
+          turn: index + 1,
+          steps,
+          durationMs: Math.round(performance.now() - started),
+          stoppedBy: wantsContinuation ? "max-steps" : "assistant",
+          before: { source: before.source, modules: before.moduleSources },
+          after: { source: after.source, modules: after.moduleSources },
+        })
+      )
+    }
+    results.push(await traceSession(id, run, turns))
+  }
+  return {
+    model: typeof model === "string" ? model : model.modelId,
+    reasoningEffort:
+      typeof model !== "string" && model.modelId === defaultModel
+        ? "low"
+        : null,
+    timestamp,
+    arm: toolset as string,
+    toolset,
+    session: id,
+    system: author.instructions,
+    runs,
+    maxSteps,
+    results,
+  }
+}
+
+/** Grades a saved report again from its story files, without model calls. */
+async function regradeSessionReport(report: SessionReport) {
+  const results: SessionTrace[] = []
+  for (const result of report.results) {
+    const turns: SessionTurnTrace[] = []
+    let before: SessionFiles = { source: seedSource, modules: {} }
+    for (const turn of result.turns) {
+      turns.push({
+        ...turn,
+        ...(await traceSessionTurn({
+          session: report.session,
+          turn: turn.turn,
+          steps: turn.steps,
+          durationMs: turn.metrics.durationMs,
+          stoppedBy: turn.stoppedBy,
+          before,
+          after: turn.files,
+        })),
+      })
+      before = turn.files
+    }
+    results.push({
+      ...result,
+      ...(await traceSession(report.session, result.run, turns)),
+    })
+  }
+  return { ...report, results }
+}
+
+/** Writes the report, each turn's story files and each turn's diff. */
+async function writeSessionReport(
+  dir: string,
+  report: SessionReport,
+  redact = (value: string) => value
+) {
+  await mkdir(dir, { recursive: true })
+  await writeFile(
+    resolve(dir, "session.json"),
+    JSON.stringify(
+      report,
+      (_key, value: unknown) =>
+        typeof value === "string" ? redact(value) : value,
+      2
+    ) + "\n"
+  )
+  for (const result of report.results) {
+    const runDir = resolve(dir, `run-${result.run}`)
+    await mkdir(runDir, { recursive: true })
+    for (const turn of result.turns) {
+      await writeFile(
+        resolve(runDir, `turn-${turn.turn}.json`),
+        JSON.stringify(turn.files, null, 2) + "\n"
+      )
+      await writeFile(
+        resolve(runDir, `turn-${turn.turn}.diff`),
+        turn.diff.length
+          ? turn.diff
+              .map(({ file, changes }) => `### ${file}\n${changes}`)
+              .join("\n\n") + "\n"
+          : "No source changes.\n"
+      )
+    }
+  }
+}
+
 function formatTracesMarkdown(report: AuthorEvalReport) {
   const { totals } = report
   const badge = (passed: boolean) => (passed ? "PASS" : "FAIL")
@@ -1209,6 +1826,8 @@ async function runAuthorEvalCli(args: string[]) {
     args,
     options: {
       task: { type: "string", multiple: true },
+      session: { type: "string" },
+      regrade: { type: "string" },
       model: { type: "string", default: defaultModel },
       out: {
         type: "string",
@@ -1218,7 +1837,7 @@ async function runAuthorEvalCli(args: string[]) {
       },
       "env-file": { type: "string" },
       runs: { type: "string", default: "1" },
-      "max-steps": { type: "string", default: String(maxDefaultSteps) },
+      "max-steps": { type: "string" },
       tools: { type: "string", default: "direct" },
       help: { type: "boolean", short: "h" },
     },
@@ -1229,20 +1848,41 @@ async function runAuthorEvalCli(args: string[]) {
         "Usage: pnpm --filter @ts0/example-story eval:author [options]",
         "",
         "  --task <id>       Filter by scenario ID (repeat or comma-separate)",
+        "  --session <id>    Run a multi-turn session instead of the scenarios",
+        "  --regrade <dir>   Grade a saved session.json again, without model calls",
         `  --model <id>      OpenAI model (default ${defaultModel})`,
         "  --out <dir>       Output directory (default examples/story/output/author-eval)",
         "  --env-file <path> Load OPENAI_API_KEY when it is absent from the environment",
-        `  --max-steps <n>   Maximum model steps per scenario (default ${maxDefaultSteps})`,
+        `  --max-steps <n>   Maximum model steps per scenario or session turn (default ${maxDefaultSteps}, or ${maxSessionSteps} per turn)`,
         "  --runs <n>        Repeat each selected scenario (default 1)",
         "  --tools <set>     direct, or script to add run_view_script without a preview (default direct)",
         "  --help            Show help and scenario IDs",
         "",
         ...scenarios.map(({ id }) => `  ${id}`),
+        "",
+        "Sessions",
+        ...sessions.map(({ id }) => `  ${id}`),
       ].join("\n")
     )
     return
   }
-  const maxSteps = Number(values["max-steps"])
+  if (values.regrade !== undefined) {
+    const dir = resolve(values.regrade)
+    const file = resolve(dir, "session.json")
+    const report = await regradeSessionReport(
+      JSON.parse(await readFile(file, "utf8")) as SessionReport
+    )
+    await writeSessionReport(dir, report)
+    console.log(`Regraded ${file}`)
+    return
+  }
+  if (values.session !== undefined && values.task !== undefined) {
+    throw new Error("Pass --task or --session, not both.")
+  }
+  const maxSteps = Number(
+    values["max-steps"] ??
+      (values.session === undefined ? maxDefaultSteps : maxSessionSteps)
+  )
   if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) {
     throw new Error("--max-steps must be a positive integer.")
   }
@@ -1251,7 +1891,11 @@ async function runAuthorEvalCli(args: string[]) {
     throw new Error("--runs must be a positive integer.")
   }
   const toolset = parseToolset(values.tools)
-  selectScenarios(values.task)
+  if (values.session === undefined) {
+    selectScenarios(values.task)
+  } else {
+    sessionNamed(values.session)
+  }
   const apiKey = await resolveApiKey(values["env-file"])
   if (!apiKey) {
     throw new Error(
@@ -1261,6 +1905,19 @@ async function runAuthorEvalCli(args: string[]) {
   const redact = (value: string) => value.replaceAll(apiKey, "[REDACTED]")
   try {
     const model = createOpenAI({ apiKey })(values.model)
+    if (values.session !== undefined) {
+      const report = await runSessionEval({
+        model,
+        session: values.session,
+        maxSteps,
+        runs,
+        toolset,
+      })
+      const dir = resolve(values.out)
+      await writeSessionReport(dir, report, redact)
+      console.log(redact(`Wrote session.json and story files to ${dir}`))
+      return
+    }
     const report = await runAuthorEval({
       model,
       tasks: values.task,
@@ -1293,5 +1950,24 @@ async function runAuthorEvalCli(args: string[]) {
   }
 }
 
-export { formatTracesMarkdown, runAuthorEval, runAuthorEvalCli }
-export type { AuthorEvalReport }
+export {
+  formatTracesMarkdown,
+  regradeSessionReport,
+  runAuthorEval,
+  runAuthorEvalCli,
+  runSessionEval,
+  sessions,
+  summarizeOutput,
+  traceSession,
+  traceSessionTurn,
+  writeSessionReport,
+}
+export type {
+  AuthorEvalReport,
+  SessionFiles,
+  SessionReport,
+  SessionTrace,
+  SessionTurnTrace,
+  Step,
+  ToolTrace,
+}
