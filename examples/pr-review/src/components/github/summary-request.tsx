@@ -13,6 +13,7 @@ type SummaryRequestInput = {
 type SummaryRequests = {
   /** False while a view streams as a preview: nothing is fetched then. */
   readonly enabled: boolean
+  readonly epoch?: string
   readonly request: (req: SummaryRequestInput) => void
 }
 
@@ -38,7 +39,7 @@ function SummaryRequest({
   input,
   children,
 }: SummaryRequestProps) {
-  const { enabled, request } = useContext(SummaryRequestsContext)
+  const { enabled, epoch, request } = useContext(SummaryRequestsContext)
   // A stable key, so a new array with the same files does not refetch.
   const key = JSON.stringify([id, focus, files ?? null, input ?? null])
 
@@ -58,7 +59,7 @@ function SummaryRequest({
       ...(reqFiles ? { files: reqFiles } : {}),
       ...(reqInput !== null ? { input: reqInput } : {}),
     })
-  }, [enabled, request, key])
+  }, [enabled, epoch, request, key])
 
   return <>{children}</>
 }

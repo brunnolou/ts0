@@ -1,3 +1,5 @@
+import summaryKeySource from "./summary-key.ts?raw"
+
 /**
  * The shared guest library behind on-demand summary reads. It follows the
  * `@ts0/react` pattern "On-demand reads without blocking siblings": a
@@ -16,9 +18,11 @@ const readsModuleSource = `import {
   SummaryRequest,
 } from "@ui"
 
+${summaryKeySource}
+
 export function createSummarizer(summaries) {
   return ({ id, focus, files, input, fallback, error, children }) => {
-    const entry = summaries[id]
+    const entry = summaries[summaryKey(id, focus, files, input)]
     if (entry === undefined) {
       return (
         <SummaryRequest id={id} focus={focus} files={files} input={input}>

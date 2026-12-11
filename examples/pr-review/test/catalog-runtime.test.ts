@@ -33,6 +33,7 @@ import {
   readsModuleSource,
 } from "../src/runtime/reads-module.ts"
 import { createSummarizeBoundary } from "../src/runtime/summarize-boundary.ts"
+import { summaryKey } from "../src/runtime/summary-key.ts"
 import type { SummaryEntry } from "../src/runtime/types.ts"
 import { createPrViewStore } from "../src/runtime/view-store.ts"
 
@@ -186,6 +187,17 @@ export function View(data) {
 }
 `
 
+const billingRequest = {
+  id: "billing-risk",
+  focus: "billing risk",
+  files: ["src/server/billing.ts"],
+}
+const billingKey = summaryKey(
+  billingRequest.id,
+  billingRequest.focus,
+  billingRequest.files
+)
+
 const ready: SummaryEntry = {
   status: "ready",
   data: {
@@ -306,7 +318,7 @@ describe("PR catalog", () => {
     const view = stateful(reviewView)
     const state = view.initialState(data())
 
-    const done = view.render(data({ "billing-risk": ready }), state)
+    const done = view.render(data({ [billingKey]: ready }), state)
     expect(byType(done, "SummaryRequest")).toHaveLength(0)
     expect(textOf(byType(done, "CardTitle")[0]!)).toBe(
       "Billing caps need an atomic update."
@@ -314,7 +326,7 @@ describe("PR catalog", () => {
 
     const failed = view.render(
       data({
-        "billing-risk": {
+        [billingKey]: {
           status: "error",
           code: "CREDIT_LIMIT",
           message: "No summary credits remaining.",
@@ -331,7 +343,7 @@ describe("PR catalog", () => {
   it("renders the admitted tree with the shadcn components", () => {
     const view = stateful(reviewView)
     const tree = view.render(
-      data({ "billing-risk": ready }),
+      data({ [billingKey]: ready }),
       view.initialState(data())
     )
     const html = renderToStaticMarkup(
@@ -527,12 +539,12 @@ describe("streaming", () => {
       await settle()
     }
     // The model restarted its argument: the text no longer extends.
-    for (const partial of [...pushes, reviewView]) {
+    for (const partial of pushes) {
       store.streamSource(partial)
       await settle()
     }
-    store.endStream()
-    await settle()
+    // The complete tool input can contain text not seen in a preview snapshot.
+    await store.endStream(reviewView)
 
     const { stream, metrics } = store.getSnapshot()
     expect(stream?.done).toBe(true)
@@ -742,14 +754,10 @@ describe("view store", () => {
       source: reviewView,
       boundary: testBoundary(),
     })
-    store.requestSummary({
-      id: "billing-risk",
-      focus: "billing risk",
-      files: ["src/server/billing.ts"],
-    })
-    store.requestSummary({ id: "billing-risk", focus: "billing risk" })
+    store.requestSummary(billingRequest)
+    store.requestSummary(billingRequest)
     await settle()
-    const entry = store.getSnapshot().data.summaries["billing-risk"]
+    const entry = store.getSnapshot().data.summaries[billingKey]
     expect(entry).toMatchObject({
       status: "ready",
       data: { summary: "Summary of billing risk.", creditsCharged: 1 },
@@ -768,13 +776,13 @@ describe("view store", () => {
   it("shows a summary carried into a new view as cached and free", async () => {
     const boundary = testBoundary()
     const store = createPrViewStore({ source: reviewView, boundary })
-    store.requestSummary({ id: "billing-risk", focus: "billing risk" })
+    store.requestSummary(billingRequest)
     await settle()
     expect(boundary.getState().creditsRemaining).toBe(9)
 
     store.setSource(first)
     store.setSource(reviewView)
-    expect(store.getSnapshot().data.summaries["billing-risk"]).toMatchObject({
+    expect(store.getSnapshot().data.summaries[billingKey]).toMatchObject({
       status: "ready",
       data: {
         summary: "Summary of billing risk.",
@@ -783,10 +791,115 @@ describe("view store", () => {
       },
     })
     store.undo()
-    expect(store.getSnapshot().data.summaries["billing-risk"]).toMatchObject({
+    expect(store.getSnapshot().data.summaries[billingKey]).toMatchObject({
       data: { cached: true, creditsCharged: 0 },
     })
     expect(boundary.getState().creditsRemaining).toBe(9)
+  })
+
+  it.each([
+    ['focus="billing risk"', 'focus="regression risk"'],
+    ['files={["src/server/billing.ts"]}', 'files={["package.json"]}'],
+    ['focus="billing risk"', 'focus="billing risk" input="Include tests"'],
+  ])("requests again when %s changes under the same id", async (old, next) => {
+    const store = createPrViewStore({
+      source: reviewView,
+      boundary: testBoundary(),
+    })
+    store.requestSummary(billingRequest)
+    await settle()
+    store.setSource(reviewView.replace(old, next))
+    const { view, data } = store.getSnapshot()
+    const compiled = view!.view
+    expect(
+      byType(
+        compiled.render(data, compiled.initialState!(data)),
+        "SummaryRequest"
+      )
+    ).toHaveLength(1)
+  })
+
+  it("does not publish an in-flight result after a source revision changes", async () => {
+    let rejectOld!: (reason: Error) => void
+    const pending = new Promise<never>((_, reject) => {
+      rejectOld = reject
+    })
+    const boundary = createSummarizeBoundary({
+      storage: memoryStorage(),
+      fetcher: (_input, focus) =>
+        focus === "billing risk"
+          ? pending
+          : Promise.resolve({ summary: "Current summary", bullets: [] }),
+    })
+    const store = createPrViewStore({ source: reviewView, boundary })
+    store.requestSummary(billingRequest)
+    store.setSource(
+      reviewView.replace('focus="billing risk"', 'focus="new focus"')
+    )
+    store.requestSummary({ ...billingRequest, focus: "new focus" })
+    await settle()
+    rejectOld(new Error("Old request failed"))
+    await settle()
+    expect(store.getSnapshot().data.summaries).toMatchObject({
+      [summaryKey(billingRequest.id, "new focus", billingRequest.files)]: {
+        status: "ready",
+        data: { summary: "Current summary" },
+      },
+    })
+    expect(store.getSnapshot().data.summaries[billingKey]).toBeUndefined()
+  })
+
+  it("clears failed summary state and allows a retry after refilling credits", async () => {
+    const boundary = createSummarizeBoundary({
+      initialCredits: 1,
+      storage: memoryStorage(),
+      fetcher: async () => ({ summary: "Ready", bullets: [] }),
+    })
+    await boundary.summarize("other request", "other focus", 0)
+    const store = createPrViewStore({ source: reviewView, boundary })
+    store.requestSummary(billingRequest)
+    await settle()
+    expect(store.getSnapshot().data.summaries[billingKey]).toMatchObject({
+      code: "CREDIT_LIMIT",
+    })
+
+    boundary.resetAll()
+    store.resetSummaries()
+    expect(store.getSnapshot().data.summaries).toEqual({})
+    store.requestSummary(billingRequest)
+    await settle()
+    expect(store.getSnapshot().data.summaries[billingKey]?.status).toBe("ready")
+  })
+
+  it("ignores a pre-reset response for the same request", async () => {
+    let resolveOld!: (result: { summary: string; bullets: string[] }) => void
+    const pending = new Promise<{ summary: string; bullets: string[] }>(
+      (resolve) => {
+        resolveOld = resolve
+      }
+    )
+    const fetcher = vi
+      .fn()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce({ summary: "After reset", bullets: [] })
+    const boundary = createSummarizeBoundary({
+      storage: memoryStorage(),
+      fetcher,
+    })
+    const store = createPrViewStore({ source: reviewView, boundary })
+    store.requestSummary(billingRequest)
+    await settle()
+    boundary.resetAll()
+    store.resetSummaries()
+    store.requestSummary(billingRequest)
+    await settle()
+    resolveOld({ summary: "Before reset", bullets: [] })
+    await settle()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(store.getSnapshot().data.summaries[billingKey]).toMatchObject({
+      status: "ready",
+      data: { summary: "After reset" },
+    })
   })
 
   it("stores summary failures as error entries", async () => {
@@ -799,7 +912,9 @@ describe("view store", () => {
     })
     store.requestSummary({ id: "a", focus: "tests" })
     await settle()
-    expect(store.getSnapshot().data.summaries.a).toMatchObject({
+    expect(
+      store.getSnapshot().data.summaries[summaryKey("a", "tests")]
+    ).toMatchObject({
       status: "error",
       code: "CREDIT_LIMIT",
     })
@@ -823,7 +938,9 @@ describe("view store", () => {
       })
     ).toBe(true)
     await settle()
-    expect(store.getSnapshot().data.summaries.x?.status).toBe("ready")
+    expect(
+      store.getSnapshot().data.summaries[summaryKey("x", "noise")]?.status
+    ).toBe("ready")
   })
 
   it("counts local interactions without host round trips", () => {

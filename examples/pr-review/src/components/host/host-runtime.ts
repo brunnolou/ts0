@@ -67,6 +67,7 @@ function createHostRuntime(): HostRuntime {
       reset() {
         boundary.resetAll()
         events = []
+        store.resetSummaries()
         emit()
       },
     },

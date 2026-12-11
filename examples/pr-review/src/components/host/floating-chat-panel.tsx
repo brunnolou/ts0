@@ -416,12 +416,28 @@ function FloatingChatPanel({
       }
       const { toolName, toolCallId, input: toolInput } = toolCall
       settled.current.add(toolCallId)
-      const result = await viewTools.execute(
-        toolName,
-        toolInput,
-        store.document
-      )
+      const revision = store.getSnapshot().revision
       if (toolName === "write_view") {
+        const source = record(toolInput)?.source
+        if (typeof source === "string") {
+          const preview = store.endStream(source)
+          if (preview) {
+            await preview
+          }
+        }
+      }
+      const result =
+        revision === store.getSnapshot().revision
+          ? await viewTools.execute(toolName, toolInput, store.document)
+          : {
+              ok: false,
+              error: {
+                code: "STALE_VIEW",
+                message: "The view changed. Read the current source and retry.",
+              },
+            }
+      if (toolName === "write_view") {
+        streamed.current = ""
         store.clearStream()
       }
       const failure = failureOf(result)

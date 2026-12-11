@@ -28,14 +28,27 @@ import {
   READS_MODULE_NAME,
   readsModuleSource,
 } from "../src/runtime/reads-module.ts"
+import { summaryKey } from "../src/runtime/summary-key.ts"
 import type { SummaryEntry } from "../src/runtime/types.ts"
 
 type State = Record<string, any>
 
-const summaryIds: Record<PresetId, string> = {
+const summaryKeys: Record<PresetId, string> = {
   default: "",
-  "product-design": "product-design",
-  "security-audit": "security-audit",
+  "product-design": summaryKey(
+    "product-design",
+    "product and design impact",
+    mockPr.files
+      .filter((file) => file.category === "ui")
+      .map((file) => file.path)
+  ),
+  "security-audit": summaryKey(
+    "security-audit",
+    "security, permissions and billing risks",
+    mockPr.files
+      .filter((file) => file.category === "logic")
+      .map((file) => file.path)
+  ),
 }
 
 function ready(cached: boolean): SummaryEntry {
@@ -186,7 +199,7 @@ describe.each(PRESETS.map((preset) => preset.id))("preset %s", (id) => {
 
   it("renders the full GitHub Dark page within budget for each summary state", () => {
     const { initialState } = compiled(id)
-    const summaryId = summaryIds[id]
+    const summaryId = summaryKeys[id]
     const scenarios: [string, Record<string, SummaryEntry>][] = [
       ["no summaries", {}],
       ["ready summary", summaryId ? { [summaryId]: ready(true) } : {}],
@@ -402,7 +415,7 @@ describe("product-design preset", () => {
       [true, "cached · 0 credits"],
       [false, "1 credit charged"],
     ] as const) {
-      const input = data({ "product-design": ready(cached) })
+      const input = data({ [summaryKeys["product-design"]]: ready(cached) })
       const tree = measure(
         "product-design",
         `ready cached=${cached}`,
@@ -422,7 +435,7 @@ describe("product-design preset", () => {
       ["CREDIT_LIMIT", "No summary credits left"],
       ["VIEW_CALL_LIMIT", "Summary limit for this view reached"],
     ] as const) {
-      const input = data({ "product-design": failure(code) })
+      const input = data({ [summaryKeys["product-design"]]: failure(code) })
       const tree = measure("product-design", code, input, initialState(input))
       const [alert] = byType(tree, "Alert").filter((node) =>
         textOf(node).includes(title)
@@ -514,12 +527,14 @@ describe("security-audit preset", () => {
   })
 
   it("shows risk bullets with the credit badge, or a warning", () => {
-    const input = data({ "security-audit": ready(true) })
+    const input = data({ [summaryKeys["security-audit"]]: ready(true) })
     const tree = measure("security-audit", "ready", input, initialState(input))
     expect(textOf(tree)).toContain("Second finding.")
     expect(textOf(tree)).toContain("cached · 0 credits")
 
-    const failed = data({ "security-audit": failure("CREDIT_LIMIT") })
+    const failed = data({
+      [summaryKeys["security-audit"]]: failure("CREDIT_LIMIT"),
+    })
     const warned = measure(
       "security-audit",
       "CREDIT_LIMIT",

@@ -278,6 +278,7 @@ function PrWorkspace() {
           <SummaryRequestsContext.Provider
             value={{
               enabled: !isStreamingPreview,
+              epoch: `${snapshot.revision}:${snapshot.summaryEpoch}`,
               request: store.requestSummary,
             }}
           >

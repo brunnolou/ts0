@@ -47,7 +47,7 @@ function createPrViewTools(options: PrViewToolsOptions = {}) {
 
 const dataShape = `type Data = {
   pr: PullRequest
-  summaries: Record<string, SummaryEntry> // filled by the host, keyed by Summarize id
+  summaries: Record<string, SummaryEntry> // pass to createSummarizer; keys are host-managed
 }
 
 type PullRequest = {

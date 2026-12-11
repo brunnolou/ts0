@@ -23,6 +23,7 @@ import {
   CreditLimitError,
   createSummarizeBoundary,
 } from "./summarize-boundary.ts"
+import { summaryKey } from "./summary-key.ts"
 import type { PullRequest, RuntimeMetrics, SummaryEntry } from "./types.ts"
 
 const maxHistory = 30
@@ -59,6 +60,7 @@ type PrViewSnapshot = {
   /** Why the current source has no view, if it failed. */
   readonly error: RenderErrorInfo | undefined
   readonly data: PrViewData
+  readonly summaryEpoch: number
   readonly metrics: RuntimeMetrics
   readonly stream: StreamPreview | undefined
   readonly selection: Selection | undefined
@@ -155,6 +157,7 @@ function createPrViewStore({
   let revision = 0
   let summaries: Record<string, SummaryEntry> = {}
   let data: PrViewData = { pr, summaries }
+  let summaryEpoch = 0
   const inFlight = new Set<string>()
   let localInteractions = 0
   let llmStreamMs: number | null = null
@@ -162,6 +165,7 @@ function createPrViewStore({
     | {
         push(snapshot: string): boolean
         end(): void
+        readonly done: Promise<void>
         abort(): void
         readonly startedAt: number
       }
@@ -247,6 +251,7 @@ function createPrViewStore({
       viewRevision: measured.view ? revision : previous?.viewRevision,
       error: measured.error,
       data,
+      summaryEpoch,
       metrics: measured.metrics,
       stream: undefined,
       selection: undefined,
@@ -259,6 +264,7 @@ function createPrViewStore({
     revision = revision + 1
     stream?.abort()
     stream = undefined
+    inFlight.clear()
     // A new view may retry summaries that failed under the previous one. A
     // summary it inherits cost it nothing, so it reads as cached.
     summaries = Object.fromEntries(
@@ -306,20 +312,22 @@ function createPrViewStore({
     }
   }
 
-  function setSummary(id: string, entry: SummaryEntry) {
-    summaries = { ...summaries, [id]: entry }
+  function setSummary(key: string, entry: SummaryEntry) {
+    summaries = { ...summaries, [key]: entry }
     data = { pr, summaries }
     update({ data })
   }
 
   /** Called by `<SummaryRequest>` once it mounts in the live view. */
   function requestSummary(request: SummaryRequestInput) {
-    const { id, focus } = request
-    if (Object.hasOwn(summaries, id) || inFlight.has(id)) {
+    const { id, focus, files, input } = request
+    const key = summaryKey(id, focus, files, input)
+    if (Object.hasOwn(summaries, key) || inFlight.has(key)) {
       return
     }
-    inFlight.add(id)
+    inFlight.add(key)
     const requested = revision
+    const epoch = summaryEpoch
     boundary
       .summarize(summaryInput(pr, request), focus, requested)
       .then(
@@ -333,9 +341,20 @@ function createPrViewStore({
         })
       )
       .then((entry) => {
-        inFlight.delete(id)
-        setSummary(id, entry)
+        if (revision !== requested || summaryEpoch !== epoch) {
+          return
+        }
+        inFlight.delete(key)
+        setSummary(key, entry)
       })
+  }
+
+  function resetSummaries() {
+    summaryEpoch += 1
+    inFlight.clear()
+    summaries = {}
+    data = { pr, summaries }
+    update({ data, summaryEpoch })
   }
 
   /** The catalog commands a guest binds with `onCommand`. */
@@ -353,7 +372,8 @@ function createPrViewStore({
       const files = Array.isArray(payload.files)
         ? payload.files.filter((file) => typeof file === "string")
         : undefined
-      const { [payload.id]: _dropped, ...rest } = summaries
+      const key = summaryKey(payload.id, payload.focus, files)
+      const { [key]: _dropped, ...rest } = summaries
       summaries = rest
       requestSummary({ id: payload.id, focus: payload.focus, files })
       return true
@@ -454,20 +474,23 @@ function createPrViewStore({
   function startStream(startedAt: number) {
     const chunks = createSnapshotStream()
     const controller = new AbortController()
-    run(chunks.chunks, controller.signal, startedAt).catch((error) => {
-      if (!controller.signal.aborted) {
-        update({
-          stream: {
-            tree: undefined,
-            error: formatRenderError(error),
-            done: true,
-          },
-        })
+    const done = run(chunks.chunks, controller.signal, startedAt).catch(
+      (error) => {
+        if (!controller.signal.aborted) {
+          update({
+            stream: {
+              tree: undefined,
+              error: formatRenderError(error),
+              done: true,
+            },
+          })
+        }
       }
-    })
+    )
     return {
       push: chunks.push,
       end: chunks.end,
+      done,
       abort() {
         controller.abort()
         chunks.end()
@@ -495,8 +518,12 @@ function createPrViewStore({
   }
 
   /** The model finished the source. The preview settles on the final view. */
-  function endStream() {
+  function endStream(source?: string) {
+    if (stream !== undefined && source !== undefined) {
+      streamSource(source)
+    }
     stream?.end()
+    return stream?.done
   }
 
   /** Drop the preview, such as after the tool call commits or fails. */
@@ -529,6 +556,7 @@ function createPrViewStore({
     undo,
     redo,
     requestSummary,
+    resetSummaries,
     onCommand,
     onStateChange,
     nodeAttributes,
