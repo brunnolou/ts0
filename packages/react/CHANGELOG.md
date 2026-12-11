@@ -1,5 +1,27 @@
 # @ts0/react
 
+## 0.3.0-beta.3
+
+### Patch Changes
+
+- a8dccda: Guests can call `Array.from` with an array or an array-like object such as `{ length: 3 }`, with an optional map function. `prop.custom(schema, message)` shows a fixed host message when a custom schema rejects a prop value.
+- 6626b02: Add `nodeAttributes` to `Ts0View`, `SectionStream` and `renderTree`. It returns
+  `data-*` attributes for each rendered element, so a host can link the DOM back
+  to its validated node and `view.sourceOf(node)` without wrapper elements. Other
+  keys, non-primitive values and names that collide with a guest prop, action or
+  command throw a `CatalogError`.
+- 6aab8f9: When `old_string` is not found, `edit_view` returns the closest saved text and
+  its line range, or says to remove `12| ` line-number prefixes. A rejected
+  write's `retry` note now says that nothing was saved. Prop errors say what the
+  catalog admits without repeating the value: `{true}` for a string on a boolean
+  prop, `{10}` for a string on a number prop, the catalog's spelling for a prop
+  written with other case, hyphens or a namespace colon (`strokeWidth` for
+  `stroke-width`), and to omit `xmlns` on a tag.
+- Updated dependencies [cf3a87f]
+- Updated dependencies [c17286c]
+- Updated dependencies [a8dccda]
+  - @ts0/core@0.3.0-beta.3
+
 ## 0.3.0-beta.2
 
 ### Patch Changes
