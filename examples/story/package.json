@@ -26,6 +26,7 @@
     "@unocss/core": "66.13.0",
     "@unocss/preset-mini": "66.13.0",
     "@vercel/blob": "2.9.0",
+    "@zumer/snapdom": "3.10.0",
     "ai": "7.0.188",
     "markdown-to-jsx": "9.11.0",
     "pixelarticons": "2.4.2",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer, preview } from "vite"
@@ -1219,6 +1219,134 @@ async function exerciseStaleReview(page) {
   )
 }
 
+// A view script mounts, audits, queries, edits and captures the draft in the
+// preview, then waits for review because the turn used web sources.
+async function exerciseViewScript(page) {
+  await mockChat(page)
+  const script = `import { commit, editElement, listElements } from "ts0:view"
+import { auditLayout, capture, mount, query } from "ts0:preview"
+export async function run() {
+  const mounted = await mount({ viewport: { width: 1280, height: 800 } })
+  if (!mounted.ok) {
+    return mounted
+  }
+  const audit = await auditLayout({ maxIssues: 5 })
+  if (!audit.ok) {
+    return audit
+  }
+  const headings = await listElements({ tag: "h1" })
+  if (!headings.ok) {
+    return headings
+  }
+  const edit = await editElement({ elementId: headings.elements[0].elementId, action: "set_text", text: "Scripted headline" })
+  if (!edit.ok) {
+    return edit
+  }
+  const heading = await query("h1", { limit: 1 })
+  if (!heading.ok) {
+    return heading
+  }
+  const shot = await capture({ label: "after", dpr: 0.25, quality: 0.5 })
+  if (!shot.ok) {
+    return shot
+  }
+  const saved = await commit()
+  if (!saved.ok) {
+    return saved
+  }
+  return { issues: audit.issues.length, heading: heading.matches[0], capture: shot }
+}`
+  await page.addInitScript((source) => {
+    window.respondToChat = (send, finish, request) => {
+      send({ type: "start-step" })
+      if (request === 1) {
+        send({
+          type: "source-url",
+          sourceId: "source",
+          url: "https://example.com/",
+          title: "Example source",
+        })
+        send({
+          type: "tool-input-available",
+          toolCallId: "script",
+          toolName: "run_view_script",
+          input: { source },
+        })
+      } else {
+        send({ type: "text-start", id: "done" })
+        send({ type: "text-delta", id: "done", delta: "Done." })
+        send({ type: "text-end", id: "done" })
+      }
+      send({ type: "finish-step" })
+      finish()
+    }
+  }, script)
+  const fonts = []
+  await page.route("https://fonts.googleapis.com/**", (route) => {
+    fonts.push(route.request().url())
+    return route.fulfill({ contentType: "text/css", body: "" })
+  })
+  await page.goto(url)
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await prompt.fill("Check the layout and retitle the story.")
+  await prompt.press("Enter")
+  const apply = page.getByRole("button", { name: "Apply change" })
+  await apply.waitFor()
+  // The commit waits for review, so the preview frame is still mounted.
+  const frame = await page.evaluate(() => {
+    const doc = document.querySelector("iframe[aria-hidden]").contentDocument
+    const heading = doc.querySelector("h1")
+    return {
+      bodyClass: doc.body.className,
+      fonts: doc.head.querySelectorAll('link[href^="https://fonts.googleapis"]')
+        .length,
+      sheets: doc.styleSheets.length,
+      text: heading.textContent,
+      width: heading.getBoundingClientRect().width,
+      family: getComputedStyle(heading).fontFamily,
+    }
+  })
+  assert.equal(frame.bodyClass, "story-preview")
+  assert.ok(frame.fonts > 0 && fonts.length > 0)
+  assert.ok(frame.sheets > frame.fonts)
+  assert.equal(frame.text, "Scripted headline")
+  // Guest CSS applies: max-w-[740px] bounds the headline.
+  assert.ok(frame.width > 0 && frame.width <= 740, String(frame.width))
+  await page
+    .locator(".story-preview[data-draft]")
+    .getByText("Scripted headline")
+    .waitFor()
+  assert.equal(await savedSource(page), seedSource)
+  await apply.click()
+  await page.getByText("Done.", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "run_view_script Done" }).waitFor()
+  assert.equal(
+    await savedSource(page),
+    seedSource.replace("When the city can’t cool down", "Scripted headline")
+  )
+  const result = await page.evaluate(
+    () =>
+      window.chatRequests[1].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "script").output
+  )
+  assert.equal(result.ok, true, JSON.stringify(result.error ?? result.value))
+  assert.equal(result.committed, true)
+  assert.equal(typeof result.value.issues, "number")
+  assert.equal(result.value.heading.tag, "h1")
+  assert.equal(result.captures.length, 1)
+  const [image] = result.captures
+  assert.match(image.mediaType, /^image\/(webp|jpeg)$/)
+  assert.ok(image.width > 0 && image.height > 0)
+  await writeFile(
+    fileURLToPath(new URL("view-script-capture.webp", output)),
+    Buffer.from(image.data, "base64")
+  )
+  console.log(
+    `View script: ${result.value.issues} layout issues, capture ${image.width} x ${image.height}, ${image.data.length} base64 bytes`
+  )
+}
+
 async function savedSource(page) {
   const saved = JSON.parse(
     await page.evaluate(() => localStorage.getItem("ts0-story"))
@@ -2036,6 +2164,10 @@ try {
           chat.setDefaultTimeout(7_500)
           await exerciseChat(chat)
           await chat.close()
+          const viewScript = await browser.newPage()
+          viewScript.setDefaultTimeout(7_500)
+          await exerciseViewScript(viewScript)
+          await viewScript.close()
           const staleReview = await browser.newPage()
           staleReview.setDefaultTimeout(7_500)
           await exerciseStaleReview(staleReview)

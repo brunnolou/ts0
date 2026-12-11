@@ -1,6 +1,10 @@
 import type { UIMessage } from "ai"
 import { expect, it } from "vitest"
-import { chatRequest, hostedChatBodyBytes } from "../src/chat-request"
+import {
+  chatRequest,
+  hostedChatBodyBytes,
+  latestCaptures,
+} from "../src/chat-request"
 import { validateConversation } from "../src/tool-definitions"
 
 const image = {
@@ -235,4 +239,43 @@ it("compacts rejected source only when read compaction leaves the retry oversize
   )
   expect(await validateConversation(request.messages)).not.toBeNull()
   expect(assistant.parts[1]).toBe(rejected)
+})
+
+it("keeps only the newest view script screenshots", () => {
+  const script = (toolCallId: string, data: string) => ({
+    type: "tool-run_view_script" as const,
+    toolCallId,
+    state: "output-available" as const,
+    input: { source: "export async function run() {}" },
+    output: {
+      ok: true,
+      committed: false,
+      captures: [{ id: "cap_1", mediaType: "image/webp", data }],
+    },
+  })
+  const older = script("older", "A".repeat(100_000))
+  const newer = script("newer", "B".repeat(100_000))
+  const user: UIMessage = {
+    id: "user",
+    role: "user",
+    parts: [{ type: "text", text: "Check the layout." }],
+  }
+  const first: UIMessage = { id: "first", role: "assistant", parts: [older] }
+  const second: UIMessage = { id: "second", role: "assistant", parts: [newer] }
+  const { captures: _captures, ...stripped } = older.output
+  expect(latestCaptures([user, first, second])).toEqual([
+    user,
+    { ...first, parts: [{ ...older, output: stripped }] },
+    second,
+  ])
+  const big: UIMessage = {
+    id: "big",
+    role: "assistant",
+    parts: [script("big", "C".repeat(300_000))],
+  }
+  const request = chatRequest([user, big], hostedChatBodyBytes)
+  expect(request.messages[1].parts[0]).toEqual({
+    ...big.parts[0],
+    output: stripped,
+  })
 })

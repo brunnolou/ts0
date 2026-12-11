@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest"
+import { storyAuthor } from "../server/story-model.ts"
+import { catalog } from "../src/catalog"
+import { createStory, storyData } from "../src/story"
+import type { StoryProposal } from "../src/story"
+import { declinedChange, storyDocument } from "../src/story-script"
+import { executeTool } from "../src/story-tools"
+import {
+  authorToolDefinitions,
+  validateConversation,
+} from "../src/tool-definitions"
+
+const entry = `import { Figure } from "lib:figure"
+export const View = () => (
+  <article>
+    <Figure title="First" />
+  </article>
+)
+`
+const figure = `export function Figure({ title }) {
+  return <figure><h2 className="text-xs">{title}</h2></figure>
+}
+`
+const plain = `export const View = () => <p className="text-xs">Plain</p>`
+// A 1 x 1 PNG.
+const pixel =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+function renamed(title: string) {
+  return {
+    source: entry,
+    modules: { "lib:figure": figure.replaceAll("h2", title) },
+  }
+}
+
+describe("Story view script document", () => {
+  it("reads the revision and commits the source and modules at once", async () => {
+    const story = await createStory(plain)
+    const document = storyDocument(story, "message-1")
+    expect(document.read()).toEqual({ revision: 0, source: plain })
+    expect(
+      await document.commit(0, {
+        source: entry,
+        modules: { "lib:figure": figure },
+      })
+    ).toBe(true)
+    const snapshot = story.read()
+    expect(snapshot).toMatchObject({
+      revision: 1,
+      source: entry,
+      moduleSources: { "lib:figure": figure },
+    })
+    expect(snapshot.history.revisions.at(-1)).toMatchObject({
+      message: "message-1",
+      modules: { "lib:figure": figure },
+    })
+    expect(document.read()).toEqual({
+      revision: 1,
+      source: entry,
+      modules: { "lib:figure": figure },
+    })
+  })
+
+  it("is stale only when the revision moved", async () => {
+    const story = await createStory(plain)
+    const document = storyDocument(story)
+    // A user edit leaves the model's reads stale, not the script's revision.
+    await story.write(plain.replace("Plain", "Edited"))
+    expect(story.stale()).toBe(true)
+    expect(await document.commit(0, { source: entry, modules: {} })).toBe(false)
+    expect(await document.commit("1", { source: plain })).toBe(false)
+    expect(story.read().source).toContain("Edited")
+    const scripted = plain.replace("Plain", "Scripted")
+    expect(await document.commit(1, { source: scripted })).toBe(true)
+    expect(story.read().source).toBe(scripted)
+    // The model never read the edit, so its earlier reads stay stale.
+    expect(story.stale()).toBe(true)
+  })
+
+  it("marks the commit as read only when the model had read the current files", async () => {
+    const story = await createStory(plain)
+    story.readForModel()
+    expect(await storyDocument(story).commit(0, renamed("h3"))).toBe(true)
+    expect(story.stale(true)).toBe(false)
+  })
+
+  it("passes Story's refusals through verbatim", async () => {
+    const story = await createStory(plain)
+    const document = storyDocument(story)
+    const invalidClass = await document.commit(0, {
+      source: plain.replace("text-xs", "!text-xs"),
+    })
+    expect(invalidClass).toMatchObject({
+      code: "INVALID_CLASS",
+      message: expect.stringContaining("!text-xs"),
+    })
+    expect(
+      await document.commit(0, {
+        source: `export const View = () => <Button onClick={{ type: "go" }}>Go</Button>`,
+      })
+    ).toEqual({
+      code: "INVALID_STATE_EXPORTS",
+      message:
+        "Views with action handlers must export initialState and reducer.",
+    })
+    expect(
+      await document.commit(0, {
+        source: `export const initialState = () => ({ text: "x".repeat(17000) })
+export const reducer = (state) => state
+export const View = () => <p>Big</p>`,
+      })
+    ).toEqual({
+      code: "INVALID_STATE",
+      message: "Story state must fit in 16 KiB of serialized JSON.",
+    })
+    expect(story.read()).toMatchObject({ revision: 0, source: plain })
+  })
+
+  it("waits for the user's review and reports a decline", async () => {
+    const story = await createStory(plain)
+    const proposals: StoryProposal[] = []
+    const declined = storyDocument(story, "message-1", async (proposal) => {
+      proposals.push(proposal)
+      return declinedChange
+    })
+    expect(await declined.commit(0, renamed("h3"))).toEqual({
+      code: "DECLINED",
+      message: "The user declined this change. Do not retry it.",
+    })
+    expect(proposals[0].frame.css).toContain("text-xs")
+    expect(story.read().revision).toBe(0)
+
+    const applied = storyDocument(story, "message-1", (proposal) =>
+      proposal.apply()
+    )
+    expect(await applied.commit(0, renamed("h3"))).toBe(true)
+    expect(story.read().moduleSources["lib:figure"]).toContain("h3")
+
+    const overtaken = storyDocument(story, "message-1", async (proposal) => {
+      await story.write(plain)
+      return proposal.apply()
+    })
+    expect(await overtaken.commit(1, renamed("h4"))).toBe(false)
+    expect(story.read().source).toBe(plain)
+  })
+})
+
+describe("Story view script styles", () => {
+  it("returns guest CSS or refuses rejected classes", async () => {
+    const story = await createStory(plain)
+    const css = story.compileView({ source: plain })
+    expect(await css.styles(css.view.render(storyData, {}))).toContain(
+      "font-size"
+    )
+    const rejected = story.compileView({
+      source: plain.replace("text-xs", "!text-xs"),
+    })
+    expect(await rejected.styles(rejected.view.render(storyData, {}))).toEqual({
+      code: "INVALID_CLASS",
+      message: expect.stringContaining("!text-xs"),
+    })
+    const modules = story.compileView(renamed("h3"))
+    expect(modules.components).toBeDefined()
+    expect(modules.view.render(storyData, {})).not.toBeNull()
+  })
+
+  it("runs a script that edits and commits through the story", async () => {
+    const story = await createStory(plain)
+    const source = `import { commit, editView } from "ts0:view"
+export async function run() {
+  const edit = await editView({ old_string: "text-xs", new_string: "!text-xs" })
+  if (!edit.ok) {
+    return edit
+  }
+  return await commit()
+}`
+    expect(
+      await executeTool(story, "run_view_script", { source })
+    ).toMatchObject({
+      ok: true,
+      committed: false,
+      value: { ok: false, error: { code: "INVALID_CLASS" } },
+    })
+    const fixed = source.replace("!text-xs", "text-sm")
+    expect(
+      await executeTool(story, "run_view_script", { source: fixed }, "m")
+    ).toMatchObject({ ok: true, committed: true })
+    expect(story.read().source).toContain("text-sm")
+  })
+})
+
+describe("Story view script definitions", () => {
+  it("offers run_view_script with the catalog's module and preview effects", async () => {
+    const tool = authorToolDefinitions.run_view_script
+    expect(tool.description).toContain("ts0:preview")
+    const author = storyAuthor({ hasPreview: true })
+    expect(author.tools.run_view_script).toBeDefined()
+    expect(author.instructions).toContain('Import from "ts0:preview"')
+    expect(author.instructions).toContain("listComponents({ prefix })")
+    expect(author.instructions).toContain(JSON.stringify(catalog.module))
+    expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
+    expect(storyAuthor().instructions).not.toContain("run_view_script")
+    expect(storyAuthor({ hasPreview: false }).instructions).not.toContain(
+      "ts0:preview"
+    )
+  })
+
+  it("sends captures to the model as images", async () => {
+    const output = {
+      ok: true,
+      committed: true,
+      value: null,
+      budget: { fuelUsed: 1, peakMemory: 1, committedEffects: 1 },
+      captures: [
+        {
+          id: "cap_1",
+          mediaType: "image/png",
+          data: pixel,
+          width: 1,
+          height: 1,
+        },
+      ],
+    }
+    expect(
+      await authorToolDefinitions.run_view_script.toModelOutput({ output })
+    ).toMatchObject({
+      type: "content",
+      value: [
+        { type: "text", text: expect.stringContaining('"cap_1"') },
+        {
+          type: "file",
+          mediaType: "image/png",
+          data: { type: "data", data: pixel },
+        },
+      ],
+    })
+    expect(
+      await validateConversation([
+        {
+          id: "user",
+          role: "user",
+          parts: [{ type: "text", text: "Tighten the layout." }],
+        },
+        {
+          id: "assistant",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-run_view_script",
+              toolCallId: "script",
+              state: "output-available",
+              input: { source: "export async function run() {}" },
+              output,
+            },
+          ],
+        },
+      ])
+    ).toHaveLength(2)
+  })
+})
