@@ -8,12 +8,12 @@ from any specific host application. Proposals follow `AGENTS.md` (lean, fast,
 clean for the host, single accepted form, strict layer separation, LOC estimates
 for source and tests separately).
 
-## Implemented requests
+## Resolved requests
 
 | ID  | Package       | Summary                                                                                                                            | Status      | Estimate (LOC)         |
 | --- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------- |
 | 001 | `@ts0/ui-sdk` | Forward `commands`, `treeLimits`, `module`, and `extendProps` in `createUiSdkCatalog`; scope `extra` collisions to active parts    | Implemented | ~50 source, ~100 tests |
-| 002 | `@ts0/ai`     | Accept a host `compile` hook in `createTs0ViewTools` so `@ts0/ui-sdk` and other view compilers work without coupling `@ts0/ai`     | Implemented | ~20 source, ~65 tests  |
+| 002 | `@ts0/ai`     | Host compiler for `createTs0ViewTools`: superseded by `compileView` in PR #52; use it with `compileUiSdkView`                      | Superseded  | 0 source, ~40 tests    |
 | 003 | `@ts0/react`  | Export `createSnapshotStream` for growing-snapshot producers and keep pre-`View` `MISSING_EXPORT` frames silent in `streamTsxView` | Implemented | ~45 source, ~80 tests  |
 
 ## Proposed requests
@@ -31,9 +31,9 @@ for source and tests separately).
 
 ### Order and parallel work
 
-- Run in parallel: CR-004, CR-005, CR-007 part 1, CR-008/009/010 (coordinate
-  `packages/ai/src/react.ts`), and CR-011 (coordinate `packages/ui-sdk/src/view.ts`
-  with CR-004).
+- Run in parallel: CR-004, CR-005, CR-007 part 1, CR-008/009/010, and CR-011
+  (coordinate `packages/ui-sdk/src/view.ts` with CR-004). CR-008/009/010 change
+  `packages/ai/src/react.ts`, which PR #52 rewrites, so build them on PR #52.
 - Run after CR-004: CR-006, CR-007 part 2, and CR-011. Both change `@ts0/ui-sdk`
   options or `view.ts`, so rebase them in order: CR-004, then CR-006, then
   CR-007 part 2, then CR-011.

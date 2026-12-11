@@ -40,8 +40,7 @@ function createPrViewTools(options: PrViewToolsOptions = {}) {
     limits: PR_CORE_LIMITS,
     document: options.document,
     componentNotes,
-    compile: (source, { limits, modules }) =>
-      compilePrView(source, { limits, modules }).view,
+    compileView: ({ source, modules }) => compilePrView(source, { modules }),
   })
 }
 
