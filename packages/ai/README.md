@@ -67,6 +67,8 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 
 Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, a direct write fails with it before `document.commit()`, and the preview applies `styles` after every render.
 
+The entry also exports the document types a host implements: `ViewDocument`, `ViewSnapshot`, `ViewCommitResult` and `ViewRefusal`.
+
 For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
 
 A server that cannot load the catalog, or runs TypeScript in plain Node without a bundler, can use `viewScriptSchema({ module, toolName?, hasPreview?, maxResultBytes?, maxCaptures?, maxCaptureBytes? })` instead. It returns `{ tools, instructions }`: the same schema-only `run_view_script` that `createTs0ViewScriptTools` builds from it, and the script instructions. Pass `catalog.module` as `module`. Its source, `src/view-script-schema.ts`, imports only `zod` at run time and no relative module, like `src/view-tool-schemas.ts`.
@@ -75,9 +77,11 @@ A server that cannot load the catalog, or runs TypeScript in plain Node without 
 
 `createDomPreviewAdapter({ components, capture?, setupDocument?, container? })` renders each session in an off-screen same-origin `<iframe>` sized to the requested viewport. Guest DOM, styles and focus stay out of the host document. `setupDocument(doc)` adds the host's CSS and fonts to the frame.
 
-- `auditLayout()` reports horizontal overflow, clipped content, zero-size controls and overlapping controls. Each issue maps back to its source `line`, `column`, `expectedTag` and call site through `nodeAttributes` and `view.sourceOf()`.
-- `interact()` clicks, types, scrolls, presses keys or dispatches a reducer action, then waits for React to commit and layout to settle.
-- `mount({ styles })` runs the hook after every render, including each reducer action, and applies only the latest render's CSS. A refusal clears the CSS and appears in the mount or interaction's `errors`. A hook that throws or returns another value reports `STYLES_FAILED` with a fixed message.
+- `auditLayout()` reports horizontal overflow, clipped content, zero-size controls and text, and overlapping controls. An element that generates no box, such as an SVG `<title>` or the `<option>` of a closed `<select>`, is never zero-size. Each issue maps back to its source `line`, `column`, `expectedTag` and call site through `nodeAttributes` and `view.sourceOf()`.
+- `interact()` clicks, types, scrolls, presses keys or dispatches a reducer action, then waits for the preview to settle.
+- `mount()` and `interact()` return once the preview settles: the DOM under it goes two animation frames without a mutation while no web font loads, and fonts count for at most 150 ms. A view that keeps changing is left as it is after 2.5 s, which covers a JS chart animation such as Recharts' default 1.5 s. CSS animations and transitions change no DOM, so settling does not wait for them.
+- Turn animations off in preview components, for example with Recharts' `isAnimationActive={false}` or a `setupDocument` stylesheet that sets `animation: none` and `transition: none`. Each mount and interaction then settles in a few frames, and captures show the final state.
+- `mount({ styles })` runs the hook after every render, including each reducer action, and applies only the latest render's CSS. The CSS goes into one constructed stylesheet that the frame document adopts, so a Content Security Policy without `'unsafe-inline'` in `style-src` still applies it. The stylesheet ignores `@import` rules. A refusal clears the CSS and appears in the mount or interaction's `errors`. A hook that throws or returns another value reports `STYLES_FAILED` with a fixed message.
 - `capture()` calls the injected capture function. `createSnapdomCapture(snapdom)` adapts [SnapDOM](https://github.com/zumerlab/snapdom) without adding it as a dependency.
 
 The entry reads no browser globals at import time, so a server can import it to share types.

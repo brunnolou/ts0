@@ -92,6 +92,15 @@ const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="tab"]'
 const CLIPPING = new Set(["hidden", "clip"])
 const SETTLE_FONTS_MS = 150
+// Covers a JS chart animation such as Recharts' default 1,500 ms, after its
+// 400 ms pie delay and the re-render that measures its container.
+const SETTLE_MS = 2_500
+const MUTATIONS = {
+  childList: true,
+  attributes: true,
+  characterData: true,
+  subtree: true,
+}
 const MAX_TEXT = 200
 const MAX_AUDIT_NODES = 2_000
 const BLANK = "<!doctype html><html><head></head><body></body></html>"
@@ -123,29 +132,46 @@ function waitFor(
   })
 }
 
-// Two animation frames of the outer window, then web fonts for at most a short while.
+function nextFrame(win: Window | null, signal: AbortSignal | undefined) {
+  return waitFor((done) => {
+    if (typeof win?.requestAnimationFrame === "function") {
+      const id = win.requestAnimationFrame(() => done())
+      return () => win.cancelAnimationFrame(id)
+    }
+    const id = setTimeout(done, 0)
+    return () => clearTimeout(id)
+  }, signal)
+}
+
+// Waits until the DOM under `host` goes two animation frames of the outer
+// window without a mutation while no web font loads (fonts count for at most
+// SETTLE_FONTS_MS), and proceeds unsettled after SETTLE_MS.
 async function settle(
   host: HTMLElement,
   win: Window | null,
   signal: AbortSignal | undefined
 ) {
-  for (let frame = 0; frame < 2; frame++) {
-    await waitFor((done) => {
-      if (typeof win?.requestAnimationFrame === "function") {
-        const id = win.requestAnimationFrame(() => done())
-        return () => win.cancelAnimationFrame(id)
+  const start = performance.now()
+  const fonts = host.ownerDocument.fonts
+  let changed = false
+  const observer = new host.ownerDocument.defaultView!.MutationObserver(() => {
+    changed = true
+  })
+  observer.observe(host, MUTATIONS)
+  try {
+    for (let quiet = 0; quiet < 2;) {
+      if (performance.now() - start >= SETTLE_MS) {
+        return
       }
-      const id = setTimeout(done, 0)
-      return () => clearTimeout(id)
-    }, signal)
-  }
-  const fonts = host.ownerDocument.fonts?.ready
-  if (fonts) {
-    await waitFor((done) => {
-      const id = setTimeout(done, SETTLE_FONTS_MS)
-      fonts.then(done, done)
-      return () => clearTimeout(id)
-    }, signal)
+      await nextFrame(win, signal)
+      const loading =
+        fonts?.status === "loading" &&
+        performance.now() - start < SETTLE_FONTS_MS
+      quiet = changed || loading ? 0 : quiet + 1
+      changed = false
+    }
+  } finally {
+    observer.disconnect()
   }
 }
 
@@ -219,7 +245,9 @@ function createSession({
   let frame: HTMLIFrameElement | undefined
   let host: HTMLElement | undefined
   let root: Root | undefined
-  let style: HTMLStyleElement | undefined
+  // The styles hook's CSS, adopted by the frame document. A strict CSP
+  // blocks an inline <style> but not a constructed stylesheet.
+  let sheet: CSSStyleSheet | undefined
   let teardown: (() => void) | undefined
   let unguard: (() => void) | undefined
   let mounted: Mounted | undefined
@@ -300,7 +328,6 @@ function createSession({
     root?.unmount()
     unguard?.()
     unguard = undefined
-    style?.remove()
     host?.remove()
     frame?.remove()
     nodes.clear()
@@ -309,7 +336,7 @@ function createSession({
     root = undefined
     host = undefined
     frame = undefined
-    style = undefined
+    sheet = undefined
     const cleanup = teardown
     teardown = undefined
     cleanup?.()
@@ -342,6 +369,9 @@ function createSession({
         const cleanup = setupDocument(doc)
         teardown = typeof cleanup === "function" ? cleanup : undefined
       }
+      // The frame's own constructor: a document adopts only sheets of its realm.
+      sheet = new doc.defaultView!.CSSStyleSheet()
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
       root = createRoot(host)
       return true
     } catch (error) {
@@ -350,25 +380,12 @@ function createSession({
     }
   }
 
-  function applyStyles(css: string | undefined) {
-    if (css === undefined) {
-      style?.remove()
-      style = undefined
-      return
-    }
-    if (!style) {
-      style = host!.ownerDocument.createElement("style")
-      host!.ownerDocument.head.appendChild(style)
-    }
-    style.textContent = css
-  }
-
   // Runs the styles hook on a rendered tree. A refusal clears the CSS and
   // reports a render error.
   function restyle(hook: ViewStyles | undefined, tree?: ValidatedTreeNode) {
     const run = ++styleRun
     if (!hook) {
-      applyStyles(undefined)
+      sheet!.replaceSync("")
       styled = Promise.resolve()
       return
     }
@@ -376,14 +393,14 @@ function createSession({
       return
     }
     styled = computeStyles(hook, tree).then((css) => {
-      if (run !== styleRun || !host) {
+      if (run !== styleRun || !sheet) {
         return
       }
       if (typeof css === "string") {
-        applyStyles(css)
+        sheet.replaceSync(css)
         return
       }
-      applyStyles(undefined)
+      sheet.replaceSync("")
       onError({ ...css, category: "catalog" })
     })
   }
@@ -832,7 +849,8 @@ function createSession({
       }
     }
 
-    // zero-size: controls and text that render without area.
+    // zero-size: controls and text that render a box without area. An element
+    // that generates no box, such as an SVG <title>, is not drawn at all.
     for (const target of all) {
       if (full()) {
         return { issues, truncated }
@@ -842,7 +860,7 @@ function createSession({
         (box.width === 0 || box.height === 0) &&
         (target.matches(INTERACTIVE) || hasText(target)) &&
         !invisible(target) &&
-        styleOf(target).display !== "contents" &&
+        target.getClientRects().length > 0 &&
         !srOnly(target, box)
       ) {
         report(
