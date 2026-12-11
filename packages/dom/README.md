@@ -161,7 +161,9 @@ a headless or unbound projection, the payload follows the event type and
 
 For `input` and `change`, a bound input, textarea or select supplies its
 value on a self event. A host supplying a headless snapshot can bind
-`selfRef` and opt in to forwarding `raw.value` with `allowValue: true`.
+`selfRef` and opt in to forwarding `raw.value` with `allowValue: true`. The
+value is forwarded only on a self event, so a delegated or mismatched target
+never carries one.
 
 Pass the projection as `TurnInput.event`. A cancelable `user-event` whose
 target is not self requires `allowDelegatedCancellation: true` to admit the

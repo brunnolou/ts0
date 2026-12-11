@@ -11,6 +11,7 @@ const REACT_SRC_DIR = resolve(rootDir, "packages/react/src")
 const AI_SRC_DIR = resolve(rootDir, "packages/ai/src")
 const STYLE_SRC_DIR = resolve(rootDir, "packages/style/src")
 const UI_SDK_SRC_DIR = resolve(rootDir, "packages/ui-sdk/src")
+const TS0_SRC_DIR = resolve(rootDir, "packages/ts0/src")
 
 const ALLOWED_CORE_IMPORTS = {
   "errors.ts": new Set(),
@@ -145,6 +146,10 @@ const ALLOWED_STYLE_IMPORTS = {
   "values.ts": new Set(),
   "style.ts": new Set(["style-properties.ts", "values.ts"]),
   "index.ts": new Set(["style.ts", "values.ts"]),
+}
+
+const TS0_IMPORTS = {
+  "index.ts": new Set(),
 }
 
 const ALLOWED_AI_IMPORTS = {
@@ -285,6 +290,9 @@ function externalPolicy(pkgLabel, file, spec) {
       ? AI_EXTERNALS[file][spec]
       : undefined
   }
+  if (pkgLabel === "ts0" && spec === "@ts0/core") {
+    return "runtime"
+  }
   if (pkgLabel === "@ts0/react" && spec === "@ts0/core/source") {
     return file === "compile-view.ts" ? "runtime" : undefined
   }
@@ -405,6 +413,30 @@ function propertyName(node) {
   }
 }
 
+function isDeclarationName(node) {
+  const parent = node.parent
+  if (!parent || parent.name !== node) {
+    return false
+  }
+  return (
+    ts.isPropertySignature(parent) ||
+    ts.isPropertyDeclaration(parent) ||
+    ts.isMethodSignature(parent) ||
+    ts.isMethodDeclaration(parent) ||
+    ts.isGetAccessorDeclaration(parent) ||
+    ts.isSetAccessorDeclaration(parent) ||
+    ts.isPropertyAssignment(parent) ||
+    ts.isVariableDeclaration(parent) ||
+    ts.isParameter(parent) ||
+    ts.isInterfaceDeclaration(parent) ||
+    ts.isTypeAliasDeclaration(parent) ||
+    ts.isEnumMember(parent) ||
+    ts.isBindingElement(parent) ||
+    ts.isImportSpecifier(parent) ||
+    ts.isExportSpecifier(parent)
+  )
+}
+
 function isNonTypeIdentifierRef(node) {
   const parent = node.parent
   if (!parent) {
@@ -413,13 +445,11 @@ function isNonTypeIdentifierRef(node) {
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
     return false
   }
-  if (ts.isPropertyAssignment(parent) && parent.name === node) {
-    return false
-  }
   if (
     ts.isTypeReferenceNode(parent) ||
     ts.isTypeQueryNode(parent) ||
-    ts.isExpressionWithTypeArguments(parent)
+    ts.isExpressionWithTypeArguments(parent) ||
+    isDeclarationName(node)
   ) {
     return false
   }
@@ -529,7 +559,6 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
       }
 
       if (
-        file !== "boundary.ts" &&
         ts.isIdentifier(node) &&
         ambientGlobals.has(node.text) &&
         isNonTypeIdentifierRef(node)
@@ -682,8 +711,15 @@ const uiSdkRes = checkPackage({
   allowedImports: UI_SDK_IMPORTS,
 })
 
+const ts0Res = checkPackage({
+  pkgLabel: "ts0",
+  srcDir: TS0_SRC_DIR,
+  allowedImports: TS0_IMPORTS,
+})
+
 const allErrors = [
   ...aiRes.errors,
+  ...ts0Res.errors,
   ...coreRes.errors,
   ...domRes.errors,
   ...reactRes.errors,
@@ -699,5 +735,5 @@ if (allErrors.length > 0) {
 }
 
 console.log(
-  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, ${aiRes.count} @ts0/ai, and ${uiSdkRes.count} @ts0/ui-sdk source files via TS AST.`
+  `Checked ${coreRes.count} @ts0/core, ${domRes.count} @ts0/dom, ${reactRes.count} @ts0/react, ${styleRes.count} @ts0/style, ${aiRes.count} @ts0/ai, ${uiSdkRes.count} @ts0/ui-sdk, and ${ts0Res.count} ts0 source files via TS AST.`
 )

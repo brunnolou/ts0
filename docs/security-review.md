@@ -589,9 +589,10 @@ an empty patch from writer B cleared a field writer A had just written.
 A's distinct field survived, and a fresh A revision restored the cleared
 field. Hosts must give writable slots exclusive nodes.
 
-Scalar `String()` now charges its fresh string. A shared result keeps its
-identity while the boundary charges its tree once, including before durable
-result encoding. On the reviewed commit, depth 14 used 112 fuel and 145
+Scalar `String()` now charges its fresh string. A shared synchronous result
+keeps its identity while the boundary charges its tree once, including before
+durable result encoding. An async task result and an effect reply cross by
+value, so a repeated reference there arrives as a separate copy. On the reviewed commit, depth 14 used 112 fuel and 145
 memory units at default limits, with 49,151 tree occurrences and 98,301
 serialized bytes. Depth 17 at hard limits used 133 fuel and 172 units, with
 393,215 occurrences and 786,429 bytes. Depth 18 was refused during array

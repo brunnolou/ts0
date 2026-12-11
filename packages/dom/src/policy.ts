@@ -778,18 +778,24 @@ function normalizeDomEvent(
   // Only a supplied bound node establishes ownership. Headless and unbound
   // projections keep the payload their event type carries.
   let inScope = bound == null || isSelf
-  if (!inScope && bound?.contains !== undefined && raw.target != null) {
+  if (!inScope && bound != null && raw.target != null) {
     try {
-      inScope = bound.contains(raw.target) === true
+      // The property read and the call share one guard: a host getter may throw.
+      const contains = bound.contains
+      if (
+        typeof contains === "function" &&
+        contains.call(bound, raw.target) === true
+      ) {
+        inScope = true
+      }
     } catch {
       // Browser event targets need not be Nodes.
     }
   }
 
   let value = ""
-  if (isValueEvent && inScope) {
+  if (isValueEvent && inScope && isSelf) {
     if (
-      isSelf &&
       bound != null &&
       typeof bound.tagName === "string" &&
       VALID_INPUT_TAGS.has(bound.tagName.toUpperCase()) &&

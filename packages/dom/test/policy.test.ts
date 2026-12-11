@@ -433,6 +433,45 @@ describe("@ts0/dom policy validation", () => {
     })
     // An unbound projection keeps the payload its event type carries.
     expect(normalizeDomEvent(keyEvent).key).toBe("ArrowDown")
+
+    // A value snapshot is self-only: a descendant input and a ref mismatch stay empty.
+    const descendantInput = { ...inputNode, tagName: "INPUT" }
+    const outerRegion = {
+      tagName: "DIV",
+      contains: (target: unknown) => target === descendantInput,
+    }
+    expect(
+      normalizeDomEvent(
+        {
+          type: "input",
+          target: descendantInput,
+          value: "s3cret!",
+          cancelable: false,
+        },
+        { boundNode: outerRegion, allowValue: true }
+      )
+    ).toMatchObject({ isSelf: false, value: "" })
+    expect(
+      normalizeDomEvent(
+        { type: "input", targetRef: "card:t2", value: "s3cret!" },
+        { selfRef: "card:t1", allowValue: true }
+      )
+    ).toMatchObject({ isSelf: false, value: "" })
+  })
+
+  it("treats a throwing containment getter as an outside target", () => {
+    const guarded = {
+      tagName: "DIV",
+      get contains() {
+        throw new Error("host getter")
+      },
+    }
+    expect(
+      normalizeDomEvent(
+        { type: "keydown", key: "ArrowDown", target: {} },
+        { boundNode: guarded }
+      )
+    ).toMatchObject({ key: "", isSelf: false })
   })
 
   it("enforces CSS variable bounds after integer rounding and when schema min/max are fractional", () => {

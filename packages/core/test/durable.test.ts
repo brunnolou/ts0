@@ -880,13 +880,16 @@ it("finishes a zero-effect task and does not reopen a terminal run", async () =>
   expect(await activate(task, saved, { append })).toStrictEqual(done)
 })
 
-it("meters a shared result before encoding the durable receipt", async () => {
+it("meters a shared result tree before encoding the durable receipt", async () => {
+  // A host that copies the result per reference spends 34 units for the two
+  // rows. Charging the tree once refuses the receipt at 43, which the copy
+  // alone would admit.
   const task = compileAsync(
     `export async function task() {
-    const row = [1, 2, 3, 4]
+    const row = ["0123456789abcdef"]
     return [row, row]
   }`,
-    { limits: { maxMemory: 17 } }
+    { limits: { maxMemory: 43 } }
   )
   const saved = store(createRun(task, "task", [], owner))
   await expect(activate(task, saved)).resolves.toMatchObject({
