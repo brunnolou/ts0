@@ -792,6 +792,16 @@ describe("differential oracle parity against native JS", () => {
           numSearch: "a1b1".replaceAll(1 as unknown as string, "-"),
           undefSearch: "undefined!".replace(undefined as unknown as string, "x"),
           undefValue: s.replace("b", undefined as unknown as string),
+          amp: s.replace("a", "&"),
+          ampAll: s.replaceAll("a", "&"),
+          quote: s.replace("a", "'"),
+          quoteAll: s.replaceAll("a", "'"),
+          tick: s.replace("a", "\`"),
+          tickAll: s.replaceAll("a", "\`"),
+          escaped: s.replace("a", "$$&$$'$$\`"),
+          escapedAll: s.replaceAll("a", "$$&$$"),
+          mixed: s.replace("n", "&$&'$'\`$\`&"),
+          mixedAll: s.replaceAll("a", "'$&\`$'&$$"),
         }
       }
     `

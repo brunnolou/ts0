@@ -92,6 +92,14 @@ describe("replace and replaceAll", () => {
       )
     ).toBe("a$&$$c")
   })
+
+  it("expands a template with many substitutions over many matches", () => {
+    const source = 'export const f = (s, t) => s.replaceAll("a", t).length'
+    const out = compile(source, {
+      limits: { maxMemory: 524_288, maxFuel: 1_000_000 },
+    }).call("f", ["a".repeat(4), "$&".repeat(70_000)])
+    expect(out).toBe(280_000)
+  })
 })
 
 describe("array methods", () => {
@@ -110,6 +118,15 @@ describe("array methods", () => {
     expect(failure(source, [big, big], { maxMemory: 20_000 }).code).toBe(
       "MEMORY_LIMIT"
     )
+  })
+
+  it("appends a large flatMap result without spreading it", () => {
+    const source = "export const f = (a, b) => a.flatMap(() => b).length"
+    const big = Array.from({ length: 130_000 }, (_, i) => i)
+    const out = compile(source, {
+      limits: { maxMemory: 524_288, maxFuel: 1_000_000 },
+    }).call("f", [[0], big])
+    expect(out).toBe(130_000)
   })
 
   it("points splice and push at the new methods", () => {

@@ -654,9 +654,9 @@ function callStringMethod(s: string, name: string, c: Call): VMValue {
   }
 }
 
-// A `$&`, `` $` `` or `$'` substitution, or literal text. With a string search
-// there are no captures, so every other `$` is literal.
-type Piece = string | "&" | "`" | "'"
+// Literal text, or a substitution tag: 0 is `$&`, 1 is `` $` ``, 2 is `$'`.
+// With a string search there are no captures, so every other `$` is literal.
+type Piece = string | number
 
 function substitution(template: string, c: Call): Piece[] {
   work(c, template.length)
@@ -670,7 +670,7 @@ function substitution(template: string, c: Call): Piece[] {
       text += "$"
       i += 1
     } else {
-      pieces.push(text, next as Piece)
+      pieces.push(text, "&`'".indexOf(next))
       text = ""
       i += 1
     }
@@ -694,40 +694,38 @@ function replace(s: string, all: boolean, c: Call): string {
   let pos = s.indexOf(search)
   while (pos !== -1) {
     c.budget.chargeFuel(1 + pieces.length, c.source, c.offset)
-    const parts = [s.slice(end, pos)]
+    out.push(s.slice(end, pos))
+    total += pos - end
     if (fn !== undefined) {
-      parts.push(str(c, c.invoke(fn, [search, pos, s], c.offset)))
+      const r = str(c, c.invoke(fn, [search, pos, s], c.offset))
+      out.push(r)
+      total += r.length
+      ensureMemory(c, total)
     } else {
       const tail = pos + m
-      let size = 0
       for (const p of pieces) {
-        size +=
-          p === "&"
-            ? m
-            : p === "`"
-              ? pos
-              : p === "'"
-                ? s.length - tail
-                : p.length
+        total +=
+          typeof p === "string"
+            ? p.length
+            : p === 0
+              ? m
+              : p === 1
+                ? pos
+                : s.length - tail
       }
-      ensureMemory(c, total + pos - end + size)
+      ensureMemory(c, total)
       for (const p of pieces) {
-        parts.push(
-          p === "&"
-            ? search
-            : p === "`"
-              ? s.slice(0, pos)
-              : p === "'"
-                ? s.slice(tail)
-                : p
+        out.push(
+          typeof p === "string"
+            ? p
+            : p === 0
+              ? search
+              : p === 1
+                ? s.slice(0, pos)
+                : s.slice(tail)
         )
       }
     }
-    for (const part of parts) {
-      total += part.length
-    }
-    ensureMemory(c, total)
-    out.push(...parts)
     end = pos + m
     const from = pos + Math.max(1, m)
     pos = all && from <= s.length ? s.indexOf(search, from) : -1
@@ -846,7 +844,9 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
         budget.chargeFuel(items.length, c.source, c.offset)
         budget.chargeMemory(items.length, c.source, c.offset)
         reserved += items.length
-        out.push(...items)
+        for (const x of items) {
+          out.push(x)
+        }
       }
       return makeArray(out, budget, c.source, c.offset, reserved)
     }
