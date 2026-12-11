@@ -1,5 +1,20 @@
 # @ts0/core
 
+## 0.3.0-beta.3
+
+### Patch Changes
+
+- cf3a87f: Accept `export const name = async (...) => ...` as an async task export, with a
+  block or concise body. Name the repair in every misplaced-await diagnostic, such
+  as `const result = await f(...)`, then use `result`. State the await rules in the
+  `run_ts_async` prompt.
+- c17286c: A `compileAsync` or durable effect may now call ts0 during its synchronous
+  part, before its first `await`: compile a program, call one, or start another
+  task. Hosts no longer need `await Promise.resolve()` as an effect's first line.
+  A synchronous root import still raises `REENTRY_FORBIDDEN`. `currentCallSpan()`
+  keeps the effect's call site after a nested program's host import returns.
+- a8dccda: Guests can call `Array.from` with an array or an array-like object such as `{ length: 3 }`, with an optional map function. `prop.custom(schema, message)` shows a fixed host message when a custom schema rejects a prop value.
+
 ## 0.3.0-beta.2
 
 ### Patch Changes
