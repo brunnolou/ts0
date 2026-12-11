@@ -810,6 +810,39 @@ describe("preview isolation and targets", () => {
     expect(document.body.children).toHaveLength(0)
   })
 
+  it("renders the first mount once the frame's linked stylesheets load", async () => {
+    const links: HTMLLinkElement[] = []
+    const session = await previewAdapter({
+      setupDocument(doc) {
+        geometry(doc)
+        for (const href of ["/app.css", "/fonts.css"]) {
+          const link = doc.createElement("link")
+          link.rel = "stylesheet"
+          link.href = href
+          doc.head.append(link)
+          links.push(link)
+        }
+      },
+    }).createSession()
+    const view = compileTsxView(`export const View = () => <Box>Styled</Box>`, {
+      catalog,
+    })
+    let mounted = false
+    const mounting = session.mount({ view, viewport })
+    void mounting.then(() => {
+      mounted = true
+    })
+    await vi.waitFor(() => expect(links).toHaveLength(2))
+    links[0]!.dispatchEvent(new Event("load"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(mounted).toBe(false)
+    expect(frameDocument().body.textContent).toBe("")
+    links[1]!.dispatchEvent(new Event("error"))
+    expect(await mounting).toMatchObject({ ok: true, errors: [] })
+    expect(frameDocument().body.textContent).toBe("Styled")
+    await session.dispose()
+  })
+
   it("places the iframe in a container and keeps guest DOM and styles inside it", async () => {
     const container = document.createElement("section")
     document.body.append(container)

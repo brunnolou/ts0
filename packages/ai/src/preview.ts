@@ -143,6 +143,43 @@ function nextFrame(win: Window | null, signal: AbortSignal | undefined) {
   }, signal)
 }
 
+// Waits until the stylesheets that `doc` links have loaded or failed, so a
+// first render lays out with the host's CSS. Proceeds after SETTLE_MS.
+function stylesheets(doc: Document, signal: AbortSignal | undefined) {
+  const pending = Array.from(
+    doc.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]')
+  ).filter((link) => !link.sheet)
+  if (pending.length === 0) {
+    return
+  }
+  return waitFor((done) => {
+    let left = pending.length
+    const stop = () => {
+      clearTimeout(id)
+      for (const link of pending) {
+        link.removeEventListener("load", loaded)
+        link.removeEventListener("error", loaded)
+      }
+    }
+    const loaded = () => {
+      left--
+      if (left === 0) {
+        stop()
+        done()
+      }
+    }
+    for (const link of pending) {
+      link.addEventListener("load", loaded)
+      link.addEventListener("error", loaded)
+    }
+    const id = setTimeout(() => {
+      stop()
+      done()
+    }, SETTLE_MS)
+    return stop
+  }, signal)
+}
+
 // Waits until the DOM under `host` goes two animation frames of the outer
 // window without a mutation while no web font loads (fonts count for at most
 // SETTLE_FONTS_MS), and proceeds unsettled SETTLE_MS after `start`.
@@ -1082,6 +1119,7 @@ function createSession({
             "Preview iframe document is unavailable."
           )
         }
+        await stylesheets(host!.ownerDocument, signal)
       } else {
         size()
       }
