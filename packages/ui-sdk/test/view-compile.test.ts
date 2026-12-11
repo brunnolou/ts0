@@ -186,6 +186,26 @@ describe("UI SDK catalogs", () => {
 })
 
 describe("generated UI SDK schemas", () => {
+  it.each(["Calendar", "DatePicker"])("bounds %s months", (part) => {
+    const withMonths = (months: number) =>
+      render(
+        compileUiSdkView(
+          `export const View = () => <${part} months={${months}} />`
+        )
+      )
+    for (const months of [1, 12]) {
+      expect(withMonths(months)).toMatchObject({
+        type: part,
+        props: { months },
+      })
+    }
+    for (const months of [0, 13, 1.5]) {
+      expect(() => withMonths(months)).toThrow(
+        /invalid value for prop "months"/
+      )
+    }
+  })
+
   it("admits a dynamic value and validates both sizes of selection payload", () => {
     const tree = render(
       compileUiSdkView(`
@@ -213,7 +233,11 @@ describe("generated UI SDK schemas", () => {
       '<Calendar mode="another" />',
       /Expected one of "multiple", "range", "single"\./,
     ],
-    ["<Calendar months={1000000} />", /invalid value for prop "months"/],
+    [
+      '<DatePicker mode="range" startName="start" />',
+      /unknown prop "startName"/,
+    ],
+    ['<DatePicker mode="range" endName="end" />', /unknown prop "endName"/],
     ['<ComboboxItem value="outside" />', /must be inside/],
     [
       '<Pagination><PaginationLink page={2} href="javascript:bad" /></Pagination>',

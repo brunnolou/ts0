@@ -88,6 +88,16 @@ command is attempted at most once per revision. If a command throws, its
 delivery is indeterminate and the retry skips it. Flushing a fully applied
 revision again is a no-op.
 
+## Custom drivers
+
+Custom `DomDriver` implementations must reject write grants for unsafe elements
+such as `script` and `style` in `validateWritable`. Write text with `textContent`
+and attributes with `setAttribute` and `removeAttribute`. Keep guest values out
+of `innerHTML` and unescaped markup interpolation. Use `style.setProperty` and
+`style.removeProperty` for CSS custom properties. Remove driver-owned fields
+omitted by a patch and clear all driver-owned fields in `clearOwned`.
+`createBrowserDriver()` is the reference implementation.
+
 ## Attribute constraints and tracing
 
 Each `SlotSchema.attrs` entry accepts an `AttrSpec`. Use a scalar type like

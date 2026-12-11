@@ -216,7 +216,8 @@ function createTs0ViewTools({
               text,
               edit.old_string,
               edit.new_string,
-              edit.replace_all
+              edit.replace_all,
+              limits?.maxSourceLength
             )
             return match.ok
               ? await commit(nextFile(match.source))

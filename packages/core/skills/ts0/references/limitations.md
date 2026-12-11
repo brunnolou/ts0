@@ -154,6 +154,13 @@ memory.
 | A URL prop on a tag takes only a relative URL, except `href` on `a` and `area`. A relative URL still requests the host's own origin.                                                                                                                                                                                                   | Design     | Register a component and check the URL with `prop.safeUrl()` to show remote media. Do not serve open redirects on the origin that hosts views. |
 | A link's `href` can name another site, so a click can send data the view was given. Whether a browser resolves a link's host name before the click is unmeasured.                                                                                                                                                                      | Gap        | Serve guest views under a Content Security Policy, and pass a view only the data it needs.                                                     |
 
+## UI SDK (`@ts0/ui-sdk`)
+
+| Limitation                                                            | Kind   | Instead                                        |
+| --------------------------------------------------------------------- | ------ | ---------------------------------------------- |
+| `Calendar.months` and `DatePicker.months` take integers from 1 to 12. | Design | Use calendar navigation to reach other months. |
+| `DatePicker` reserves `startName` and `endName` for the host.         | Design | Name form fields in trusted host code.         |
+
 ## DOM
 
 | Limitation                                                                                                                                                                                                                                                             | Kind   | Instead                                                                                                                                |
