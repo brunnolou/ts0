@@ -129,6 +129,7 @@
       "    readonly dpr?: number;",
       "    readonly format?: \"webp\" | \"jpeg\" | \"png\";",
       "    readonly quality?: number;",
+      "    readonly background?: string;",
       "    readonly signal?: AbortSignal;",
       "};"
     ],
@@ -188,13 +189,14 @@
       "    readonly selector: string;",
       "    readonly instanceId?: string;",
       "    readonly rect: Rect;",
+      "    readonly text?: string;",
       "    readonly source?: SourceLocation;",
       "};",
       "Rect = @ts0/ai/view-script.Rect"
     ],
     "LayoutIssueKind": [
       "type",
-      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"zero-size\" | \"overlap\";"
+      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\";"
     ],
     "PreviewAdapter": [
       "type",
@@ -271,6 +273,7 @@
       "    }): Promise<{",
       "        readonly ok: true;",
       "        readonly image: CapturedImage;",
+      "        readonly dpr: number;",
       "    } | PreviewFailure>;",
       "    dispose(): Promise<void> | void;",
       "};",
@@ -775,6 +778,7 @@
       "    readonly selector: string;",
       "    readonly instanceId?: string;",
       "    readonly rect: Rect;",
+      "    readonly text?: string;",
       "    readonly source?: SourceLocation;",
       "};",
       "LayoutIssueKind = @ts0/ai/preview.LayoutIssueKind",
@@ -782,7 +786,7 @@
     ],
     "LayoutIssueKind": [
       "type",
-      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"zero-size\" | \"overlap\";"
+      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\";"
     ],
     "ModelOutputLimits": [
       "type",
@@ -866,6 +870,7 @@
       "    }): Promise<{",
       "        readonly ok: true;",
       "        readonly image: CapturedImage;",
+      "        readonly dpr: number;",
       "    } | PreviewFailure>;",
       "    dispose(): Promise<void> | void;",
       "};",

@@ -64,6 +64,15 @@ const catalog = defineCatalog({
       },
     },
     Shift: { props: { frames: prop.number() } },
+    Late: { props: { ms: prop.number() } },
+    Copy: {
+      children: true,
+      props: {
+        ...place,
+        textW: prop.optional(prop.number()),
+        scroll: prop.optional(prop.boolean()),
+      },
+    },
     Hidden: { children: true },
     Chart: {},
     Link: { children: true },
@@ -71,7 +80,7 @@ const catalog = defineCatalog({
     Entry: {},
   },
 })
-type Props<Name extends "Box" | "Pane" | "Button" | "Field"> =
+type Props<Name extends "Box" | "Pane" | "Button" | "Field" | "Copy"> =
   CatalogComponentProps<typeof catalog, Name>
 
 // Lays elements out at absolute preview coordinates.
@@ -217,6 +226,32 @@ const components = {
       "Chart"
     )
   },
+  // Draws its content once, `ms` after it mounts, like a chart's entry
+  // animation.
+  Late: ({ ms }: { ms: number }) => {
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+      const id = setTimeout(() => {
+        ref.current!.dataset.drawn = "true"
+      }, ms)
+      return () => clearTimeout(id)
+    }, [ms])
+    return createElement("div", { ref, style: layout({ w: 100, h: 20 }) })
+  },
+  // A block whose text lays out textW wide; it scrolls with scroll.
+  Copy: ({ x, y, w, h, textW, scroll, children, ...rest }: Props<"Copy">) =>
+    createElement(
+      "div",
+      {
+        ...rest,
+        style: {
+          ...layout({ x, y, w, h }),
+          overflowX: scroll ? "auto" : "visible",
+        },
+        ...(textW !== undefined && { "data-text-w": textW }),
+      },
+      children
+    ),
   // Text that browsers lay out without a box.
   Chart: () =>
     createElement(
@@ -268,9 +303,26 @@ function fakeRects(this: Element) {
   return (boxless ? [] : [fakeRect.call(this)]) as unknown as DOMRectList
 }
 
+// A text node fills its parent's box, or runs `data-text-w` pixels wide.
+function fakeTextRects(this: Range) {
+  const parent = this.startContainer.parentElement
+  if (!parent) {
+    return [] as unknown as DOMRectList
+  }
+  const box = fakeRect.call(parent)
+  const width = Number(parent.getAttribute("data-text-w") ?? box.width)
+  return [rect(box.left, box.top, width, box.height)] as unknown as DOMRectList
+}
+
 // Gives a preview iframe the same fake layout.
 function geometry(doc: Document) {
-  const { prototype } = doc.defaultView!.Element
+  const win = doc.defaultView!
+  const { prototype } = win.Element
+  // jsdom has no Range#getClientRects to spy on.
+  Object.defineProperty(win.Range.prototype, "getClientRects", {
+    configurable: true,
+    value: fakeTextRects,
+  })
   const spies = [
     vi.spyOn(prototype, "getBoundingClientRect").mockImplementation(fakeRect),
     vi.spyOn(prototype, "getClientRects").mockImplementation(fakeRects),
@@ -418,6 +470,7 @@ export async function run() {
         selector: ":scope > div > div",
         instanceId: expect.stringMatching(/^inst_\d+$/),
         rect: { x: 0, y: 50, width: 500, height: 20 },
+        text: "Wide",
         source: {
           line: 6,
           column: 5,
@@ -432,6 +485,7 @@ export async function run() {
         selector: ":scope > div > button:nth-of-type(1)",
         instanceId: expect.stringMatching(/^inst_\d+$/),
         rect: { x: 10, y: 100, width: 0, height: 20 },
+        text: "Ghost",
         source: {
           line: 7,
           column: 5,
@@ -447,6 +501,7 @@ export async function run() {
         selector: ":scope > div > button:nth-of-type(3)",
         instanceId: expect.stringMatching(/^inst_\d+$/),
         rect: { x: 50, y: 10, width: 80, height: 30 },
+        text: "Two",
         source: {
           line: 2,
           column: 10,
@@ -748,6 +803,7 @@ export async function run() {
       dpr: 1,
       format: "webp",
       quality: 0.8,
+      background: "#ffffff",
     })
     const session = await previewAdapter().createSession()
     expect(await session.capture()).toMatchObject({
@@ -1221,21 +1277,42 @@ export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
     expect(capture.mock.calls[0]![0]).toBe(host)
     expect(shown).toEqual(["900px hidden"])
     expect([host.style.height, host.style.overflow]).toEqual(["200px", "auto"])
-    // The limit applies to the unfolded box.
+    // The limit applies to the unfolded box. Without a dpr, the capture
+    // lowers it to fit: 317 x 892 pixels at 0.99.
     Object.defineProperty(host, "scrollHeight", {
       configurable: true,
       value: 901,
     })
-    expect(await session.capture()).toMatchObject({
+    expect(await session.capture()).toMatchObject({ ok: true, dpr: 0.99 })
+    expect(capture.mock.calls[1]![1]).toMatchObject({ dpr: 0.99 })
+    expect(await session.capture({ dpr: 1 })).toMatchObject({
       ok: false,
       error: {
         code: "CAPTURE_TOO_LARGE",
-        message: expect.stringContaining("A 320 x 901 capture"),
+        message: expect.stringContaining("A 320 x 901 capture at dpr 1"),
       },
     })
-    expect(capture).toHaveBeenCalledOnce()
+    expect(capture).toHaveBeenCalledTimes(2)
     expect([host.style.height, host.style.overflow]).toEqual(["200px", "auto"])
     await session.dispose()
+    // Even dpr 0.01 covers more than one pixel.
+    const tiny = await previewAdapter({
+      capture,
+      maxCapturePixels: 1,
+    }).createSession()
+    await tiny.mount({
+      view: compileTsxView("export const View = () => <Box />", { catalog }),
+      viewport,
+    })
+    expect(await tiny.capture()).toMatchObject({
+      ok: false,
+      error: {
+        code: "CAPTURE_TOO_LARGE",
+        message: expect.stringContaining("at dpr 0.01"),
+      },
+    })
+    expect(capture).toHaveBeenCalledTimes(2)
+    await tiny.dispose()
   })
 
   it("captures one element by instanceId or selector", async () => {
@@ -1284,6 +1361,48 @@ export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
       },
     })
     expect(capture).toHaveBeenCalledOnce()
+    // A target over the budget without a dpr fits: 61 x 38 pixels at 0.19.
+    expect(await session.capture({ target: ":scope > div" })).toMatchObject({
+      ok: true,
+      dpr: 0.19,
+    })
+    await session.dispose()
+  })
+
+  it("flattens each capture onto the nearest opaque background", async () => {
+    const capture = vi.fn<CaptureFn>(async () => ({
+      ok: true,
+      image: { id: "", mediaType: "image/png", data: "", width: 1, height: 1 },
+    }))
+    const session = await previewAdapter({
+      capture,
+      setupDocument(doc) {
+        const style = doc.createElement("style")
+        style.textContent = `body { background-color: rgb(1, 2, 3) }
+button { background-color: rgba(0, 0, 0, 0.5) }
+button:nth-of-type(2) { background-color: rgb(4, 5, 6) }`
+        doc.head.append(style)
+        return geometry(doc)
+      },
+    }).createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Button x={0} y={0} w={80} h={30}>A</Button>
+  <Button x={0} y={40} w={80} h={30}>B</Button>
+</Box>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    await session.capture()
+    await session.capture({ target: "button:nth-of-type(1)" })
+    await session.capture({ target: "button:nth-of-type(2)" })
+    expect(capture.mock.calls.map(([, { background }]) => background)).toEqual([
+      "rgb(1, 2, 3)",
+      "rgb(1, 2, 3)",
+      "rgb(4, 5, 6)",
+    ])
     await session.dispose()
   })
 
@@ -1423,6 +1542,50 @@ describe("preview settling", () => {
     await session.dispose()
   })
 
+  it("waits out a lull before a late first change", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        "export const View = () => <Box x={0} y={0} w={320} h={200}><Late ms={50} /></Box>",
+        { catalog }
+      ),
+      viewport,
+    })
+    expect(frameDocument().querySelector("[data-drawn]")).not.toBeNull()
+    await session.dispose()
+  })
+
+  it("waits for running animations that end", async () => {
+    const animation = (endTime: number) =>
+      ({
+        playState: "running",
+        effect: { getComputedTiming: () => ({ endTime }) },
+      }) as unknown as Animation
+    let ends = 0
+    const session = await previewAdapter({
+      setupDocument(doc) {
+        const restore = geometry(doc)
+        const spinner = animation(Infinity)
+        doc.getAnimations = () =>
+          performance.now() < ends ? [spinner, animation(300)] : [spinner]
+        return restore
+      },
+    }).createSession()
+    const view = compileTsxView("export const View = () => <Box />", {
+      catalog,
+    })
+    let start = performance.now()
+    await session.mount({ view, viewport })
+    // A spinner that repeats forever is not waited for.
+    expect(performance.now() - start).toBeLessThan(1_000)
+    start = performance.now()
+    ends = start + 300
+    await session.mount({ view, viewport })
+    // 100 ms after the last frame that saw it run, at most a frame before 300.
+    expect(performance.now() - start).toBeGreaterThanOrEqual(380)
+    await session.dispose()
+  })
+
   it("proceeds at the deadline and stops on abort while the DOM keeps changing", async () => {
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
@@ -1460,6 +1623,43 @@ describe("preview settling", () => {
 })
 
 describe("preview audit rules", () => {
+  it("reports text that spills out of its block", async () => {
+    const long = `0.8282208588957052 ${"of a long label ".repeat(6)}`
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Copy x={10} y={0} w={100} h={20} textW={160}>{${JSON.stringify(`  ${long}\n  `)}}</Copy>
+  <Copy x={10} y={30} w={100} h={20} textW={102}>Fits</Copy>
+  <Copy x={10} y={60} w={100} h={20} textW={160} scroll>Scrolls</Copy>
+  <Box x={0} y={90} w={500} h={20}>
+    <Copy x={0} y={90} w={100} h={20} textW={600}>Wide</Copy>
+  </Box>
+</Box>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    const { issues } = await session.auditLayout()
+    expect(issues.map(({ kind }) => kind)).toEqual(["overflow-x", "spill"])
+    expect(issues[1]).toEqual({
+      kind: "spill",
+      severity: "warning",
+      message: "<div> text runs 60px past its <div> box.",
+      selector: ":scope > div > div:nth-of-type(1)",
+      instanceId: expect.stringMatching(/^inst_\d+$/),
+      rect: { x: 10, y: 0, width: 100, height: 20 },
+      text: `${long.replace(/\s+/g, " ").slice(0, 79)}…`,
+      source: { line: 2, column: 3, expectedTag: "Copy" },
+    })
+    expect(issues[1]!.text).toHaveLength(80)
+    expect(await session.auditLayout({ maxIssues: 1 })).toMatchObject({
+      issues: [{ kind: "overflow-x" }],
+      truncated: true,
+    })
+    await session.dispose()
+  })
+
   it("never reports zero-size text that generates no box", async () => {
     const session = await previewAdapter().createSession()
     await session.mount({
@@ -1701,6 +1901,16 @@ describe("createSnapdomCapture", () => {
     expect(snapdom.mock.calls[0]).toMatchObject([
       expect.any(HTMLElement),
       { dpr: 2, scale: 1, embedFonts: true, useProxy: "/proxy?url=" },
+    ])
+  })
+
+  it("flattens the capture onto the background it is given", async () => {
+    const snapdom = vi.fn(() => "data:image/png;base64,UE5H")
+    const capture = createSnapdomCapture(snapdom)
+    await capture(element(), { background: "rgb(1, 2, 3)" })
+    expect(snapdom.mock.calls[0]).toMatchObject([
+      expect.any(HTMLElement),
+      { backgroundColor: "rgb(1, 2, 3)" },
     ])
   })
 

@@ -35,6 +35,8 @@ type CaptureOptions = {
   readonly dpr?: number
   readonly format?: "webp" | "jpeg" | "png"
   readonly quality?: number
+  /** An opaque CSS colour to flatten the capture onto. */
+  readonly background?: string
   readonly signal?: AbortSignal
 }
 
@@ -92,6 +94,8 @@ const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="tab"]'
 const CLIPPING = new Set(["hidden", "clip"])
 const SETTLE_FONTS_MS = 150
+// Outlasts the lull of 2 to 3 frames before a JS chart animation's first tick.
+const SETTLE_QUIET_MS = 100
 // Covers a JS chart animation such as Recharts' default 1,500 ms, after its
 // 400 ms pie delay and the re-render that measures its container.
 const SETTLE_MS = 2_500
@@ -102,7 +106,9 @@ const MUTATIONS = {
   subtree: true,
 }
 const MAX_TEXT = 200
+const MAX_ISSUE_TEXT = 80
 const MAX_AUDIT_NODES = 2_000
+const SVG = "http://www.w3.org/2000/svg"
 const BLANK = "<!doctype html><html><head></head><body></body></html>"
 
 function failure(code: string, message: string) {
@@ -180,36 +186,72 @@ function stylesheets(doc: Document, signal: AbortSignal | undefined) {
   }, signal)
 }
 
-// Waits until the DOM under `host` goes two animation frames of the outer
-// window without a mutation while no web font loads (fonts count for at most
-// SETTLE_FONTS_MS), and proceeds unsettled SETTLE_MS after `start`.
+// Waits until the DOM under `host` goes SETTLE_QUIET_MS without a mutation,
+// a running animation that ends, or a loading web font (fonts count for at
+// most SETTLE_FONTS_MS), and proceeds unsettled SETTLE_MS after `start`.
 async function settle(
   host: HTMLElement,
   win: Window | null,
   signal: AbortSignal | undefined,
   start: number
 ) {
-  const fonts = host.ownerDocument.fonts
-  let changed = false
-  const observer = new host.ownerDocument.defaultView!.MutationObserver(() => {
-    changed = true
+  const doc = host.ownerDocument
+  let last = performance.now()
+  const observer = new doc.defaultView!.MutationObserver(() => {
+    last = performance.now()
   })
   observer.observe(host, MUTATIONS)
   try {
-    for (let quiet = 0; quiet < 2;) {
-      if (performance.now() - start >= SETTLE_MS) {
+    while (performance.now() - start < SETTLE_MS) {
+      await nextFrame(win, signal)
+      const now = performance.now()
+      const busy =
+        (doc.fonts?.status === "loading" && now - start < SETTLE_FONTS_MS) ||
+        doc.getAnimations?.().some(animating)
+      if (busy) {
+        last = now
+      }
+      if (now - last >= SETTLE_QUIET_MS) {
         return
       }
-      await nextFrame(win, signal)
-      const loading =
-        fonts?.status === "loading" &&
-        performance.now() - start < SETTLE_FONTS_MS
-      quiet = changed || loading ? 0 : quiet + 1
-      changed = false
     }
   } finally {
     observer.disconnect()
   }
+}
+
+// An animation that repeats forever never settles, so it is not waited for.
+function animating(animation: Animation) {
+  return (
+    animation.playState === "running" &&
+    Number.isFinite(animation.effect?.getComputedTiming().endTime)
+  )
+}
+
+// A computed colour without alpha, such as `rgb(255, 255, 255)`.
+function opaque(color: string) {
+  return (
+    color !== "" &&
+    color !== "transparent" &&
+    !color.startsWith("rgba(") &&
+    !color.includes("/")
+  )
+}
+
+// The first opaque background of `element` or its ancestors, or white.
+function backgroundOf(element: Element) {
+  const win = element.ownerDocument.defaultView!
+  for (
+    let current: Element | null = element;
+    current;
+    current = current.parentElement
+  ) {
+    const color = win.getComputedStyle(current).backgroundColor
+    if (opaque(color)) {
+      return color
+    }
+  }
+  return "#ffffff"
 }
 
 function boxOf(element: Element): Box {
@@ -218,9 +260,9 @@ function boxOf(element: Element): Box {
   return { left, top, right, bottom, width, height }
 }
 
-function shortText(element: Element) {
+function shortText(element: Element, max = MAX_TEXT) {
   const text = (element.textContent ?? "").replace(/\s+/g, " ").trim()
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
 function cssIdent(value: string) {
@@ -804,6 +846,7 @@ function createSession({
     ) {
       const source = sourceOf(target)
       const root = target === element
+      const text = shortText(target, MAX_ISSUE_TEXT)
       issues.push({
         kind,
         severity,
@@ -811,6 +854,7 @@ function createSession({
         selector: root ? ":scope" : selectorOf(target),
         ...(!root && { instanceId: instanceOf(target) }),
         rect: relative(root ? hostBox : boxes.get(target)!),
+        ...(text !== "" && { text }),
         ...(source && { source }),
       })
       if (issues.length >= maxIssues) {
@@ -920,6 +964,83 @@ function createSession({
           "warning",
           target,
           `<${target.tagName.toLowerCase()}> extends past its clipping <${clip.tagName.toLowerCase()}>.`
+        )
+      }
+    }
+
+    // The nearest block box that lays out `target` itself: it or an HTML
+    // ancestor whose display is not inline or contents. An SVG subtree counts
+    // as one box inside its HTML parent.
+    function blockOf(target: Element) {
+      for (
+        let current: Element | null = target;
+        current && current !== element;
+        current = current.parentElement
+      ) {
+        const display = styleOf(current).display
+        if (
+          current.namespaceURI !== SVG &&
+          display !== "inline" &&
+          display !== "contents"
+        ) {
+          return current
+        }
+      }
+      return undefined
+    }
+
+    // spill: text that runs more than 2px past either side of its nearest
+    // block box, with nothing between them clipping or scrolling it. Content
+    // that overflow-x or clipped reports is not checked again.
+    const range = element.ownerDocument.createRange()
+    const spilled = new Set<Element>()
+    for (const target of shown) {
+      if (full()) {
+        return { issues, truncated }
+      }
+      const block = hasText(target) ? blockOf(target) : undefined
+      if (!block || spilled.has(block)) {
+        continue
+      }
+      const chain = [target, ...ancestors(target)]
+      if (
+        chain.some((parent) => overflowing.has(parent) || clipped.has(parent))
+      ) {
+        continue
+      }
+      let left = Infinity
+      let right = -Infinity
+      for (const child of Array.from(target.childNodes)) {
+        if (child.nodeType !== 3) {
+          continue
+        }
+        range.selectNodeContents(child)
+        for (const line of Array.from(range.getClientRects())) {
+          if (line.width > 0) {
+            left = Math.min(left, line.left)
+            right = Math.max(right, line.right)
+          }
+        }
+      }
+      // Past the block's padding box, inside its borders.
+      const box = boxes.get(block)!
+      const style = styleOf(block)
+      const over = Math.max(
+        right - box.right + (parseFloat(style.borderRightWidth) || 0),
+        box.left + (parseFloat(style.borderLeftWidth) || 0) - left
+      )
+      if (
+        over > 2 &&
+        chain
+          .slice(0, chain.indexOf(block) + 1)
+          .every((parent) => styleOf(parent).overflowX === "visible")
+      ) {
+        spilled.add(block)
+        report(
+          "spill",
+          "warning",
+          target,
+          `<${target.tagName.toLowerCase()}> text runs ${Math.round(over)}px past its <${block.tagName.toLowerCase()}> box.`
         )
       }
     }
@@ -1253,24 +1374,33 @@ function createSession({
         }
         subject = found.target
       }
-      const dpr = opts.dpr ?? 1
       // A capture of the view shows all of its content, not the first screen.
       const restore = subject === element ? unfold(element) : undefined
       try {
         const { width, height } = boxOf(subject)
-        const pixels = Math.ceil(width * dpr) * Math.ceil(height * dpr)
-        if (!(pixels <= maxCapturePixels)) {
+        const pixels = (dpr: number) =>
+          Math.ceil(width * dpr) * Math.ceil(height * dpr)
+        // Without a dpr, the largest one up to 1, in hundredths, that fits.
+        let dpr = opts.dpr ?? 1
+        if (opts.dpr === undefined) {
+          while (dpr > 0.01 && pixels(dpr) > maxCapturePixels) {
+            dpr = (Math.round(dpr * 100) - 1) / 100
+          }
+        }
+        if (!(pixels(dpr) <= maxCapturePixels)) {
           return failure(
             "CAPTURE_TOO_LARGE",
-            `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels} pixels; the limit is ${maxCapturePixels}. Lower dpr, or capture one element with target.`
+            `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels(dpr)} pixels; the limit is ${maxCapturePixels}. Lower dpr, or capture one element with target.`
           )
         }
-        return await capture(subject, {
+        const shot = await capture(subject, {
           ...opts,
           dpr,
           format: opts.format ?? "webp",
           quality: opts.quality ?? 0.8,
+          background: backgroundOf(subject),
         })
+        return shot.ok ? { ...shot, dpr } : shot
       } catch (error) {
         return failure(
           "CAPTURE_FAILED",
@@ -1432,7 +1562,7 @@ function createSnapdomCapture(
   let count = 0
   return async (
     element,
-    { label, dpr = 1, format = "webp", quality = 0.8 }
+    { label, dpr = 1, format = "webp", quality = 0.8, background }
   ) => {
     try {
       // An explicit dpr keeps SnapDOM from using window.devicePixelRatio.
@@ -1440,6 +1570,7 @@ function createSnapdomCapture(
         dpr,
         scale: 1,
         embedFonts: true,
+        ...(background !== undefined && { backgroundColor: background }),
         ...(options.useProxy !== undefined && { useProxy: options.useProxy }),
       })) as SnapdomOutput
       let image: ReturnType<typeof parseImage>

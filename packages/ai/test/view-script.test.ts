@@ -624,6 +624,7 @@ function mockSession(overrides: Partial<PreviewSession> = {}): PreviewSession {
         height: 200,
         skippedAssets: 0,
       },
+      dpr: 1,
     })),
     dispose: vi.fn(),
     ...overrides,
@@ -670,6 +671,7 @@ export async function run() {
           label: "after",
           width: 320,
           height: 200,
+          dpr: 1,
           skippedAssets: 0,
         },
         over: "CAPTURE_LIMIT",
@@ -800,6 +802,7 @@ export async function run() {
           width: 1,
           height: 1,
         },
+        dpr: 1,
       })),
     })
     const { run } = setup({ preview: { createSession: () => session } })
@@ -2088,6 +2091,7 @@ export async function run() {
     const reply = {
       ok: true as const,
       image: { ...valid("cap_2"), mediaType: "image/png" as const },
+      dpr: 1,
     }
     const session = mockSession({ capture: vi.fn(async () => reply) })
     const { run } = setup({ preview: { createSession: () => session } })

@@ -112,7 +112,8 @@ type SourceLocation = {
   }
 }
 
-type LayoutIssueKind = "overflow-x" | "clipped" | "zero-size" | "overlap"
+type LayoutIssueKind =
+  "overflow-x" | "clipped" | "spill" | "zero-size" | "overlap"
 
 type Rect = {
   readonly x: number
@@ -129,6 +130,8 @@ type LayoutIssue = {
   /** Names the element like a `query()` match. The preview root has none. */
   readonly instanceId?: string
   readonly rect: Rect
+  /** The element's text, whitespace collapsed, at most 80 characters. */
+  readonly text?: string
   readonly source?: SourceLocation
 }
 
@@ -217,6 +220,7 @@ type PreviewSession = {
   /**
    * Captures the whole view at its full content height, or with `target`
    * (an `instanceId` from `query()` or a CSS selector) one element's box.
+   * `dpr` is the device pixel ratio the capture used.
    */
   capture(opts?: {
     readonly target?: string
@@ -226,7 +230,12 @@ type PreviewSession = {
     readonly quality?: number
     readonly signal?: AbortSignal
   }): Promise<
-    { readonly ok: true; readonly image: CapturedImage } | PreviewFailure
+    | {
+        readonly ok: true
+        readonly image: CapturedImage
+        readonly dpr: number
+      }
+    | PreviewFailure
   >
 
   dispose(): Promise<void> | void
@@ -1234,6 +1243,7 @@ function createTs0ViewScriptTools({
           ...(label && { label }),
           width,
           height,
+          dpr: reply.dpr,
           ...(skippedAssets !== undefined && { skippedAssets }),
         }
       }
