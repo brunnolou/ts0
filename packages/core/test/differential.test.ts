@@ -141,6 +141,7 @@ describe("differential oracle parity against native JS", () => {
           copy: Array.from(a),
           mapped: Array.from(a, (x, i) => [x, i]),
           range: Array.from({ length: n }, (_, i) => i * 2),
+          twoArgs: Array.from(a, (_, i, rest) => rest === undefined),
           holes: Array.from({ length: 2, 0: "a" }, (x) => x ?? "-"),
           none: Array.from({}),
         }

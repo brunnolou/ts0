@@ -502,12 +502,20 @@ function safeUrl(options: SafeUrlOptions = {}): BuiltinPropSchema<string> {
 }
 
 // A fixed host message replaces the generic one when the schema rejects a
-// value, so the message never carries the rejected value or host state.
+// value, so the message never carries the rejected value or host state. It
+// wraps a value schema: optional goes outside, and handlers keep their own.
 function custom<Inner extends PropSchema>(
   inner: Inner,
   message: string
 ): BuiltinPropSchema<InferProp<Inner>, InferInput<Inner>> {
   requireSchema(inner)
+  const kind = rules.get(inner)?.kind
+  if (kind === "optional" || kind === "action" || kind === "command") {
+    fail(
+      "INVALID_CATALOG_INPUT",
+      "prop.custom cannot wrap an optional, action or command schema."
+    )
+  }
   if (
     typeof message !== "string" ||
     message.length === 0 ||
@@ -639,7 +647,11 @@ function describeProp(schema: PropSchema): PropInfo {
   // Only an outer optional wrapper allows an omitted prop.
   const optional = rule?.kind === "optional"
   let nullable = false
-  while (rule?.kind === "optional" || rule?.kind === "nullable") {
+  while (
+    rule?.kind === "optional" ||
+    rule?.kind === "nullable" ||
+    rule?.kind === "custom"
+  ) {
     nullable ||= rule.kind === "nullable"
     rule = rules.get(rule.inner)
   }

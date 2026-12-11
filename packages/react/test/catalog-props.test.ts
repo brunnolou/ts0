@@ -200,13 +200,35 @@ describe("catalog.propsOf", () => {
       '<rect>: invalid value for prop "x": Expected a number.'
     )
     expect(check({ fill: "red", x: 4 })).not.toThrow()
-    expect(catalog.propsOf("rect")?.fill).toEqual({
-      kind: "custom",
-      optional: true,
-      nullable: false,
+    expect(catalog.propsOf("rect")).toEqual({
+      fill: { kind: "custom", optional: true, nullable: false },
+      x: { kind: "number", optional: true, nullable: false },
+    })
+    const mode = prop.custom(
+      prop.nullable(prop.enum(["a", "b"])),
+      "Expected a or b."
+    )
+    expect(
+      defineCatalog({ components: { Card: { props: { mode } } } }).propsOf(
+        "Card"
+      )?.mode
+    ).toEqual({
+      kind: "enum",
+      values: ["a", "b"],
+      optional: false,
+      nullable: true,
     })
     expect(() => prop.custom((value: unknown) => value, "")).toThrow(
       "A custom prop message must have 1 to 200 characters."
     )
+    for (const inner of [
+      prop.optional(prop.number()),
+      prop.action(),
+      prop.command(["save"]),
+    ]) {
+      expect(() => prop.custom(inner, "Expected a value.")).toThrow(
+        "prop.custom cannot wrap an optional, action or command schema."
+      )
+    }
   })
 })
