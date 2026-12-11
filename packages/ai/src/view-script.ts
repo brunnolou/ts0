@@ -1420,7 +1420,7 @@ function createTs0ViewAuthoringTools({
   }
 
   const instructions = [
-    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for one selected element or one exact span. Use ${scriptToolName} for multi-element refactors, ${hasPreview ? "layout audits with fix loops, viewport and interaction checks, screenshots, " : ""}and any change that needs several dependent steps.`,
+    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for one change to code that already exists. Use ${scriptToolName} when a change adds a declaration and uses it, such as a new component and its first usage, so both land in one commit; when it touches several elements; when its edits depend on each other${hasPreview ? "; and for every layout change, so you check it in the preview before it is saved" : ""}.`,
     direct.instructions,
     viewScriptSchema({
       module: options.catalog.module,

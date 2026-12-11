@@ -1709,7 +1709,13 @@ describe("createTs0ViewAuthoringTools", () => {
     ])
     expect(instructions).toContain("Use write_view to generate a whole view")
     expect(instructions).toContain("edit_story_element")
-    expect(instructions).toContain("Use script_story for multi-element")
+    expect(instructions).toContain(
+      "Use script_story when a change adds a declaration and uses it"
+    )
+    expect(instructions).toContain("for every layout change")
+    expect(instructions).toContain(
+      "auditLayout(), then do the same at width 1280"
+    )
     expect(instructions).toContain("ts0:preview")
     expect(
       await execute("edit_story_element", {
