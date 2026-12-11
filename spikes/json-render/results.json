@@ -1,6 +1,6 @@
 {
   "slug": "json-render",
-  "measuredAt": "2026-12-09",
+  "measuredAt": "2026-12-11",
   "environment": {
     "os": "Darwin 27.2.0",
     "cpu": "Apple M4 Pro (arm64)",
@@ -22,7 +22,7 @@
     "zod (A2UI)": "3.25.76",
     "esbuild": "0.28.2"
   },
-  "inputsSha256": "3480d57ea91d0b61f77ba5c1a9e79c4a5a9f5d82f90428a2bdbb7f150adc8abf",
+  "inputsSha256": "c8da5699e9d90f913d85f828c007447c763393fa61515cacabeeb0da2d3bb831",
   "metrics": [
     {
       "id": "bundle-gzip",
@@ -34,7 +34,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 47928
+          "value": 48731
         },
         {
           "subject": "alternative",
@@ -58,7 +58,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 158493
+          "value": 160849
         },
         {
           "subject": "alternative",
@@ -106,15 +106,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 62.33,
-          "p95": 95.67,
+          "value": 60.83,
+          "p95": 88.54,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 7.33,
-          "p95": 10.79,
+          "value": 6.88,
+          "p95": 9.79,
           "samples": 2000
         }
       ]
@@ -129,15 +129,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 64.83,
-          "p95": 95.92,
+          "value": 62.67,
+          "p95": 75.58,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 25.08,
-          "p95": 38,
+          "value": 24.71,
+          "p95": 29.79,
           "samples": 2000
         }
       ]
@@ -176,22 +176,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 85,
-          "p95": 155,
+          "value": 80,
+          "p95": 130,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 40,
-          "p95": 80,
+          "p95": 70,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 165,
-          "p95": 295,
+          "value": 160,
+          "p95": 270,
           "samples": 240
         }
       ]
@@ -206,22 +206,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 90,
-          "p95": 205,
+          "value": 85,
+          "p95": 140,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 35,
-          "p95": 80,
+          "p95": 65,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
-          "value": 110,
-          "p95": 210,
+          "value": 100,
+          "p95": 160,
           "samples": 240
         }
       ]
@@ -265,7 +265,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1362
+          "value": 1366
         },
         {
           "subject": "alternative",
@@ -318,7 +318,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1350
+          "value": 1354
         },
         {
           "subject": "alternative",

@@ -10,7 +10,7 @@ import type {
 } from "../src/ast.js"
 import { createBudget, type Budget } from "../src/budget.js"
 import { resolveLimits, Ts0Error, type Limits } from "../src/errors.js"
-import { callMethod } from "../src/intrinsics.js"
+import { callBuiltin, callMethod } from "../src/intrinsics.js"
 import {
   isVMArray,
   isVMClosure,
@@ -494,6 +494,17 @@ describe("intrinsics", () => {
     expect(callMethod("7", "padStart", [3, "0"], b, noInvoke)).toBe("007")
     const parts = callMethod("a,b,,c", "split", [","], b, noInvoke) as VMArray
     expect(toJS(parts)).toEqual(["a", "b", "", "c"])
+  })
+
+  it("bounds Array.from by memory before reading elements", () => {
+    const b = budgetOf({ maxMemory: 1000 })
+    const huge = makeRecord([["length", 2 ** 40]], b)
+    expect(codeOf(() => callBuiltin("Array.from", [huge], b, noInvoke))).toBe(
+      "MEMORY_LIMIT"
+    )
+    expect(codeOf(() => callBuiltin("Array.from", ["ab"], b, noInvoke))).toBe(
+      "TYPE_ERROR"
+    )
   })
 
   it("rejects non-allowlisted methods", () => {

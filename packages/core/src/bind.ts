@@ -46,7 +46,7 @@ const NAMESPACES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     "Number",
     new Set(["isFinite", "isNaN", "isInteger", "parseFloat", "parseInt"]),
   ],
-  ["Array", new Set(["isArray"])],
+  ["Array", new Set(["isArray", "from"])],
   ["Object", new Set(["keys", "values", "entries", "fromEntries", "hasOwn"])],
 ])
 
