@@ -18,7 +18,10 @@ Install with `pnpm add @ts0/dom @ts0/core` to compile and run a scoped guest.
 `scope.attach(ref, node, grant)` requires a grant. Supply `{}` to deny every
 capability, `{ read: true }` to enable measurement and resize observation, or
 the exported `FULL_SLOT_GRANT` for all four capabilities. Omitted flags are
-denied. Grant flags must be booleans. Unknown flags are rejected.
+denied. Grant flags must be booleans. Unknown flags are rejected. Give each
+writable slot an exclusive node. Two live writers on the same node can clear
+fields the other writer still uses. Release the old lease before transferring
+the node.
 
 A turn that emits effects must list their intent kinds in
 `TurnInput.allowedIntents`. Omitting the list denies every effect. A turn with
@@ -144,6 +147,34 @@ for flushed operations. Trace callback errors go to `onDriverError` with phase
 Pass `onAnnounce` to `createBrowserDriver` to send announcements to your own
 live region. The browser driver creates its built-in region when the callback
 is omitted.
+
+## Event projection
+
+`normalizeDomEvent(raw, { boundNode })` projects `type`, `isSelf` and
+`cancelable`. Keyboard events can supply `key`. Pointer events can supply
+`button`, `clientX` and `clientY`. Both can supply `shiftKey`, `ctrlKey`,
+`metaKey` and `altKey`. For targets outside the bound node, these payload
+fields are empty, zero or false. Descendant events can carry their payload,
+and `isSelf` is true only on an exact target match.
+
+For `input` and `change`, a bound input, textarea or select supplies its
+value on a self event. A host supplying a headless snapshot can bind
+`selfRef` and opt in to forwarding `raw.value` with `allowValue: true`.
+
+Pass the projection as `TurnInput.event`. A cancelable `user-event` whose
+target is not self requires `allowDelegatedCancellation: true` to admit the
+turn. Use it for a delegated shortcut only after checking that its target is
+guest-owned. Keep host-only descendants out of the forwarding path when a
+region mixes host and guest controls.
+
+## Resize observation
+
+`scope.observeResize(ref, onResize)` reports sanitized geometry for a
+read-granted slot and returns a cleanup function. Geometry reports do not
+identify the cause. If the callback triggers a turn that can change the
+observed size, guest layout changes can feed back into the next browser
+frame. The host must settle or gate the response. Observe a host-sized
+container or coalesce reports and enforce a limit on resize-driven turns.
 
 ## Headless history and replay
 

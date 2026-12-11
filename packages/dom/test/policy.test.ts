@@ -284,26 +284,57 @@ describe("@ts0/dom policy validation", () => {
     expectDomError(() => validateView(withGetter, policy), "INVALID_VIEW")
   })
 
+  it("bounds and escapes names in view messages and preserves the structured path", () => {
+    const policy: DomPolicy<Data, Data> = {
+      slots: { root: {} },
+      validateState: (value) => value as Data,
+      validateEffect: (value) => value as Data,
+    }
+    const name = "label\n\r\x85\u2028\u2029" + "x".repeat(200)
+    for (const view of [
+      { [name]: {} },
+      { root: { attrs: { [name]: true } } },
+      { root: { vars: { [name]: 1 } } },
+    ]) {
+      const error = expectDomError(
+        () => validateView(view, policy),
+        "INVALID_PATCH"
+      )
+      expect(error.message).toContain("…")
+      expect(error.message).not.toContain("x".repeat(64))
+      expect(error.message).not.toMatch(/[\n\r\x85\u2028\u2029]/)
+      expect(error.path?.at(-1)).toBe(name)
+    }
+  })
+
   it("normalizes events per type, derives isSelf strictly, and protects non-input values", () => {
     const divNode = { tagName: "DIV", value: "secret" }
     const inputNode = { tagName: "INPUT", value: "typed query" }
 
-    // Absent target does NOT claim isSelf=true; key/clientX/value gated by event kind
-    const keyEv = normalizeDomEvent(
-      {
-        type: "keydown",
-        key: "ArrowDown",
-        shiftKey: true,
-        clientX: 999,
-        value: "leak",
-        cancelable: true,
-      },
-      { boundNode: divNode }
-    )
-    expect(keyEv).toEqual({
+    const child = {}
+    const region = {
+      ...divNode,
+      contains: (target: unknown) => target === child,
+    }
+    const keyEvent = {
       type: "keydown",
       key: "ArrowDown",
       shiftKey: true,
+      ctrlKey: true,
+      metaKey: true,
+      altKey: true,
+      clientX: 999,
+      cancelable: true,
+    }
+    const pointerEvent = {
+      ...keyEvent,
+      type: "pointerdown",
+      button: 1,
+      clientY: 23,
+    }
+    const blankPayload = {
+      key: "",
+      shiftKey: false,
       ctrlKey: false,
       metaKey: false,
       altKey: false,
@@ -313,6 +344,40 @@ describe("@ts0/dom policy validation", () => {
       value: "",
       isSelf: false,
       cancelable: true,
+    }
+    expect(normalizeDomEvent(keyEvent, { boundNode: region })).toEqual({
+      ...blankPayload,
+      type: "keydown",
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, target: inputNode },
+        { boundNode: region }
+      )
+    ).toEqual({
+      ...blankPayload,
+      type: "pointerdown",
+    })
+    expect(
+      normalizeDomEvent({ ...keyEvent, target: child }, { boundNode: region })
+    ).toMatchObject({
+      key: "ArrowDown",
+      shiftKey: true,
+      clientX: 0,
+      isSelf: false,
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, target: child },
+        { boundNode: region }
+      )
+    ).toMatchObject({
+      key: "",
+      button: 1,
+      clientX: 999,
+      clientY: 23,
+      ctrlKey: true,
+      isSelf: false,
     })
 
     // Self match from target === boundNode, and value read from bound INPUT only on input/change

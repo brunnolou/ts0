@@ -1,4 +1,9 @@
-import { allowedValues, assertSafeRecord, validateView } from "./policy.js"
+import {
+  allowedValues,
+  assertSafeRecord,
+  quotedName,
+  validateView,
+} from "./policy.js"
 import {
   DomError,
   validateBudget,
@@ -383,7 +388,7 @@ function createDomScope<Node, S extends Data, E extends Data>(
       }
       if (
         activeInput.kind === "user-event" &&
-        activeInput.cancelable === true
+        activeInput.event?.cancelable === true
       ) {
         stagedPrevented = true
       }
@@ -426,6 +431,18 @@ function createDomScope<Node, S extends Data, E extends Data>(
         "INVALID_INPUT",
         'TurnInput.kind must be "init", "user-event", "resize", or "async-result".',
         { phase: "input", path: ["kind"] }
+      )
+    }
+    if (
+      input.kind === "user-event" &&
+      input.event?.cancelable === true &&
+      input.event.isSelf !== true &&
+      input.allowDelegatedCancellation !== true
+    ) {
+      throw new DomError(
+        "INVALID_INPUT",
+        "Cancelable delegated turns require allowDelegatedCancellation.",
+        { phase: "input", path: ["event"] }
       )
     }
     const suppliedIntents = input.allowedIntents
@@ -523,7 +540,7 @@ function createDomScope<Node, S extends Data, E extends Data>(
         if (!allowedIntents.has(kind)) {
           throw new DomError(
             "INTENT_DENIED",
-            `Intent "${kind}" is not permitted for turn "${input.kind}". Allowed intents are ${allowedValues(allowedIntents)}.`,
+            `Intent ${quotedName(kind)} is not permitted for turn "${input.kind}". Allowed intents are ${allowedValues(allowedIntents)}.`,
             { phase: "step", path: ["effects", i] }
           )
         }

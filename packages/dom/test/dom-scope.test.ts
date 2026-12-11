@@ -358,6 +358,13 @@ function makeBoardPolicy(
   }
 }
 
+function keyEvent(cancelable: boolean, targetRef = "root") {
+  return normalizeDomEvent(
+    { type: "keydown", key: "Enter", cancelable, targetRef },
+    { selfRef: "root" }
+  )
+}
+
 function expectDomError(fn: () => unknown, code: DomError["code"]): DomError {
   try {
     fn()
@@ -722,7 +729,7 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
           {
             kind: "user-event",
             allowedIntents: ["search"],
-            cancelable: true,
+            event: keyEvent(true),
             onPreventDefault: () => {
               throw new Error("should not preventDefault on denied intent")
             },
@@ -758,7 +765,7 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
           {
             kind: "user-event",
             allowedIntents: [],
-            cancelable: true,
+            event: keyEvent(true),
             onPreventDefault: () => {
               preventCount += 1
             },
@@ -908,7 +915,7 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
       {
         kind: "user-event",
         allowedIntents: [],
-        cancelable: true,
+        event: keyEvent(true),
         onPreventDefault: () => {
           order.push("prevented")
         },
@@ -933,7 +940,7 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
       {
         kind: "user-event",
         allowedIntents: [],
-        cancelable: false,
+        event: keyEvent(false),
         onPreventDefault: () => {
           blockedCount += 1
         },
@@ -946,6 +953,60 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
     )
     expect(revNonCancelable.prevented).toBe(false)
     expect(blockedCount).toBe(0)
+  })
+
+  it("requires the host to opt in to cancelable delegated turns", () => {
+    const scope = createDomScope(createHeadlessDriver(), makeBoardPolicy())
+    let calls = 0
+    const input = {
+      kind: "user-event" as const,
+      event: keyEvent(true, "descendant"),
+      onPreventDefault: () => {
+        calls++
+      },
+    }
+    const step = () => {
+      calls++
+      scope.imports.preventDefault()
+      return { state: 1, effects: [] }
+    }
+    expectDomError(() => scope.run(input, step, () => ({})), "INVALID_INPUT")
+    expect(calls).toBe(0)
+    expect(scope.currentRevision()).toBeNull()
+    expect(
+      scope.run(
+        { ...input, allowDelegatedCancellation: true },
+        step,
+        () => ({})
+      ).prevented
+    ).toBe(true)
+    expect(calls).toBe(2)
+    expect(
+      scope.run(
+        { ...input, event: keyEvent(false, "descendant") },
+        step,
+        () => ({})
+      ).prevented
+    ).toBe(false)
+    expect(calls).toBe(3)
+  })
+
+  it("bounds and escapes denied intent names while retaining the effect path", () => {
+    const scope = createDomScope(createHeadlessDriver(), makeBoardPolicy())
+    const name = "intent\n\u2028" + "x".repeat(200)
+    const error = expectDomError(
+      () =>
+        scope.run(
+          { kind: "user-event" },
+          () => ({ state: 1, effects: [{ type: name }] }),
+          () => ({})
+        ),
+      "INTENT_DENIED"
+    )
+    expect(error.message).toContain("…")
+    expect(error.message).not.toContain("x".repeat(64))
+    expect(error.message).not.toMatch(/[\n\u2028]/)
+    expect(error.path).toEqual(["effects", 0])
   })
 
   it("reconciles back to last clean view and reports onDriverError when driver throws during flush", () => {
@@ -1201,7 +1262,7 @@ describe("@ts0/dom DomScope release gates & @ts0/core integration", () => {
         {
           kind: "user-event",
           allowedIntents: [],
-          cancelable: downEv.cancelable,
+          event: downEv,
           onPreventDefault: () => {
             preventCount += 1
           },
