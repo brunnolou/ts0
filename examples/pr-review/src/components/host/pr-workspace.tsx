@@ -210,6 +210,10 @@ function PrWorkspace() {
       view={snapshot.view.view}
       components={snapshot.view.components}
       data={data}
+      // A discarded draft remounts the same compiled view, not a new revision.
+      defaultState={
+        guestState?.view === snapshot.view ? guestState.state : undefined
+      }
       onCommand={store.onCommand}
       onStateChange={(state) => {
         store.onStateChange()
