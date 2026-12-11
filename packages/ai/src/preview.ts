@@ -93,6 +93,25 @@ type Mounted = {
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="tab"]'
 const CLIPPING = new Set(["hidden", "clip"])
+// Replaced elements and an SVG root: one box each, even when inline.
+const REPLACED = "img, svg, video, canvas, iframe"
+// The style keys of each horizontal side, and its outward direction.
+const SIDES = [
+  {
+    name: "left",
+    sign: -1,
+    padding: "paddingLeft",
+    border: "borderLeftWidth",
+    margin: "marginLeft",
+  },
+  {
+    name: "right",
+    sign: 1,
+    padding: "paddingRight",
+    border: "borderRightWidth",
+    margin: "marginRight",
+  },
+] as const
 const SETTLE_FONTS_MS = 150
 // Outlasts the lull of 2 to 3 frames before a JS chart animation's first tick.
 const SETTLE_QUIET_MS = 100
@@ -110,6 +129,11 @@ const MAX_ISSUE_TEXT = 80
 const MAX_AUDIT_NODES = 2_000
 const SVG = "http://www.w3.org/2000/svg"
 const BLANK = "<!doctype html><html><head></head><body></body></html>"
+
+// A CSS length in px, or 0.
+function px(value: string) {
+  return parseFloat(value) || 0
+}
 
 function failure(code: string, message: string) {
   return { ok: false as const, error: { code, message } }
@@ -968,50 +992,115 @@ function createSession({
       }
     }
 
-    // The nearest block box that lays out `target` itself: it or an HTML
-    // ancestor whose display is not inline or contents. An SVG subtree counts
-    // as one box inside its HTML parent.
-    function blockOf(target: Element) {
+    // A block box that can hold padding. An SVG subtree counts as one box.
+    function isBlock(target: Element) {
+      const { display } = styleOf(target)
+      return (
+        target.namespaceURI !== SVG &&
+        display !== "inline" &&
+        display !== "contents"
+      )
+    }
+    function outOfFlow(target: Element) {
+      const { position, float } = styleOf(target)
+      return position === "absolute" || position === "fixed" || float !== "none"
+    }
+    // The nearest block from `from` up with padding on this side. None when a
+    // box on the way, that block included, clips or scrolls, or a box below it
+    // is out of flow or has a negative margin on this side.
+    function paddedOf(
+      from: Element,
+      { padding, margin }: (typeof SIDES)[number]
+    ) {
       for (
-        let current: Element | null = target;
+        let current: Element | null = from;
         current && current !== element;
         current = current.parentElement
       ) {
-        const display = styleOf(current).display
-        if (
-          current.namespaceURI !== SVG &&
-          display !== "inline" &&
-          display !== "contents"
-        ) {
+        const style = styleOf(current)
+        if (style.overflowX !== "visible") {
+          return undefined
+        }
+        if (isBlock(current) && px(style[padding]) > 0) {
           return current
+        }
+        if (outOfFlow(current) || px(style[margin]) < 0) {
+          return undefined
         }
       }
       return undefined
     }
 
-    // spill: text that runs more than 2px past either side of its nearest
-    // block box, with nothing between them clipping or scrolling it. Content
-    // that overflow-x or clipped reports is not checked again.
+    // spill: text or an in-flow box that reaches more than 2px into the
+    // padding of its nearest ancestor with padding on that side, checked
+    // horizontally. A box's text and descendants do not repeat its report, and
+    // content that overflow-x or clipped reports is not checked again.
+    const reported = { left: new Set<Element>(), right: new Set<Element>() }
+    function spill(
+      owner: Element,
+      from: Element,
+      extent: { left: number; right: number },
+      what: string
+    ) {
+      for (const side of SIDES) {
+        const { name, sign, padding, border, margin } = side
+        const container =
+          px(styleOf(owner)[margin]) < 0 ? undefined : paddedOf(from, side)
+        if (!container) {
+          continue
+        }
+        const box = boxes.get(container)!
+        const style = styleOf(container)
+        const edge = box[name] - sign * (px(style[border]) + px(style[padding]))
+        const into = sign * (extent[name] - edge)
+        let repeated = false
+        for (
+          let current: Element | null = owner;
+          current && current !== container;
+          current = current.parentElement
+        ) {
+          repeated ||= reported[name].has(current)
+        }
+        if (into <= 2 || repeated) {
+          continue
+        }
+        if (full()) {
+          return
+        }
+        reported[name].add(owner)
+        const past =
+          sign * (extent[name] - box[name]) > 2 ? " and past its border" : ""
+        report(
+          "spill",
+          "warning",
+          owner,
+          `${what} runs ${Math.round(into)}px into the ${name} padding of its <${container.tagName.toLowerCase()}>${past}.`
+        )
+      }
+    }
     const range = element.ownerDocument.createRange()
-    const spilled = new Set<Element>()
     for (const target of shown) {
       if (full()) {
         return { issues, truncated }
       }
-      const block = hasText(target) ? blockOf(target) : undefined
-      if (!block || spilled.has(block)) {
-        continue
-      }
-      const chain = [target, ...ancestors(target)]
+      const parent = target.parentElement!
       if (
-        chain.some((parent) => overflowing.has(parent) || clipped.has(parent))
+        parent.namespaceURI === SVG ||
+        outOfFlow(target) ||
+        [target, ...ancestors(target)].some(
+          (current) => overflowing.has(current) || clipped.has(current)
+        )
       ) {
         continue
+      }
+      const tag = `<${target.tagName.toLowerCase()}>`
+      if (isBlock(target) || target.matches(REPLACED)) {
+        spill(target, parent, boxes.get(target)!, tag)
       }
       let left = Infinity
       let right = -Infinity
       for (const child of Array.from(target.childNodes)) {
-        if (child.nodeType !== 3) {
+        if (child.nodeType !== 3 || (child.nodeValue ?? "").trim() === "") {
           continue
         }
         range.selectNodeContents(child)
@@ -1022,26 +1111,8 @@ function createSession({
           }
         }
       }
-      // Past the block's padding box, inside its borders.
-      const box = boxes.get(block)!
-      const style = styleOf(block)
-      const over = Math.max(
-        right - box.right + (parseFloat(style.borderRightWidth) || 0),
-        box.left + (parseFloat(style.borderLeftWidth) || 0) - left
-      )
-      if (
-        over > 2 &&
-        chain
-          .slice(0, chain.indexOf(block) + 1)
-          .every((parent) => styleOf(parent).overflowX === "visible")
-      ) {
-        spilled.add(block)
-        report(
-          "spill",
-          "warning",
-          target,
-          `<${target.tagName.toLowerCase()}> text runs ${Math.round(over)}px past its <${block.tagName.toLowerCase()}> box.`
-        )
+      if (left < right) {
+        spill(target, target, { left, right }, `${tag} text`)
       }
     }
 
