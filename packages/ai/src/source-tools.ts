@@ -9,7 +9,7 @@ import {
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
 import type { CallMetrics } from "@ts0/core"
 import type { Catalog } from "@ts0/react"
-import { admitRefusal, computeStyles, utf8Length } from "./view-refusal.js"
+import { admitRefusal, computeStyles } from "./view-refusal.js"
 import type { ViewRefusal, ViewStyles } from "./view-refusal.js"
 
 type ElementAction =
@@ -614,15 +614,19 @@ function toolFailure(code: string, message: string) {
   return { ok: false as const, error: { code, message } }
 }
 
-function componentList(catalog: Catalog, notes: readonly string[]) {
+// Every catalog component, or those whose names start with `prefix`.
+function componentList(
+  catalog: Catalog,
+  notes: readonly string[],
+  prefix = ""
+) {
   return {
     ok: true as const,
     module: catalog.module,
     components: Object.fromEntries(
-      Object.keys(catalog.imports).map((name) => [
-        name,
-        catalog.componentOf(name),
-      ])
+      Object.keys(catalog.imports)
+        .filter((name) => name.startsWith(prefix))
+        .map((name) => [name, catalog.componentOf(name)])
     ),
     notes,
   }
@@ -718,7 +722,6 @@ export {
   replaceSourceSpan,
   sourceLines,
   toolFailure,
-  utf8Length,
 }
 export type {
   ElementEdit,

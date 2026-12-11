@@ -1,13 +1,8 @@
 import { Ts0Error } from "@ts0/core"
 import type { Arg, Data, SourceSpan } from "@ts0/core"
-import { z } from "zod"
 import type { Tool } from "ai"
-
-const runInput = z.strictObject({
-  source: z.string(),
-  exportName: z.string().min(1).optional(),
-  args: z.array(z.unknown()).optional(),
-})
+import type { z } from "zod"
+import { resultLimit, runInput } from "./view-script-schema.js"
 
 type RunInput = z.infer<typeof runInput>
 type RunOutput<Budget> =
@@ -52,13 +47,6 @@ function entryExport(exports: readonly string[], requested = "default") {
   return requested === "default" && exports.length === 1
     ? exports[0]!
     : requested
-}
-
-function resultLimit(limit = 64 * 1024) {
-  if (!Number.isSafeInteger(limit) || limit < 1) {
-    throw new RangeError("maxResultBytes must be a positive safe integer.")
-  }
-  return limit
 }
 
 function runFailure(code: string, message: string, span?: SourceSpan) {
