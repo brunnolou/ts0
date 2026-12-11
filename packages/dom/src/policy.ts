@@ -718,8 +718,10 @@ function finiteNumberOrZero(v: unknown): number {
 
 /**
  * Projects a raw browser or headless event into a plain, frozen `DomEvent`.
- * Projects keyboard and pointer payloads only inside the binding when supplied.
- * Derives `isSelf` from target equality and reads bound form values only for self events.
+ * A supplied `boundNode` gates keyboard and pointer payloads to its subtree.
+ * Without one, the payload follows the event type and `selfRef` only sets
+ * `isSelf`, because a headless or unbound event has no ownership edge to test.
+ * Reads a bound form value only for a self event.
  */
 function normalizeDomEvent(
   raw: {
@@ -773,8 +775,9 @@ function normalizeDomEvent(
     bound != null
       ? raw.target === bound
       : context?.selfRef !== undefined && raw.targetRef === context.selfRef
-  let inScope =
-    isSelf || (bound === undefined && context?.selfRef === undefined)
+  // Only a supplied bound node establishes ownership. Headless and unbound
+  // projections keep the payload their event type carries.
+  let inScope = bound == null || isSelf
   if (!inScope && bound?.contains !== undefined && raw.target != null) {
     try {
       inScope = bound.contains(raw.target) === true

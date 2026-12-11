@@ -402,6 +402,37 @@ describe("@ts0/dom policy validation", () => {
         { selfRef: "search", allowValue: true }
       )
     ).toMatchObject({ isSelf: true, value: "hello" })
+
+    // A headless delegation keeps its payload: selfRef only decides isSelf.
+    expect(
+      normalizeDomEvent(
+        { ...keyEvent, targetRef: "card:t2" },
+        {
+          selfRef: "card:t1",
+        }
+      )
+    ).toMatchObject({
+      key: "ArrowDown",
+      ctrlKey: true,
+      metaKey: true,
+      altKey: true,
+      isSelf: false,
+    })
+    expect(
+      normalizeDomEvent(
+        { ...pointerEvent, targetRef: "card:t2" },
+        {
+          selfRef: "card:t1",
+        }
+      )
+    ).toMatchObject({
+      button: 1,
+      clientX: 999,
+      clientY: 23,
+      isSelf: false,
+    })
+    // An unbound projection keeps the payload its event type carries.
+    expect(normalizeDomEvent(keyEvent).key).toBe("ArrowDown")
   })
 
   it("enforces CSS variable bounds after integer rounding and when schema min/max are fractional", () => {
