@@ -18,7 +18,12 @@ import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
 import { carryInspections, fileElements } from "./story-elements"
-import { applyElementEdit, applySourceEdits, sourceLines } from "@ts0/ai/react"
+import {
+  applyElementEdit,
+  applySourceEdits,
+  editErrorMessage,
+  sourceLines,
+} from "@ts0/ai/react"
 import type { ElementEdit, SourceEdit } from "@ts0/ai/react"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
@@ -549,6 +554,29 @@ async function createStory(
         )
   }
 
+  // An assistant edit points an unknown name it introduced at the edit.
+  async function prepareEdit(
+    before: string,
+    after: string,
+    module: string | undefined,
+    edit: StoryEdit
+  ) {
+    const prepared = await prepareFile(after, module, edit)
+    return prepared.ok
+      ? prepared
+      : {
+          ...prepared,
+          error: {
+            ...prepared.error,
+            message: editErrorMessage(prepared.error, {
+              module,
+              before,
+              after,
+            }),
+          },
+        }
+  }
+
   function stale(requireFull = false) {
     return (
       seen === undefined ||
@@ -610,7 +638,7 @@ async function createStory(
             sourceLines(source).length,
           ...(updated && { line: updated.line, endLine: updated.endLine }),
         }
-        return prepareFile(applied.edit.source, module, {
+        return prepareEdit(source, applied.edit.source, module, {
           assistant: { ...assistant, elementFeedback },
           direct: { module, edit: applied.edit },
         })
@@ -623,7 +651,7 @@ async function createStory(
     }
     const next = applySourceEdits(source, change.edits)
     return next.ok
-      ? prepareFile(next.source, module, { assistant })
+      ? prepareEdit(source, next.source, module, { assistant })
       : storyFailure(next.code, next.message)
   }
 

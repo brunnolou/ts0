@@ -543,7 +543,7 @@ describe("edit_story", () => {
       error: {
         code: "UNKNOWN_IDENTIFIER",
         message:
-          "Unknown component <HeroLetters>. Declare it as a component or import it.",
+          "Unknown component <HeroLetters>. Declare it as a component or import it. Declare it in the same edit as its first use, or declare it first.",
       },
       retry,
     })
