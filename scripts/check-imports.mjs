@@ -155,10 +155,14 @@ const TS0_IMPORTS = {
 const ALLOWED_AI_IMPORTS = {
   "async.ts": new Set(["run-tool.ts"]),
   "index.ts": new Set(["run-tool.ts"]),
+  "layout-audit.ts": new Set(["view-refusal.ts", "view-script.ts"]),
   "preview.ts": new Set(["view-refusal.ts", "view-script.ts"]),
   "react.ts": new Set([
+    "layout-audit.ts",
     "selection-context.ts",
     "source-tools.ts",
+    "view-script-schema.ts",
+    "view-script.ts",
     "view-tool-schemas.ts",
   ]),
   "run-tool.ts": new Set(["view-script-schema.ts"]),
@@ -166,6 +170,7 @@ const ALLOWED_AI_IMPORTS = {
   "source-tools.ts": new Set(["view-refusal.ts"]),
   "view-refusal.ts": new Set(),
   "view-script.ts": new Set([
+    "layout-audit.ts",
     "react.ts",
     "run-tool.ts",
     "source-tools.ts",
@@ -179,12 +184,17 @@ const ALLOWED_AI_IMPORTS = {
 
 // Local imports a file may use only for types.
 const TYPE_ONLY_LAYER_IMPORTS = {
-  "@ts0/ai": { "preview.ts": new Set(["view-script.ts"]) },
+  "@ts0/ai": {
+    "layout-audit.ts": new Set(["view-refusal.ts", "view-script.ts"]),
+    "preview.ts": new Set(["view-script.ts"]),
+    "react.ts": new Set(["view-script-schema.ts", "view-script.ts"]),
+  },
 }
 
 const AI_EXTERNALS = {
   "async.ts": { "@ts0/core/async": "runtime", ai: "runtime" },
   "index.ts": { "@ts0/core": "runtime", ai: "runtime" },
+  "layout-audit.ts": { "@ts0/core": "type", "@ts0/react": "type" },
   "preview.ts": {
     "@ts0/core": "type",
     "@ts0/react": "runtime",

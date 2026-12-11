@@ -156,7 +156,10 @@
       "    readonly maxCapturePixels?: number;",
       "    readonly defaultViewport?: ViewportSize;",
       "    readonly nodeAttribute?: `data-${string}`;",
+      "    readonly minFontSize?: number;",
+      "    readonly wrap?: (view: ReactNode, doc: Document) => ReactNode;",
       "};",
+      "ReactNode = react.ReactNode",
       "ReactRegistry = @ts0/react.ReactRegistry"
     ],
     "InteractAction": [
@@ -196,7 +199,7 @@
     ],
     "LayoutIssueKind": [
       "type",
-      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\";"
+      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\" | \"small-text\";"
     ],
     "PreviewAdapter": [
       "type",
@@ -269,6 +272,7 @@
       "        readonly dpr?: number;",
       "        readonly format?: \"webp\" | \"jpeg\" | \"png\";",
       "        readonly quality?: number;",
+      "        readonly maxBytes?: number;",
       "        readonly signal?: AbortSignal;",
       "    }): Promise<{",
       "        readonly ok: true;",
@@ -393,8 +397,12 @@
       "    readonly toolNames?: ViewToolNames;",
       "    readonly componentNotes?: readonly string[];",
       "    readonly guestReference?: string;",
+      "    readonly preview?: PreviewAdapter;",
+      "    readonly hasPreview?: boolean;",
+      "    readonly viewports?: readonly ViewportSize[];",
       "    readonly compileView?: (files: Omit<ViewSnapshot, \"revision\">) => {",
       "        readonly view: CompiledTsxView;",
+      "        readonly components?: ReactRegistry;",
       "        readonly styles?: ViewStyles;",
       "    };",
       "};",
@@ -402,7 +410,10 @@
       "Catalog = @ts0/react.Catalog",
       "CompiledTsxView = @ts0/react.CompiledTsxView",
       "Limits = @ts0/core.Limits",
-      "ViewStyles = @ts0/ai/preview.ViewStyles"
+      "PreviewAdapter = @ts0/ai/preview.PreviewAdapter",
+      "ReactRegistry = @ts0/react.ReactRegistry",
+      "ViewStyles = @ts0/ai/preview.ViewStyles",
+      "ViewportSize = @ts0/ai/preview.ViewportSize"
     ],
     "ViewCommitResult": [
       "type",
@@ -459,9 +470,9 @@
     ],
     "createTs0ViewTools": [
       "value",
-      "declare function createTs0ViewTools({ catalog, data, limits, document, toolNames, componentNotes, guestReference, compileView, }: Ts0ViewToolsOptions): {",
+      "declare function createTs0ViewTools({ catalog, data, limits, document, toolNames, componentNotes, preview, hasPreview, viewports, guestReference, compileView, }: Ts0ViewToolsOptions): {",
       "    tools: ToolSet;",
-      "    execute: (name: string, input: unknown, target?: ViewDocument | undefined, signal?: AbortSignal) => Promise<{",
+      "    execute: (name: string, input: unknown, target?: ViewDocument | undefined, targetPreview?: PreviewAdapter | undefined, signal?: AbortSignal) => Promise<{",
       "        ok: false;",
       "        error: {",
       "            code: string;",
@@ -471,7 +482,14 @@
       "        ok: true;",
       "        module: string;",
       "        components: {",
-      "            [k: string]: import(\"@ts0/react\").ComponentInfo | undefined;",
+      "            [k: string]: {",
+      "                readonly props: Readonly<Record<string, import(\"@ts0/react\").PropInfo>>;",
+      "                readonly within?: readonly string[];",
+      "                readonly children: {",
+      "                    readonly max?: number;",
+      "                    readonly allowed?: readonly string[];",
+      "                };",
+      "            } | undefined;",
       "        };",
       "        notes: readonly string[];",
       "    } | {",
@@ -501,13 +519,16 @@
       "        declarations: string[];",
       "        outline?: undefined;",
       "    } | {",
+      "        layout?: import(\"./view-script.js\").LayoutAudit[] | undefined;",
       "        ok: true;",
       "        budget: import(\"@ts0/core\").CallMetrics;",
       "    }>;",
       "    instructions: string;",
       "};",
       "CallMetrics = @ts0/core.CallMetrics",
-      "ComponentInfo = @ts0/react.ComponentInfo",
+      "LayoutAudit = @ts0/ai/view-script.LayoutAudit",
+      "PreviewAdapter = @ts0/ai/preview.PreviewAdapter",
+      "PropInfo = @ts0/react.PropInfo",
       "ToolSet = ai.ToolSet"
     ],
     "declarationAtLine": [
@@ -762,6 +783,22 @@
       "};",
       "Action = @ts0/react.Action"
     ],
+    "LayoutAudit": [
+      "type",
+      "type LayoutAudit = {",
+      "    readonly viewport: ViewportSize;",
+      "    readonly issues: readonly LayoutIssue[];",
+      "    readonly truncated?: true;",
+      "} | {",
+      "    readonly viewport: ViewportSize;",
+      "    readonly error: {",
+      "        readonly code: string;",
+      "        readonly message: string;",
+      "    };",
+      "};",
+      "LayoutIssue = @ts0/ai/preview.LayoutIssue",
+      "ViewportSize = @ts0/ai/preview.ViewportSize"
+    ],
     "LayoutIssue": [
       "type",
       "type LayoutIssue = {",
@@ -779,7 +816,7 @@
     ],
     "LayoutIssueKind": [
       "type",
-      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\";"
+      "type LayoutIssueKind = \"overflow-x\" | \"clipped\" | \"spill\" | \"zero-size\" | \"overlap\" | \"small-text\";"
     ],
     "ModelOutputLimits": [
       "type",
@@ -859,6 +896,7 @@
       "        readonly dpr?: number;",
       "        readonly format?: \"webp\" | \"jpeg\" | \"png\";",
       "        readonly quality?: number;",
+      "        readonly maxBytes?: number;",
       "        readonly signal?: AbortSignal;",
       "    }): Promise<{",
       "        readonly ok: true;",
@@ -977,6 +1015,22 @@
       "    readonly modules?: Readonly<Record<string, string>>;",
       "};"
     ],
+    "ViewLayoutInput": [
+      "type",
+      "type ViewLayoutInput = {",
+      "    readonly view: CompiledTsxView;",
+      "    readonly data?: Arg;",
+      "    readonly components?: ReactRegistry;",
+      "    readonly styles?: ViewStyles;",
+      "    readonly viewports?: readonly ViewportSize[];",
+      "    readonly signal?: AbortSignal;",
+      "};",
+      "Arg = @ts0/core.Arg",
+      "CompiledTsxView = @ts0/react.CompiledTsxView",
+      "ReactRegistry = @ts0/react.ReactRegistry",
+      "ViewStyles = @ts0/ai/preview.ViewStyles",
+      "ViewportSize = @ts0/ai/preview.ViewportSize"
+    ],
     "ViewRefusal": [
       "type",
       "type ViewRefusal = {",
@@ -1032,6 +1086,7 @@
       "    readonly undefined?: true;",
       "    readonly budget: TaskMetrics;",
       "    readonly committed: boolean;",
+      "    readonly layout?: readonly LayoutAudit[];",
       "    readonly captures?: readonly CapturedImage[];",
       "};",
       "CapturedImage = @ts0/ai/preview.CapturedImage",
@@ -1063,6 +1118,11 @@
       "value",
       "declare function admitCapturedImages(captures: unknown, limits?: CaptureLimits): CapturedImage[];",
       "CapturedImage = @ts0/ai/preview.CapturedImage"
+    ],
+    "auditViewLayout": [
+      "value",
+      "declare function auditViewLayout(preview: PreviewAdapter, { view, data, components, styles, viewports, signal }: ViewLayoutInput): Promise<LayoutAudit[]>;",
+      "PreviewAdapter = @ts0/ai/preview.PreviewAdapter"
     ],
     "createTs0ViewAuthoringTools": [
       "value",
@@ -1115,6 +1175,7 @@
       "        declarations: string[];",
       "        outline?: undefined;",
       "    } | {",
+      "        layout?: LayoutAudit[] | undefined;",
       "        ok: true;",
       "        budget: CallMetrics;",
       "    }> | Promise<ViewScriptOutput>;",
@@ -2079,8 +2140,14 @@
       "    readonly [catalogConfig]?: C;",
       "    readonly module: string;",
       "    readonly imports: Readonly<Record<string, string>>;",
-      "    componentOf(component: string): ComponentInfo | undefined;",
-      "    describe(): CatalogDescription;",
+      "    componentOf(component: string): {",
+      "        readonly props: Readonly<Record<string, PropInfo>>;",
+      "        readonly within?: readonly string[];",
+      "        readonly children: {",
+      "            readonly max?: number;",
+      "            readonly allowed?: readonly string[];",
+      "        };",
+      "    } | undefined;",
       "    propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined;",
       "    validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>;",
       "};"
@@ -2155,18 +2222,6 @@
       "    readonly limits?: TreeLimits;",
       "};"
     ],
-    "CatalogDescription": [
-      "type",
-      "type CatalogDescription = {",
-      "    readonly module: string;",
-      "    readonly components: Readonly<Record<string, ComponentInfo>>;",
-      "    readonly commands: Readonly<Record<string, {",
-      "        readonly description?: string;",
-      "        readonly payload?: Readonly<Record<string, PropInfo>>;",
-      "        readonly props: readonly string[];",
-      "    }>>;",
-      "};"
-    ],
     "CatalogError": [
       "value",
       "declare class CatalogError extends Error {",
@@ -2211,7 +2266,6 @@
     "CommandSpec": [
       "type",
       "type CommandSpec = {",
-      "    readonly description?: string;",
       "    readonly payload?: PropShape;",
       "};"
     ],
@@ -2233,21 +2287,9 @@
       "type",
       "type CompiledTsxView<C extends CatalogConfig = CatalogConfig> = StatelessTsxView<C> | StatefulTsxView<C>;"
     ],
-    "ComponentInfo": [
-      "type",
-      "type ComponentInfo = {",
-      "    readonly props: Readonly<Record<string, PropInfo>>;",
-      "    readonly within?: readonly string[];",
-      "    readonly children: {",
-      "        readonly max?: number;",
-      "        readonly allowed?: readonly string[];",
-      "    };",
-      "};"
-    ],
     "ComponentSchema": [
       "type",
       "type ComponentSchema = {",
-      "    readonly unlisted?: boolean;",
       "    readonly props?: PropShape;",
       "    readonly within?: readonly string[];",
       "    readonly children?: boolean | {",
@@ -2360,22 +2402,10 @@
       "    readonly optional: boolean;",
       "    readonly nullable: boolean;",
       "} & ({",
-      "    readonly kind: \"array\";",
-      "    readonly item: PropInfo;",
-      "} | {",
-      "    readonly kind: \"object\";",
-      "    readonly fields: Readonly<Record<string, PropInfo>>;",
-      "} | {",
-      "    readonly kind: \"action\";",
-      "    readonly value?: PropInfo;",
-      "} | {",
-      "    readonly kind: \"command\";",
-      "    readonly commands: readonly string[];",
-      "} | {",
       "    readonly kind: \"enum\";",
       "    readonly values: readonly string[];",
       "} | {",
-      "    readonly kind: \"string\" | \"number\" | \"boolean\" | \"safeUrl\" | \"custom\";",
+      "    readonly kind: \"string\" | \"number\" | \"boolean\" | \"safeUrl\" | \"array\" | \"object\" | \"action\" | \"command\" | \"custom\";",
       "});"
     ],
     "PropSchema": [

@@ -1,4 +1,5 @@
 import { compileTsxView, defineCatalog, prop } from "@ts0/react"
+import type { CompiledTsxView } from "@ts0/react"
 import { describe, expect, it, vi } from "vitest"
 import type { z } from "zod"
 import { createTs0ViewTools, replaceSourceSpan } from "../src/react.js"
@@ -1087,29 +1088,27 @@ describe("viewScriptSchema", () => {
     )
   })
 
-  it("asks a script to check a change at the host's viewports", () => {
+  it("names the host's viewports as where a committed script is audited", () => {
     const instructions = (viewports?: { width: number; height: number }[]) =>
       viewScriptSchema({ module: "ui", hasPreview: true, viewports })
         .instructions
     expect(instructions()).toContain(
-      "at mount({ viewport: { width: 1280, height: 800 } }). Then"
+      "A committed script returns layout, the layout audit of the saved view at 1280×800, so a script needs no mount() or auditLayout() unless it tests interaction or state."
     )
-    expect(instructions()).not.toContain("width: 375")
+    expect(instructions()).not.toContain("375×800")
     expect(
       instructions([
         { width: 375, height: 800 },
         { width: 1280, height: 800 },
       ])
-    ).toContain(
-      "at mount({ viewport: { width: 375, height: 800 } }) and at mount({ viewport: { width: 1280, height: 800 } }). Then"
-    )
+    ).toContain("the saved view at 375×800 and 1280×800")
     expect(
       createTs0ViewAuthoringTools({
         catalog,
         hasPreview: true,
         viewports: [{ width: 390, height: 844 }],
       }).instructions
-    ).toContain("width: 390, height: 844")
+    ).toContain("returns layout, the layout audit of the saved view at 390×844")
     for (const viewports of [
       [],
       [{ width: 0, height: 800 }],
@@ -1747,15 +1746,24 @@ describe("createTs0ViewAuthoringTools", () => {
     expect(instructions).toContain(
       "Use script_story when a change adds a declaration and uses it"
     )
-    expect(instructions).toContain("for every layout change")
     expect(instructions).toContain(
-      "run a script that edits, mounts, audits and captures without calling commit()"
+      "Every saved write, direct or scripted, returns its layout audit, so a layout change needs no script."
     )
-    expect(instructions).toContain("auditLayout() measures only geometry")
     expect(instructions).toContain(
-      "commit the same edits, with any fixes, in a new script"
+      "Each saved edit_story_element, edit_view or write_view returns layout"
     )
-    expect(instructions).toContain("Prefer capture({ target })")
+    expect(instructions).toContain("capture() is optional")
+    expect(instructions).toContain(
+      "A failed capture must never stop a commit: call commit() whether or not capture() succeeds."
+    )
+    for (const removed of [
+      "for every layout change",
+      "without calling commit()",
+      "in a new script",
+      "Prefer capture({ target })",
+    ]) {
+      expect(instructions).not.toContain(removed)
+    }
     expect(instructions).toContain("ts0:preview")
     expect(
       await execute("edit_story_element", {
@@ -2103,8 +2111,10 @@ export async function run() {
       ok: true,
       committed: true,
       value: true,
+      layout: [{ viewport: { width: 1280, height: 800 }, issues: [] }],
     })
-    expect(session.dispose).toHaveBeenCalledOnce()
+    // The script's session, then the published view's audit session.
+    expect(session.dispose).toHaveBeenCalledTimes(2)
     expect(read().source).toContain("Uno")
   })
 
@@ -2140,5 +2150,268 @@ export async function run() {
 }`)
     expect(result).toMatchObject({ ok: true, value: ["cap_1", "cap_2"] })
     expect(result.captures!.map(({ id }) => id)).toEqual(["cap_1", "cap_2"])
+  })
+})
+
+describe("saved write layout audits", () => {
+  const phone = { width: 375, height: 800 }
+  const desktop = { width: 1280, height: 800 }
+  const issue = {
+    kind: "overflow-x" as const,
+    severity: "error" as const,
+    message: "<div> extends 120px past the 375px preview width.",
+    selector: ":scope > div",
+    instanceId: "inst_4",
+    rect: { x: 0, y: 0, width: 495, height: 20 },
+    source: { line: 3, column: 5, expectedTag: "Text" },
+  }
+  const { instanceId: _instanceId, ...savedIssue } = issue
+  // The JSON of a view's initial tree.
+  const rendered = (view: CompiledTsxView) =>
+    JSON.stringify(view.renderWithMetrics(undefined, null).tree)
+
+  function auditing(overrides: Partial<PreviewSession> = {}) {
+    const session = mockSession({
+      auditLayout: vi.fn(async () => ({
+        ok: true as const,
+        viewport: phone,
+        issues: [issue],
+        truncated: true as const,
+      })),
+      ...overrides,
+    })
+    return { session, preview: { createSession: vi.fn(() => session) } }
+  }
+
+  function document() {
+    let snapshot: ViewSnapshot = { revision: 1, source }
+    return {
+      read: () => snapshot,
+      commit: (revision: unknown, next: Omit<ViewSnapshot, "revision">) => {
+        snapshot = { ...next, revision: Number(revision) + 1 }
+        return true
+      },
+    } satisfies ViewDocument
+  }
+
+  it("returns the audit of every direct write at the host's viewports", async () => {
+    const { session, preview } = auditing()
+    const { execute, instructions } = createTs0ViewTools({
+      catalog,
+      document: document(),
+      preview,
+      viewports: [phone, desktop],
+    })
+    expect(instructions).toContain(
+      "Each saved edit_element, edit_view or write_view returns layout, the layout audit of the saved view at 375×800 and 1280×800"
+    )
+    const result = await execute("edit_element", {
+      line: 3,
+      expected_tag: "Text",
+      action: "set_text",
+      text: "Uno",
+    })
+    expect(result).toEqual({
+      ok: true,
+      budget: expect.any(Object),
+      lineDelta: 0,
+      line: 3,
+      endLine: 3,
+      layout: [
+        { viewport: phone, issues: [savedIssue], truncated: true },
+        { viewport: desktop, issues: [savedIssue], truncated: true },
+      ],
+    })
+    const mounts = vi.mocked(session.mount).mock.calls.map(([input]) => input)
+    expect(mounts.map(({ viewport }) => viewport)).toEqual([phone, desktop])
+    expect(rendered(mounts[0]!.view)).toContain('"type":"Card"')
+    expect(vi.mocked(session.auditLayout).mock.calls[0]![0]).toMatchObject({
+      maxIssues: 20,
+    })
+    expect(session.dispose).toHaveBeenCalledOnce()
+    // A failed write is not audited.
+    expect(
+      await execute("edit_view", { old_string: "Missing", new_string: "x" })
+    ).toMatchObject({ ok: false })
+    expect(preview.createSession).toHaveBeenCalledOnce()
+  })
+
+  it("adds nothing to a direct write without a preview", async () => {
+    const { execute, instructions } = createTs0ViewTools({
+      catalog,
+      document: document(),
+    })
+    expect(instructions).not.toContain("returns layout")
+    const result = await execute("edit_view", {
+      old_string: "One",
+      new_string: "Uno",
+    })
+    expect(result).toMatchObject({ ok: true })
+    expect(result).not.toHaveProperty("layout")
+  })
+
+  it("reports an audit failure inside layout and keeps the write saved", async () => {
+    const target = document()
+    const { preview } = auditing({
+      mount: vi
+        .fn<PreviewSession["mount"]>()
+        .mockRejectedValueOnce(new Error("frame lost"))
+        .mockResolvedValueOnce({
+          ok: true,
+          viewport: desktop,
+          errors: [
+            {
+              code: "RENDER_FAILED",
+              message: "Chart threw.",
+              category: "runtime",
+            },
+          ],
+        }),
+    })
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: target,
+      preview,
+      viewports: [phone, desktop],
+    })
+    expect(
+      await execute("edit_view", { old_string: "One", new_string: "Uno" })
+    ).toMatchObject({
+      ok: true,
+      layout: [
+        {
+          viewport: phone,
+          error: { code: "AUDIT_FAILED", message: "frame lost" },
+        },
+        {
+          viewport: desktop,
+          error: { code: "RENDER_FAILED", message: "Chart threw." },
+        },
+      ],
+    })
+    expect(target.read().source).toContain("Uno")
+    const broken = createTs0ViewTools({
+      catalog,
+      document: target,
+      preview: {
+        createSession: () => {
+          throw new Error("no frame")
+        },
+      },
+    })
+    expect(
+      await broken.execute("edit_view", { old_string: "Two", new_string: "2" })
+    ).toMatchObject({
+      ok: true,
+      layout: [
+        {
+          viewport: desktop,
+          error: { code: "AUDIT_FAILED", message: "no frame" },
+        },
+      ],
+    })
+    expect(target.read().source).toContain("2")
+  })
+
+  it("returns the published view's audit from a committed script only", async () => {
+    const { session, preview } = auditing()
+    const { run } = setup({ preview, viewports: [phone, desktop] })
+    const committed = await run(`import { editView, commit } from "ts0:view"
+export async function run() {
+  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const c = await commit()
+  const later = await editView({ old_string: "Two", new_string: "Dos" })
+  return c.ok
+}`)
+    expect(committed).toMatchObject({
+      ok: true,
+      committed: true,
+      layout: [
+        { viewport: phone, issues: [savedIssue], truncated: true },
+        { viewport: desktop, issues: [savedIssue], truncated: true },
+      ],
+    })
+    // The audit mounts the staged draft, not the edits after commit().
+    const [{ view }] = vi.mocked(session.mount).mock.calls[0]!
+    expect(rendered(view)).toContain("Uno")
+    expect(rendered(view)).not.toContain("Dos")
+    const draft = await run(`import { editView } from "ts0:view"
+export async function run() {
+  const e = await editView({ old_string: "Three", new_string: "Tres" })
+  return e.ok
+}`)
+    expect(draft).toMatchObject({ ok: true, committed: false })
+    expect(draft).not.toHaveProperty("layout")
+    expect(preview.createSession).toHaveBeenCalledOnce()
+  })
+
+  it("passes the remaining capture budget to the preview", async () => {
+    const session = mockSession()
+    const { run } = setup({
+      preview: { createSession: () => session },
+      maxCaptureBytes: png.length + 1_000,
+    })
+    await run(`import { capture } from "ts0:preview"
+export async function run() {
+  const a = await capture({})
+  const b = await capture({ dpr: 1 })
+  return [a.ok, b.ok]
+}`)
+    expect(
+      vi.mocked(session.capture).mock.calls.map(([input]) => input?.maxBytes)
+    ).toEqual([png.length + 1_000, 1_000])
+  })
+
+  it("admits a committed script's layout in model output", () => {
+    const budget = { fuelUsed: 1, peakMemory: 2, committedEffects: 1 }
+    const success = { ok: true, committed: true, value: 1, budget }
+    const layout = [
+      { viewport: phone, issues: [savedIssue], truncated: true, extra: 1 },
+      { viewport: desktop, error: { code: "AUDIT_FAILED", message: "x" } },
+    ]
+    expect(viewScriptToModelOutput({ ...success, layout })).toEqual({
+      type: "json",
+      value: {
+        ...success,
+        layout: [
+          { viewport: phone, issues: [savedIssue], truncated: true },
+          { viewport: desktop, error: { code: "AUDIT_FAILED", message: "x" } },
+        ],
+      },
+    })
+    const invalid = {
+      type: "json",
+      value: expect.objectContaining({
+        error: expect.objectContaining({ code: "INVALID_TOOL_OUTPUT" }),
+      }),
+    }
+    for (const bad of [
+      { ...success, committed: false, layout },
+      { ...success, layout: {} },
+      { ...success, layout: [{ issues: [] }] },
+      { ...success, layout: [{ viewport: phone, issues: [1] }] },
+      {
+        ...success,
+        layout: [
+          { viewport: phone, issues: [], error: { code: "X", message: "y" } },
+        ],
+      },
+      {
+        ...success,
+        layout: [{ viewport: { width: 0, height: 1 }, issues: [] }],
+      },
+    ]) {
+      expect(viewScriptToModelOutput(bad)).toEqual(invalid)
+    }
+    const huge = [{ viewport: phone, issues: [{ text: "x".repeat(70_000) }] }]
+    expect(viewScriptToModelOutput({ ...success, layout: huge })).toMatchObject(
+      {
+        value: {
+          ok: false,
+          committed: true,
+          error: { code: "RESULT_TOO_LARGE" },
+        },
+      }
+    )
   })
 })

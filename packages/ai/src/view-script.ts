@@ -15,6 +15,8 @@ import type {
 } from "@ts0/react"
 import type { ToolSet } from "ai"
 import { z } from "zod"
+import { auditViewLayout } from "./layout-audit.js"
+import type { ViewLayoutInput } from "./layout-audit.js"
 import { createTs0ViewTools } from "./react.js"
 import type { Ts0ViewToolsOptions } from "./react.js"
 import {
@@ -80,6 +82,8 @@ type ViewScriptSuccess = {
   readonly budget: TaskMetrics
   /** True only when the host published the draft staged by `commit()`. */
   readonly committed: boolean
+  /** The published view's layout audit at each viewport, with a preview. */
+  readonly layout?: readonly LayoutAudit[]
   readonly captures?: readonly CapturedImage[]
 }
 
@@ -109,7 +113,7 @@ type SourceLocation = {
 }
 
 type LayoutIssueKind =
-  "overflow-x" | "clipped" | "spill" | "zero-size" | "overlap"
+  "overflow-x" | "clipped" | "spill" | "zero-size" | "overlap" | "small-text"
 
 type Rect = {
   readonly x: number
@@ -130,6 +134,21 @@ type LayoutIssue = {
   readonly text?: string
   readonly source?: SourceLocation
 }
+
+/**
+ * A saved view's layout audit at one viewport, or the error that stopped it.
+ * Its issues carry no `instanceId`.
+ */
+type LayoutAudit =
+  | {
+      readonly viewport: ViewportSize
+      readonly issues: readonly LayoutIssue[]
+      readonly truncated?: true
+    }
+  | {
+      readonly viewport: ViewportSize
+      readonly error: { readonly code: string; readonly message: string }
+    }
 
 /** Each target is an `instanceId` from `query()` or a CSS selector. */
 type InteractAction =
@@ -216,7 +235,8 @@ type PreviewSession = {
   /**
    * Captures the whole view at its full content height, or with `target`
    * (an `instanceId` from `query()` or a CSS selector) one element's box.
-   * `dpr` is the device pixel ratio the capture used.
+   * `dpr` is the device pixel ratio the capture used. Without `dpr` or
+   * `quality`, the image fits in `maxBytes` base64 bytes or the capture fails.
    */
   capture(opts?: {
     readonly target?: string
@@ -224,6 +244,7 @@ type PreviewSession = {
     readonly dpr?: number
     readonly format?: "webp" | "jpeg" | "png"
     readonly quality?: number
+    readonly maxBytes?: number
     readonly signal?: AbortSignal
   }): Promise<
     | {
@@ -269,8 +290,8 @@ type Ts0ViewScriptToolsOptions = CaptureLimits & {
    */
   readonly hasPreview?: boolean
   /**
-   * The viewports the instructions ask a script to check a change at.
-   * Defaults to one 1280×800 viewport.
+   * The viewports a committed script's layout audit runs at. Defaults to one
+   * 1280×800 viewport.
    */
   readonly viewports?: readonly ViewportSize[]
   readonly toolName?: string
@@ -599,6 +620,7 @@ function createTs0ViewScriptTools({
       let renderFailure: { ok: false; error: Data } | undefined
       let lastViewport: ViewportSize | undefined
       let pendingCommit: Files | undefined
+      let pendingView: CompiledDraftView | undefined
       const checkpoints = new Map<string, Files>()
       const inspections = new Map<string | undefined, Inspection>()
       const invalidatedIds = new Set<string>()
@@ -1014,6 +1036,7 @@ function createTs0ViewScriptTools({
           return { ok: false as const, error: checked.errors[0]! }
         }
         pendingCommit = clone(draft)
+        pendingView = (evaluate() as Evaluation).compiled
         return { ok: true as const, budget: checked.budget }
       }
 
@@ -1215,11 +1238,15 @@ function createTs0ViewScriptTools({
         if ("ok" in session) {
           return session
         }
-        const reply = await session.capture({ ...request.data, signal })
+        const remaining = captureBounds.maxCaptureBytes - captureBytes
+        const reply = await session.capture({
+          ...request.data,
+          maxBytes: remaining,
+          signal,
+        })
         if (!reply.ok) {
           return plainData(reply)
         }
-        const remaining = captureBounds.maxCaptureBytes - captureBytes
         const data = isRecord(reply.image) ? reply.image.data : undefined
         if (typeof data === "string" && data.length > remaining) {
           return failure(
@@ -1364,7 +1391,20 @@ function createTs0ViewScriptTools({
             : scriptFailure(refused.code, refused.message)
         )
       }
-      return attach({ ...result, committed: true })
+      // The published view's audit never turns the run into a failure.
+      const layout =
+        targetPreview &&
+        (await auditViewLayout(targetPreview, {
+          view: pendingView!.view,
+          data,
+          ...(pendingView!.components && {
+            components: pendingView!.components,
+          }),
+          ...(pendingView!.styles && { styles: pendingView!.styles }),
+          viewports,
+          signal: runSignal,
+        }))
+      return attach({ ...result, committed: true, ...(layout && { layout }) })
     } catch (error) {
       return attach(
         runSignal.aborted
@@ -1429,11 +1469,11 @@ function createTs0ViewAuthoringTools({
   ) {
     return tool === scriptToolName
       ? script.execute(tool, input, target, targetPreview, signal)
-      : direct.execute(tool, input, target, signal)
+      : direct.execute(tool, input, target, targetPreview, signal)
   }
 
   const instructions = [
-    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for one change to code that already exists. Use ${scriptToolName} when a change adds a declaration and uses it, such as a new component and its first usage, so both land in one commit; when it touches several elements; when its edits depend on each other${hasPreview ? "; and for every layout change, so you check it in the preview before it is saved" : ""}.`,
+    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for one change to code that already exists. Use ${scriptToolName} when a change adds a declaration and uses it, such as a new component and its first usage, so both land in one commit; when it touches several elements; or when its edits depend on each other.${hasPreview ? ` Every saved write, direct or scripted, returns its layout audit, so a layout change needs no script.` : ""}`,
     direct.instructions,
     viewScriptSchema({
       module: options.catalog.module,
@@ -1451,6 +1491,7 @@ function createTs0ViewAuthoringTools({
 
 export {
   admitCapturedImages,
+  auditViewLayout,
   createTs0ViewAuthoringTools,
   createTs0ViewScriptTools,
   viewScriptSchema,
@@ -1462,6 +1503,7 @@ export type {
   CompiledDraftView,
   ImageMediaType,
   InteractAction,
+  LayoutAudit,
   LayoutIssue,
   LayoutIssueKind,
   ModelOutputLimits,
@@ -1476,6 +1518,7 @@ export type {
   ViewCommitResult,
   ViewDocument,
   ViewFiles,
+  ViewLayoutInput,
   ViewportSize,
   ViewRefusal,
   ViewScriptFailure,

@@ -63,6 +63,16 @@ type DomPreviewAdapterOptions = {
   readonly defaultViewport?: ViewportSize
   /** Marks rendered elements for source mapping. Defaults to `data-ts0-preview-node`. */
   readonly nodeAttribute?: `data-${string}`
+  /**
+   * The audit reports visible text, outside `<svg>`, set in a smaller font, in
+   * px. Defaults to 11.
+   */
+  readonly minFontSize?: number
+  /**
+   * Wraps each render in the frame, such as in the host's context providers.
+   * Receives the frame's document.
+   */
+  readonly wrap?: (view: ReactNode, doc: Document) => ReactNode
 }
 
 type SnapdomCaptureOptions = {
@@ -127,6 +137,10 @@ const MUTATIONS = {
 const MAX_TEXT = 200
 const MAX_ISSUE_TEXT = 80
 const MAX_AUDIT_NODES = 2_000
+// A capture that must fit a byte budget drops to these qualities, then to
+// lower dprs down to MIN_FIT_DPR.
+const FIT_QUALITIES = [0.8, 0.6, 0.4]
+const MIN_FIT_DPR = 0.5
 const SVG = "http://www.w3.org/2000/svg"
 const BLANK = "<!doctype html><html><head></head><body></body></html>"
 
@@ -304,6 +318,8 @@ function createDomPreviewAdapter(
     defaultViewport = { width: 1280, height: 800 },
     nodeAttribute = "data-ts0-preview-node",
     maxCapturePixels = 8_388_608,
+    minFontSize = 11,
+    wrap,
   } = options
   if (!/^data-[a-z0-9-]+$/.test(nodeAttribute)) {
     throw new TypeError(
@@ -312,6 +328,9 @@ function createDomPreviewAdapter(
   }
   if (!Number.isSafeInteger(maxCapturePixels) || maxCapturePixels < 1) {
     throw new RangeError("maxCapturePixels must be a positive safe integer.")
+  }
+  if (!(Number.isFinite(minFontSize) && minFontSize > 0)) {
+    throw new RangeError("minFontSize must be a positive finite number.")
   }
   return {
     createSession: () =>
@@ -323,6 +342,8 @@ function createDomPreviewAdapter(
         viewport: defaultViewport,
         nodeAttribute,
         maxCapturePixels,
+        minFontSize,
+        wrap,
       }),
   }
 }
@@ -335,6 +356,8 @@ function createSession({
   viewport: initialViewport,
   nodeAttribute,
   maxCapturePixels,
+  minFontSize,
+  wrap,
 }: {
   readonly components: ReactRegistry
   readonly capture: CaptureFn | undefined
@@ -343,6 +366,8 @@ function createSession({
   readonly viewport: ViewportSize
   readonly nodeAttribute: `data-${string}`
   readonly maxCapturePixels: number
+  readonly minFontSize: number
+  readonly wrap: DomPreviewAdapterOptions["wrap"]
 }): PreviewSession {
   let viewport = initialViewport
   let frame: HTMLIFrameElement | undefined
@@ -589,10 +614,7 @@ function createSession({
     } catch (error) {
       onError(formatRenderError(error))
     }
-    // A new state object retries a tree that failed to render.
-    const element = createElement(
-      PreviewBoundary,
-      { key, onError, retry: state },
+    let content: ReactNode =
       tree === undefined
         ? null
         : createElement(PreviewView, {
@@ -603,6 +625,19 @@ function createSession({
             onCommand,
             onError,
           })
+    if (wrap && tree !== undefined) {
+      try {
+        content = wrap(content, host!.ownerDocument)
+      } catch (error) {
+        onError(formatRenderError(error))
+        content = null
+      }
+    }
+    // A new state object retries a tree that failed to render.
+    const element = createElement(
+      PreviewBoundary,
+      { key, onError, retry: state },
+      content
     )
     commit(element, sync, styles, tree)
   }
@@ -1139,6 +1174,35 @@ function createSession({
       }
     }
 
+    // small-text: visible text outside <svg> set below the host's minimum.
+    // Text inside a reported element is not reported again.
+    const small = new Set<Element>()
+    for (const target of shown) {
+      if (full()) {
+        return { issues, truncated }
+      }
+      const size = px(styleOf(target).fontSize)
+      const chain = ancestors(target)
+      if (
+        size >= minFontSize ||
+        !hasText(target) ||
+        target.closest("svg") !== null ||
+        chain.some((parent) => small.has(parent)) ||
+        [target, ...chain].some((current) =>
+          srOnly(current, boxes.get(current)!)
+        )
+      ) {
+        continue
+      }
+      small.add(target)
+      report(
+        "small-text",
+        "error",
+        target,
+        `<${target.tagName.toLowerCase()}> text is ${Math.round(size * 10) / 10}px, below the ${minFontSize}px minimum.`
+      )
+    }
+
     // The part of a box its clipping and scrolling ancestors let show.
     function visible(target: Element) {
       let { left, top, right, bottom } = boxes.get(target)!
@@ -1464,14 +1528,48 @@ function createSession({
             `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels(dpr)} pixels; the limit is ${maxCapturePixels}. Lower dpr, or capture one element with target.`
           )
         }
-        const shot = await capture(subject, {
-          ...opts,
-          dpr,
-          format: opts.format ?? "webp",
-          quality: opts.quality ?? 0.8,
-          background: backgroundOf(subject),
-        })
-        return shot.ok ? { ...shot, dpr } : shot
+        const { maxBytes, ...rest } = opts
+        const format = opts.format ?? "webp"
+        const background = backgroundOf(subject)
+        // Without a dpr or quality, a capture over maxBytes is taken again at
+        // a lower quality, then at a lower dpr down to MIN_FIT_DPR.
+        const fit =
+          maxBytes !== undefined &&
+          opts.dpr === undefined &&
+          opts.quality === undefined
+        const qualities =
+          opts.quality !== undefined
+            ? [opts.quality]
+            : fit && format !== "png"
+              ? FIT_QUALITIES
+              : FIT_QUALITIES.slice(0, 1)
+        let step = 0
+        for (;;) {
+          const quality = qualities[step]!
+          const shot = await capture(subject, {
+            ...rest,
+            dpr,
+            format,
+            quality,
+            background,
+          })
+          const bytes = shot.ok ? shot.image.data.length : 0
+          if (!fit || !shot.ok || bytes <= maxBytes) {
+            return shot.ok ? { ...shot, dpr } : shot
+          }
+          if (step < qualities.length - 1) {
+            step++
+          } else if (dpr > MIN_FIT_DPR) {
+            // Bytes grow about with pixels, which grow with the dpr squared.
+            const scaled = Math.floor(dpr * Math.sqrt(maxBytes / bytes) * 90)
+            dpr = Math.max(MIN_FIT_DPR, scaled / 100)
+          } else {
+            return failure(
+              "CAPTURE_TOO_LARGE",
+              `A ${Math.round(width)} x ${Math.round(height)} capture takes ${bytes} base64 bytes at quality ${quality} and dpr ${dpr}; the limit is ${maxBytes}. Capture one element with target.`
+            )
+          }
+        }
       } catch (error) {
         return failure(
           "CAPTURE_FAILED",
