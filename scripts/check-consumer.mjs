@@ -173,7 +173,10 @@ try {
     import { createTs0Tools } from "@ts0/ai"
     import { createTs0AsyncTools } from "@ts0/ai/async"
     import { createTs0ViewTools } from "@ts0/ai/react"
-    import { createTs0ViewAuthoringTools } from "@ts0/ai/view-script"
+    import {
+      createTs0ViewAuthoringTools,
+      viewScriptSchema,
+    } from "@ts0/ai/view-script"
     import { createDomPreviewAdapter } from "@ts0/ai/preview"
     import { defineCatalog } from "@ts0/react"
 
@@ -198,6 +201,14 @@ try {
         model,
         prompt: "Read the view.",
         tools: { ...sync.tools, ...async.tools, ...authoring.tools },
+      })
+
+    // A server without the catalog offers the same script tool.
+    export const schemaOnly = (model: Parameters<typeof streamText>[0]["model"]) =>
+      streamText({
+        model,
+        prompt: "Edit the view.",
+        tools: viewScriptSchema({ module: catalog.module }).tools,
       })
 
     export async function checkAdapters() {

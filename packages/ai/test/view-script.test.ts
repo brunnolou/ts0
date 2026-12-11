@@ -7,6 +7,7 @@ import {
   admitCapturedImages,
   createTs0ViewAuthoringTools,
   createTs0ViewScriptTools,
+  viewScriptSchema,
   viewScriptToModelOutput,
 } from "../src/view-script.js"
 import type {
@@ -447,10 +448,13 @@ export async function run() {
   const full = await read({ full: true })
   const mod = await read({ module: "lib:copy" })
   const parts = await listComponents()
+  const texts = await listComponents({ prefix: "T" })
+  const none = await listComponents({ prefix: "t" })
+  const bad = await listComponents({ prefix: "" })
   const cp1 = await checkpoint()
   const cp2 = await checkpoint()
   const c = await commit()
-  return { hits, exact: exact.matches.length, inModule, unknown: unknown.error.code, w, outline, full: full.modules, mod: mod.content, parts, cp2: cp2.error.code, c: c.ok }
+  return { hits, exact: exact.matches.length, inModule, unknown: unknown.error.code, w, outline, full: full.modules, mod: mod.content, parts, texts, none: none.components, bad: bad.error.code, cp2: cp2.error.code, c: c.ok }
 }`)
     expect(result).toMatchObject({
       ok: true,
@@ -489,10 +493,23 @@ export async function run() {
           components: { Card: { children: { max: 6 } } },
           notes: ["Text lives in Card."],
         },
+        texts: {
+          ok: true,
+          module: catalog.module,
+          components: { Text: { within: ["Card"] } },
+          notes: ["Text lives in Card."],
+        },
+        none: {},
+        bad: "INVALID_TOOL_INPUT",
         cp2: "CHECKPOINT_LIMIT",
         c: true,
       },
     })
+    const { texts, none } = result.ok
+      ? (result.value as { texts: { components: object }; none: object })
+      : expect.unreachable()
+    expect(Object.keys(texts.components)).toEqual(["Text"])
+    expect(none).toEqual({})
     expect(read().modules).toEqual({
       "lib:copy": 'export const copy = () => "Bye"',
     })
@@ -1036,6 +1053,61 @@ export async function run() {
       styles,
     })
     expect(read().source).toContain("Uno")
+  })
+})
+
+describe("viewScriptSchema", () => {
+  it("is the definition the script tools offer", () => {
+    const schema = viewScriptSchema({
+      module: catalog.module,
+      toolName: "script_story",
+      hasPreview: true,
+    })
+    const { tools, instructions } = createTs0ViewScriptTools({
+      catalog,
+      toolName: "script_story",
+      hasPreview: true,
+    })
+    const tool = schema.tools.script_story
+    expect(Object.keys(schema.tools)).toEqual(["script_story"])
+    expect(tools.script_story!.description).toBe(tool.description)
+    expect(instructions.startsWith(schema.instructions)).toBe(true)
+    expect(schema.instructions).toContain("ts0:preview")
+    expect(schema.instructions).toContain("listComponents({ prefix })")
+    expect(schema.instructions).toContain(JSON.stringify(catalog.module))
+    expect(
+      viewScriptSchema({ module: "ui" }).tools.run_view_script.description
+    ).not.toContain("ts0:preview")
+    const authoring = createTs0ViewAuthoringTools({ catalog })
+    expect(authoring.instructions).toContain(
+      viewScriptSchema({ module: catalog.module }).instructions
+    )
+  })
+
+  it("applies its limits in toModelOutput and rejects invalid options", () => {
+    const { run_view_script: tool } = viewScriptSchema({
+      module: "ui",
+      maxResultBytes: 100,
+    }).tools
+    const value = "x".repeat(200)
+    const budget = { fuelUsed: 1, peakMemory: 1, committedEffects: 0 }
+    expect(
+      tool.toModelOutput({
+        output: { ok: true, committed: true, value, budget },
+      })
+    ).toMatchObject({
+      type: "json",
+      value: { committed: true, error: { code: "RESULT_TOO_LARGE" } },
+    })
+    expect(() => viewScriptSchema({ module: "ui", toolName: "" })).toThrow(
+      TypeError
+    )
+    expect(() => viewScriptSchema({ module: "ui", maxCaptures: -1 })).toThrow(
+      RangeError
+    )
+    expect(() => viewScriptSchema({ module: "ui", maxResultBytes: 0 })).toThrow(
+      RangeError
+    )
   })
 })
 

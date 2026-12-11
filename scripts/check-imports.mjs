@@ -156,7 +156,7 @@ const ALLOWED_AI_IMPORTS = {
     "source-tools.ts",
     "view-tool-schemas.ts",
   ]),
-  "run-tool.ts": new Set(),
+  "run-tool.ts": new Set(["view-script-schema.ts"]),
   "selection-context.ts": new Set(["source-tools.ts", "view-tool-schemas.ts"]),
   "source-tools.ts": new Set(["view-refusal.ts"]),
   "view-refusal.ts": new Set(),
@@ -164,8 +164,11 @@ const ALLOWED_AI_IMPORTS = {
     "react.ts",
     "run-tool.ts",
     "source-tools.ts",
+    "view-script-schema.ts",
     "view-tool-schemas.ts",
   ]),
+  // Plain Node servers import these two by path, without a bundler.
+  "view-script-schema.ts": new Set(),
   "view-tool-schemas.ts": new Set(),
 }
 
@@ -185,7 +188,7 @@ const AI_EXTERNALS = {
     "react-dom/client": "runtime",
   },
   "react.ts": { "@ts0/core": "type", "@ts0/react": "runtime", ai: "type" },
-  "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "runtime" },
+  "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "type" },
   "selection-context.ts": {
     "@ts0/core/source": "runtime",
     "@ts0/react": "type",
@@ -204,6 +207,7 @@ const AI_EXTERNALS = {
     zod: "runtime",
   },
   "view-refusal.ts": { "@ts0/react": "type" },
+  "view-script-schema.ts": { ai: "type", zod: "runtime" },
   "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
 }
 
