@@ -38,6 +38,7 @@ function permutations<T>(values: readonly T[]): T[][] {
 
 describe("call limit determinism", () => {
   it("returns the same large constant on fresh and warm programs", () => {
+    // 64 units admits the 32-element constant plus the result tree charge.
     const options = { limits: { maxMemory: 64 } }
     const fresh = compile(arraySource, options)
     const warm = compile(arraySource, options)
