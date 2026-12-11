@@ -141,11 +141,11 @@ for (let depth = 1; depth <= 48; depth++) {
 }
 
 const replacementsSource = errors.match(
-  /\bARRAY_METHOD_REPLACEMENTS:[\s\S]*?new Map\(\[([\s\S]*?)\]\)/
+  /\bARRAY_METHOD_HINTS:[\s\S]*?new Map\(\[([\s\S]*?)\]\)/
 )
 ok(replacementsSource)
 const replacements = [
-  ...replacementsSource[1].matchAll(/\["(\w+)", "(\w+)"\]/g),
+  ...replacementsSource[1].matchAll(/\["(\w+)", "Use (\w+)\(\)/g),
 ]
   .map(([, old, next]) => `${ticks(old + "()")} → ${ticks(next + "()")}`)
   .join(", ")
@@ -176,6 +176,8 @@ const coreDiagnostics = diagnostics(
     UNKNOWN_IDENTIFIER:
       "Declare the binding earlier or use an available import or intrinsic.",
     DUPLICATE_BINDING: "Use a distinct local name in the current scope.",
+    ARITY_MISMATCH:
+      "Pass every required argument and no extra ones; mark a parameter optional with `?` or a default.",
     CONST_REASSIGN: "Use a local `let` if you need to reassign it.",
     CLOSURE_MUTATION:
       "Return an updated value and assign it in the owning function.",
