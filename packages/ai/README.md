@@ -65,7 +65,7 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 - With a `preview`, a committed script returns `layout`, the published view's audit at the host's `viewports`, in the same shape as a direct write. A script then needs no `mount()` or `auditLayout()` unless it tests interaction or state.
 - `"ts0:preview"` effects exist only when the host passes a `preview` adapter: `mount`, `auditLayout`, `interact`, `query` and `capture`. Each one mounts the current draft first when it changed.
 - Captures stay outside the VM. `toModelOutput` admits each one after checking its image header and size, and sends it to the model as an image part beside the JSON result. A capture without `dpr` or `quality` gets the script's remaining capture bytes as its budget.
-- `snippets` carries multi-line JSX out of band, so the guest reads it with `getSnippet(name)` instead of escaping template literals.
+- `snippets` carries multi-line JSX out of band. The host calls the task as `run(snippets)`, so the guest reads `snippets.name` as a plain string instead of escaping template literals. Without snippets, `run` receives an empty record. The tool takes no `args`.
 
 Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, a direct write fails with it before `document.commit()`, and the preview applies `styles` after every render.
 
