@@ -10,15 +10,11 @@ import {
   releaseCatalog,
   releaseComponents,
   releaseData,
-  seatCatalog,
-  seatComponents,
-  seatData,
 } from "../../../site/app/ui-sdk/catalogs.js"
 import { GuestView } from "../../../site/app/ui-sdk/guest-view.js"
 import {
   prioritySource,
   releaseSource,
-  seatSource,
 } from "../../../site/app/ui-sdk/snippets.js"
 import { compileTsxView } from "../src/index.js"
 
@@ -79,7 +75,6 @@ function element(selector: string, text?: string) {
 }
 
 const review = () => element('[role="tab"]', "Review")
-const cell = (id: string) => element(`[role="gridcell"][aria-label^="${id} "]`)
 const item = (id: string) => element(`[role="option"][data-value="${id}"]`)
 const order = () =>
   Array.from(host.querySelectorAll('[role="option"]'), (node) =>
@@ -189,61 +184,6 @@ it("adapts controlled release controls and uses the same gate for people and age
   )
   expect(review().getAttribute("aria-selected")).toBe("false")
   expect(element('[role="switch"]').getAttribute("aria-checked")).toBe("true")
-})
-
-it("moves grid focus around booked seats without running the reducer and caps semantic selection", async () => {
-  const view = compileTsxView(seatSource, { catalog: seatCatalog })
-  if (!view.initialState) {
-    throw new Error("Missing reducer.")
-  }
-  const onStateChange = vi.fn()
-  const agent = createAgent()
-  await act(async () =>
-    root.render(
-      <GuestView
-        view={view}
-        defaultState={view.initialState(seatData)}
-        data={seatData}
-        components={seatComponents}
-        onStateChange={onStateChange}
-      />
-    )
-  )
-
-  expect(cell("A1").tabIndex).toBe(0)
-  expect(cell("A2").getAttribute("aria-disabled")).toBe("true")
-  await act(async () => cell("A1").focus())
-  await press(cell("A1"), "ArrowRight")
-  expect(document.activeElement).toBe(cell("A3"))
-  expect(cell("A3").tabIndex).toBe(0)
-  expect(cell("A1").tabIndex).toBe(-1)
-  expect(onStateChange).not.toHaveBeenCalled()
-
-  expect(await press(cell("A3"), " ")).toBe(true)
-  expect(cell("A3").getAttribute("aria-selected")).toBe("true")
-  expect(agent.snapshot()).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        label: "Seat picker",
-        actions: ["toggle"],
-        value: ["A3"],
-      }),
-    ])
-  )
-  expect(
-    (
-      await runAgent(agent, {
-        ref: "Seat picker",
-        action: "toggle",
-        args: ["B1"],
-      })
-    ).ok
-  ).toBe(true)
-  expect(cell("B1").getAttribute("aria-selected")).toBe("true")
-  await runAgent(agent, { ref: "Seat picker", action: "toggle", args: ["B2"] })
-  expect(cell("B2").getAttribute("aria-selected")).toBe("false")
-  expect(host.textContent).toContain("Total: $45")
-  expect(onStateChange).toHaveBeenCalledTimes(3)
 })
 
 it("previews and cancels keyboard moves, then enforces the pinned priority for keyboard and agent drops", async () => {

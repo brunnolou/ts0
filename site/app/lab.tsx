@@ -105,7 +105,10 @@ function Lab({ examples }: { examples: LabExample[] }) {
                             className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-accent underline-offset-4 hover:underline"
                           >
                             <BrandText>{example.link.label}</BrandText>
-                            <ArrowRight aria-hidden="true" className="size-3.5" />
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
                           </a>
                         )}
                       </div>

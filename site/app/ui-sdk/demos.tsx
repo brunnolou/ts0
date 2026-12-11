@@ -21,13 +21,9 @@ import {
   releaseCatalog,
   releaseComponents,
   releaseData,
-  seatCatalog,
-  seatComponents,
-  seatData,
-  SeatFocus,
 } from "./catalogs"
 import { fieldOf, GuestView } from "./guest-view"
-import { releaseHost, releaseSource, seatHost, seatSource } from "./snippets"
+import { releaseHost, releaseSource } from "./snippets"
 
 const configuratorLabels = new Set([
   "Release configurator",
@@ -143,27 +139,33 @@ function DemoFrame({
         </p>
       </header>
       {children}
-      <div
-        role="group"
-        aria-label="Source code"
-        className="flex flex-wrap gap-2 border-t border-rule px-4 py-2 sm:px-5"
-      >
-        {[guest, host].map(({ name }, index) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={showHost === (index === 1)}
-            className="border border-transparent px-2 py-1 text-xs font-medium hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-rule aria-pressed:bg-paper"
-            onClick={() => setShowHost(index === 1)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <CodeBlock
-        label={`${showHost ? "Host" : "Guest"} · ${code.file}`}
-        source={code.source}
-      />
+      <details className="border-t border-rule">
+        <summary className="cursor-pointer px-4 py-2 text-sm">
+          Configurator source
+        </summary>
+        <div
+          role="group"
+          aria-label="Source code"
+          className="flex flex-wrap gap-2 border-t border-rule px-4 py-2 sm:px-5"
+        >
+          {[guest, host].map(({ name }, index) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={showHost === (index === 1)}
+              className="border border-transparent px-2 py-1 text-xs font-medium hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-rule aria-pressed:bg-paper"
+              onClick={() => setShowHost(index === 1)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <CodeBlock
+          label={`${showHost ? "Host" : "Guest"} · ${code.file}`}
+          source={code.source}
+          kind={showHost ? "host" : "guest"}
+        />
+      </details>
     </article>
   )
 }
@@ -186,8 +188,8 @@ function ReleaseConfiguratorDemo() {
 
   return (
     <DemoFrame
-      title="Catalog composition: Release configurator"
-      level="Level 1 · @ui-sdk/react"
+      title="Release configurator controls"
+      level="@ui-sdk/react"
       description={
         <>
           Combines <code>Tabs</code>, <code>Select</code>, <code>Slider</code>,
@@ -279,108 +281,6 @@ function ReleaseView({
           "Last render fuel": metrics.fuelUsed,
           "Peak VM memory": metrics.peakMemory,
           "Refused transitions": refusals,
-        }}
-      />
-    </>
-  )
-}
-
-function compileSeats() {
-  const view = compileTsxView(seatSource, { catalog: seatCatalog })
-  if (!view.initialState) {
-    throw new Error("The seat picker requires a guest reducer.")
-  }
-  return view
-}
-
-function SeatPickerDemo() {
-  const [view, setView] = useState<ReturnType<typeof compileSeats> | null>(null)
-  const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    setView(compileSeats())
-  }, [])
-
-  return (
-    <DemoFrame
-      title="Custom behavior block: 2D seat picker"
-      level="Level 2 · @ui-sdk/core"
-      description={
-        <>
-          Built on a host primitive wrapping <code>createGridFocus</code> and{" "}
-          <code>createSelection</code>. Move with Arrow keys, Home, or End.
-          Focus skips booked seat <code>A2</code> with{" "}
-          <strong>zero guest reducer calls</strong>. Press Space, Enter, or
-          click to select up to 2 seats. The guest reducer rejects a third seat
-          and updates the total.
-        </>
-      }
-      reset={() => setRevision((value) => value + 1)}
-      guest={{
-        name: "Guest TSX",
-        file: "seat-picker.ts0.tsx",
-        source: seatSource,
-      }}
-      host={{
-        name: "Host primitive",
-        file: "seat-grid-primitive.ts",
-        source: seatHost,
-      }}
-    >
-      {view ? (
-        <SeatView key={revision} view={view} />
-      ) : (
-        <p role="status" className="p-4 text-sm text-muted">
-          Loading the seat picker…
-        </p>
-      )}
-    </DemoFrame>
-  )
-}
-
-function SeatView({ view }: { view: ReturnType<typeof compileSeats> }) {
-  const [initial] = useState(() => view.initialState(seatData))
-  const [state, setState] = useState(initial)
-  const [moves, setMoves] = useState(0)
-  const [calls, setCalls] = useState(0)
-  const [refused, setRefused] = useState(false)
-  const focusMoved = useCallback(() => setMoves((count) => count + 1), [])
-  const { metrics } = useMemo(
-    () => view.renderWithMetrics(seatData, state),
-    [view, state]
-  )
-
-  return (
-    <>
-      <div className="px-4 py-4 sm:px-5">
-        <SeatFocus.Provider value={focusMoved}>
-          <GuestView
-            view={view}
-            data={seatData}
-            defaultState={initial}
-            components={seatComponents}
-            onStateChange={(next, action) => {
-              setCalls((count) => count + 1)
-              const refused =
-                JSON.stringify(fieldOf(next, "selected")) !==
-                JSON.stringify(action.value)
-              setRefused(refused)
-              if (!refused) {
-                setState(next)
-              }
-            }}
-          />
-        </SeatFocus.Provider>
-        <p role="status" className="mt-2 text-xs text-accent">
-          {refused && "Limit reached: guest reducer allows at most 2 seats."}
-        </p>
-      </div>
-      <Telemetry
-        values={{
-          "Host focus moves (0 guest calls)": moves,
-          "Guest reducer calls": calls,
-          "Last render fuel": metrics.fuelUsed,
-          "Peak VM memory": metrics.peakMemory,
         }}
       />
     </>
@@ -500,12 +400,13 @@ function LiveAgentRunner() {
           </button>
         ))}
       </div>
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="mt-4 grid min-w-0 gap-3">
         <div className="min-w-0">
           <p role="status" className="mb-2 text-sm font-medium text-accent">
             {last?.outcome}
           </p>
           <CodeBlock
+            kind="host"
             label="Last agent.act() call & outcome"
             source={
               last
@@ -516,6 +417,7 @@ function LiveAgentRunner() {
         </div>
         <div className="min-w-0 [&_pre]:max-h-80">
           <CodeBlock
+            kind="host"
             label="Live agent.snapshot()"
             source={JSON.stringify(visibleSnapshot, null, 2)}
           />
@@ -525,9 +427,4 @@ function LiveAgentRunner() {
   )
 }
 
-export {
-  LiveAgentRunner,
-  ReleaseConfiguratorDemo,
-  SeatPickerDemo,
-  UiSdkPageBridge,
-}
+export { LiveAgentRunner, ReleaseConfiguratorDemo, UiSdkPageBridge }

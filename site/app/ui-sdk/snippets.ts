@@ -135,37 +135,6 @@ export function View(data, state) {
   )
 }`
 
-const seatSource = `export const initialState = () => ({ selected: [] })
-
-export function reducer(state, action) {
-  if (action.type !== "select" || action.value.length > 2 || action.value.includes("A2")) {
-    return state
-  }
-  return { selected: action.value }
-}
-
-export function View(data, state) {
-  const total = state.selected.reduce((sum, id) => sum + data.prices[id], 0)
-  return (
-    <SeatPanel>
-      <SeatGrid aria-label="Seat picker" rows={data.rows.length} cols={data.rows[0].length}
-        booked={data.booked} value={state.selected} onValueChange={{ type: "select" }}>
-        {data.rows.map((row, y) => (
-          <SeatRow key={row[0]}>
-            {row.map((id, x) => (
-              <SeatCell key={id} value={id} row={y} col={x}
-                aria-label={data.booked.includes(id) ? id + " Booked" : id + " $" + data.prices[id]}>
-                <strong>{id}</strong> {data.booked.includes(id) ? "Booked" : "$" + data.prices[id]}
-              </SeatCell>
-            ))}
-          </SeatRow>
-        ))}
-      </SeatGrid>
-      <SeatTotal total={total} count={state.selected.length} />
-    </SeatPanel>
-  )
-}`
-
 const priorityHost = `const priorityReorderPrimitive = definePrimitive({
   name: "priority-reorder",
   options: { value: "value", onValueChange: "callback" },
@@ -239,151 +208,6 @@ function useCommittedChange(field, dispatch) {
   }
 }`
 
-const seatHost = `import {
-  createChange, createGridFocus, createSelection, definePrimitive,
-  type ChangeDetails, type GridCell,
-} from "@ui-sdk/core"
-import { createParts } from "@ui-sdk/react/primitive"
-
-type Options = {
-  rows: number
-  cols: number
-  booked: readonly string[]
-  value: readonly string[]
-  onValueChange: (
-    value: string[], details: ChangeDetails<"item-press" | "imperative">
-  ) => void
-}
-
-const seatId = ({ row, col }: GridCell) =>
-  String.fromCharCode(65 + row) + (col + 1)
-
-const seatGridPrimitive = definePrimitive({
-  name: "seat-grid",
-  options: {
-    value: "value", onValueChange: "callback",
-    rows: "number", cols: "number", booked: "value",
-  },
-  controlled: ["value"],
-  state: (options: Options) => ({
-    value: [...options.value], active: null as GridCell | null,
-  }),
-  sync: (options) => ({ value: [...options.value] }),
-  api: (context) => {
-    const change = createChange(context)
-    const enabled = (id: string) => !context.options().booked.includes(id)
-    const ids = () => {
-      const { rows, cols } = context.options()
-      return Array.from({ length: rows * cols }, (_, i) =>
-        seatId({ row: Math.floor(i / cols), col: i % cols })
-      )
-    }
-    const focus = createGridFocus(context, {
-      key: "active",
-      rows: () => context.options().rows, cols: () => context.options().cols,
-      disabled: (cell) => !enabled(seatId(cell)),
-    })
-    const selection = createSelection(context, {
-      key: "value", order: ids, multiple: () => true,
-      selectable: (id) => enabled(id) && ids().includes(id),
-      set: (value, details) => change("value", value, details),
-    })
-    return {
-      enabled, focus, selection,
-      toggle: (id: string) => selection.toggle(id, { reason: "imperative" }),
-      items: () => ids().filter(enabled).map((value) => ({ value, label: value })),
-    }
-  },
-  slots: (slot) => ({
-    root: slot({
-      role: "grid",
-      keys: { none: "The active cell handles grid navigation." },
-      attrs: () => ({ "aria-multiselectable": "true" }),
-    }),
-    row: slot({ role: "row" }),
-    cell: slot<{ value: string; row: number; col: number }>({
-      role: "gridcell", focus: "roving",
-      props: { value: "string", row: "number", col: "number" },
-      attrs: (state, { api, props, key }) => ({
-        tabindex: api.focus.tabIndex(state, props),
-        "aria-disabled": api.enabled(key) ? undefined : "true",
-        "aria-selected": String(state.value.includes(key)),
-      }),
-      on: {
-        keydown(event, { api, key }) {
-          if (event.key === " " || event.key === "Enter") {
-            event.preventDefault()
-            api.selection.toggle(key, { reason: "item-press", event })
-          } else {
-            api.focus.keydown(event)
-          }
-        },
-        click(event, { api, props, key }) {
-          if (api.enabled(key)) {
-            api.focus.focus(props, { reason: "item-press", event })
-            api.selection.toggle(key, { reason: "item-press", event })
-          }
-        },
-      },
-      bind: (el, { api, props }) => api.focus.bind(el, props),
-    }),
-  }),
-  agent: { actions: ["toggle"], items: (api) => api.items() },
-})
-const { Root, Row, Cell } = createParts(seatGridPrimitive, {
-  root: "div", row: "div", cell: "div",
-})`
-
-const testHost = `// @vitest-environment jsdom
-import { act } from "react"
-import { createAgent } from "@ui-sdk/react/agent"
-import { expect, it, vi } from "vitest"
-
-it("moves focus without changing the guest selection", async () => {
-  vi.stubGlobal("__UI_SDK_STRICT__", true)
-  vi.stubGlobal("ResizeObserver", class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
-  // jsdom provides the DOM without layout or the browser's top layer.
-  HTMLElement.prototype.showPopover = () => {}
-  HTMLElement.prototype.hidePopover = () => {}
-  Element.prototype.scrollIntoView = () => {}
-
-  const agent = createAgent()
-  // mountSeatPicker renders the catalog and records guest reducer calls.
-  const { cell, reducerCalls } = await mountSeatPicker()
-  await act(async () => {
-    cell("A1").focus()
-    cell("A1").dispatchEvent(new KeyboardEvent("keydown", {
-      key: "ArrowRight", bubbles: true, cancelable: true,
-    }))
-  })
-  expect(document.activeElement).toBe(cell("A3"))
-  expect(reducerCalls).not.toHaveBeenCalled()
-
-  expect(agent.snapshot()).toEqual(expect.arrayContaining([
-    expect.objectContaining({ label: "Seat picker", actions: ["toggle"] }),
-  ]))
-  await act(async () => {
-    await agent.act({ steps: [
-      { ref: "Seat picker", action: "toggle", args: ["A3"] },
-    ] })
-  })
-  expect(cell("A3").getAttribute("aria-selected")).toBe("true")
-})`
-
-export {
-  priorityHost,
-  prioritySource,
-  releaseHost,
-  releaseSource,
-  seatHost,
-  seatSource,
-  testHost,
-}
-
 const catalogHost = `import { compileUiSdkView, createUiSdkCatalog } from "@ts0/ui-sdk"
 import { Ts0View } from "@ts0/react"
 import { Tabs, Button } from "./ui"
@@ -443,6 +267,10 @@ const parity = `$ pnpm check:ui-sdk-parity
 54 families · 360 catalog parts · 6 excluded parts`
 
 export {
+  priorityHost,
+  prioritySource,
+  releaseHost,
+  releaseSource,
   catalogGuest,
   catalogHost,
   demoHost,

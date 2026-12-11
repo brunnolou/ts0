@@ -24,9 +24,9 @@ import {
 } from "@ui-sdk/react/slider"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
-import { createContext, useContext, type ReactNode } from "react"
+import { type ReactNode } from "react"
 import { useCommittedChange } from "./guest-view"
-import { PriorityItem, PriorityReorder, seatParts } from "./primitives"
+import { PriorityItem, PriorityReorder } from "./primitives"
 
 const text = prop.string()
 const bool = prop.boolean()
@@ -255,75 +255,6 @@ const releaseComponents = {
   p: "p",
 } satisfies CatalogRegistry<typeof releaseCatalog>
 
-const seatData = {
-  rows: [
-    ["A1", "A2", "A3"],
-    ["B1", "B2", "B3"],
-  ],
-  booked: ["A2"],
-  prices: { A1: 30, A2: 0, A3: 25, B1: 20, B2: 20, B3: 15 },
-}
-const seat = prop.enum(["A1", "A2", "A3", "B1", "B2", "B3"])
-const seats = prop.array(seat)
-const seatCatalog = defineCatalog({
-  components: {
-    SeatPanel: children,
-    SeatGrid: {
-      ...children,
-      props: {
-        ...label,
-        rows: number,
-        cols: number,
-        booked: seats,
-        value: seats,
-        onValueChange: prop.action(seats),
-      },
-    },
-    SeatRow: { ...children, within: ["SeatGrid"] },
-    SeatCell: {
-      ...children,
-      within: ["SeatRow"],
-      props: { ...label, row: number, col: number, value: seat },
-    },
-    SeatTotal: { props: { total: number, count: number } },
-    strong: children,
-  },
-})
-
-const SeatFocus = createContext<() => void>(() => {})
-const seatComponents = {
-  SeatPanel: ({ children }) => (
-    <div className="grid max-w-md gap-3">{children}</div>
-  ),
-  SeatGrid: ({ onValueChange, ...props }) => (
-    <seatParts.Root
-      {...props}
-      onFocusMove={useContext(SeatFocus)}
-      onValueChange={useCommittedChange("selected", onValueChange)}
-      className="grid gap-1.5"
-    />
-  ),
-  SeatRow: (props) => (
-    <seatParts.Row {...props} className="grid grid-cols-3 gap-1.5" />
-  ),
-  SeatCell: (props) => (
-    <seatParts.Cell
-      {...props}
-      className="min-w-0 cursor-pointer border border-rule bg-paper px-1 py-2 text-center text-xs wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:bg-shade aria-disabled:text-muted aria-selected:border-accent aria-selected:bg-brand aria-selected:text-brand-ink [&>strong]:block sm:px-2"
-    />
-  ),
-  SeatTotal: ({ total, count }) => (
-    <div
-      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
-      role="status"
-    >
-      <strong>Total: ${total}</strong>
-      <span className="text-muted">{count}/2 selected · Max 2 seats</span>
-    </div>
-  ),
-  strong: "strong",
-} satisfies CatalogRegistry<typeof seatCatalog>
-
 export {
   buttonClass,
   priorityCatalog,
@@ -332,8 +263,4 @@ export {
   releaseCatalog,
   releaseComponents,
   releaseData,
-  seatCatalog,
-  seatComponents,
-  seatData,
-  SeatFocus,
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import type { CatalogRegistry } from "@ts0/react"
 import { useRef, useState, type ReactNode } from "react"
 import { type LabExample, widgets } from "./examples"
 import { control, panel, panelHeading, Stage, type Run } from "./lab-stage"

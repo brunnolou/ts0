@@ -4,7 +4,11 @@ import { BrandText } from "../brand"
 import { Cross, Footer, Header } from "../chrome"
 import { CodeBlock } from "../compare/shared"
 import { UiSdkBoundaryDiagram } from "../diagrams"
-import { LiveAgentRunner, ReleaseConfiguratorDemo, UiSdkPageBridge } from "./demos"
+import {
+  LiveAgentRunner,
+  ReleaseConfiguratorDemo,
+  UiSdkPageBridge,
+} from "./demos"
 import { LiveExamples } from "./live-examples"
 import {
   catalogGuest,
@@ -263,13 +267,21 @@ function UiSdkPage() {
         <EntryPoints />
         <Boundaries />
         <LiveExamples />
-        <section id="release" aria-labelledby="release-title" className={sectionShell}>
+        <section
+          id="release"
+          aria-labelledby="release-title"
+          className={sectionShell}
+        >
           <div className={sectionPadding}>
-            <h2 id="release-title" className={sectionTitle}>Release configurator</h2>
+            <h2 id="release-title" className={sectionTitle}>
+              Release configurator
+            </h2>
             <div className="mt-5 grid min-w-0 items-start gap-4 xl:grid-cols-2">
               <UiSdkPageBridge>
                 <ReleaseConfiguratorDemo />
-                <div id="create-agent" className="min-w-0"><LiveAgentRunner /></div>
+                <div id="create-agent" className="min-w-0">
+                  <LiveAgentRunner />
+                </div>
               </UiSdkPageBridge>
             </div>
           </div>

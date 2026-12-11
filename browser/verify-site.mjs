@@ -430,7 +430,9 @@ async function verifyUiSdk(page) {
     page
       .locator("dl[aria-label='Runtime metrics'] dt", { hasText: label })
       .locator("../dd")
-  const reset = page.getByRole("button", { name: "Reset", exact: true })
+  const reset = page
+    .getByRole("tabpanel", { name: /Priority Queue/ })
+    .getByRole("button", { name: "Reset", exact: true })
   const agentResult = page.locator("output[aria-label='Agent action result']")
   const act = async (label, ok) => {
     await page.getByRole("button", { name: label, exact: true }).click()
@@ -664,7 +666,9 @@ async function verifyReleaseConfigurator(page) {
   await mirror.getByText("Tab: Review", { exact: true }).waitFor()
   assert.equal(await review.getAttribute("aria-selected"), "true")
   await waitForControl("Release configurator", "value", "review")
-  await bridge.getByRole("button", { name: "1. Try blocked transition" }).click()
+  await bridge
+    .getByRole("button", { name: "1. Try blocked transition" })
+    .click()
   await bridge.getByText("No state change", { exact: true }).waitFor()
   await bridge.getByRole("button", { name: "3. Reset via Undo" }).click()
   await mirror.getByText("Tab: Configure", { exact: true }).waitFor()
@@ -1009,9 +1013,7 @@ async function verifyGuestEditing(page) {
     .waitFor()
 
   const priorities = page.locator("#ui-sdk")
-  await run(priorities, (source) =>
-    source.replace("P0 · pinned", "P0 · first")
-  )
+  await run(priorities, (source) => source.replace("P0 · pinned", "P0 · first"))
   await priorities.getByRole("option", { name: /P0 · first/ }).waitFor()
 
   const dom = page.locator("#dom")
