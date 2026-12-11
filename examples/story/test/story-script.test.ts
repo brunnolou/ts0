@@ -196,13 +196,17 @@ describe("Story view script definitions", () => {
     const author = storyAuthor({ hasPreview: true })
     expect(author.tools.run_view_script).toBeDefined()
     expect(author.instructions).toContain('Import from "ts0:preview"')
+    expect(author.instructions).toContain(
+      "Use run_view_script when a change adds a component or helper and uses it"
+    )
+    expect(author.instructions).toContain("for every layout change")
     expect(author.instructions).toContain("listComponents({ prefix })")
     expect(author.instructions).toContain(JSON.stringify(catalog.module))
     expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
     expect(storyAuthor().instructions).not.toContain("run_view_script")
-    expect(storyAuthor({ hasPreview: false }).instructions).not.toContain(
-      "ts0:preview"
-    )
+    const noPreview = storyAuthor({ hasPreview: false }).instructions
+    expect(noPreview).not.toContain("ts0:preview")
+    expect(noPreview).not.toContain("for every layout change")
   })
 
   it("sends captures to the model as images", async () => {
