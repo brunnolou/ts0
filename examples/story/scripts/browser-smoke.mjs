@@ -1220,7 +1220,8 @@ async function exerciseStaleReview(page) {
 }
 
 // A view script mounts, audits, queries, edits and captures the draft in the
-// preview, then waits for review because the turn used web sources.
+// preview under the production CSP, then waits for review because the turn
+// used web sources. The capture fetches the guest fonts to embed them.
 async function exerciseViewScript(page) {
   await mockChat(page)
   const script = `import { commit, editElement, listElements } from "ts0:view"
@@ -1257,6 +1258,10 @@ export async function run() {
   return { issues: audit.issues.length, heading: heading.matches[0], capture: shot }
 }`
   await page.addInitScript((source) => {
+    window.cspViolations = []
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.cspViolations.push(event.effectiveDirective)
+    })
     window.respondToChat = (send, finish, request) => {
       send({ type: "start-step" })
       if (request === 1) {
@@ -1283,10 +1288,10 @@ export async function run() {
   }, script)
   const fonts = []
   await page.route("https://fonts.googleapis.com/**", (route) => {
-    fonts.push(route.request().url())
+    fonts.push(route.request().resourceType())
     return route.fulfill({ contentType: "text/css", body: "" })
   })
-  await page.goto(url)
+  await page.goto(productionUrl)
   const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
   await prompt.fill("Check the layout and retitle the story.")
   await prompt.press("Enter")
@@ -1338,6 +1343,8 @@ export async function run() {
   const [image] = result.captures
   assert.match(image.mediaType, /^image\/(webp|jpeg)$/)
   assert.ok(image.width > 0 && image.height > 0)
+  assert.deepEqual(await page.evaluate(() => window.cspViolations), [])
+  assert.ok(fonts.includes("fetch"), fonts.join())
   await writeFile(
     fileURLToPath(new URL("view-script-capture.webp", output)),
     Buffer.from(image.data, "base64")
