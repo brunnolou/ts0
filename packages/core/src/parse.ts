@@ -105,6 +105,9 @@ const DISALLOWED_EXPR_WORDS: ReadonlySet<string> = new Set([
 ])
 
 const NO_ENUMS = "Enums are not supported; use a union of string literals."
+const DYNAMIC_IMPORT =
+  'Dynamic import is not supported; import named values at the top of the file: import { name } from "module".'
+const IMPORT_META = '"import.meta" is not supported.'
 
 /** What to write instead of an unsupported expression keyword. */
 const KEYWORD_REPAIRS: ReadonlyMap<string, string> = new Map([
@@ -179,6 +182,7 @@ const PREC_EQUALITY = 6
 const PREC_RELATIONAL = 7
 const PREC_ADDITIVE = 9
 const PREC_MULTIPLICATIVE = 10
+const PREC_EXPONENT = 11
 
 type BinaryInfo = {
   readonly op: BinaryOp | LogicalOp
@@ -961,15 +965,9 @@ class Parser {
 
   private parseImport(): void {
     const importTok = this.cur()
+    this.importExpression(importTok)
     this.pos += 1
     const tok = this.cur()
-    if (tok.kind === "(" || tok.kind === ".") {
-      this.fail(
-        "DISALLOWED_SYNTAX",
-        "Dynamic import and import.meta are not supported.",
-        tok
-      )
-    }
     if (this.isWord(tok, "type")) {
       const next = this.peek(1)
       if (next.kind === "{" || next.kind === "*") {
@@ -1543,15 +1541,17 @@ class Parser {
         this.leave()
         return
       }
-      const next = this.peek(1)
-      if (next.kind === "=") {
-        this.parseAssignStatement(tok, out)
-        this.leave()
-        return
-      }
-      if (next.kind === ":") {
+      if (this.peek(1).kind === ":") {
         this.fail("DISALLOWED_SYNTAX", "Labels are not supported.", tok)
       }
+    }
+    const assign = this.parseSimpleAssign()
+    if (assign !== undefined) {
+      this.consumeSemi()
+      this.count(tok)
+      out.push(assign)
+      this.leave()
+      return
     }
     const value = this.parseExpression()
     if (this.cur().kind === "=") {
@@ -1632,11 +1632,25 @@ class Parser {
           )
         }
         return false
-      case "while":
+      case "while": {
+        this.pos += 1
+        const test = this.headerExpr(this.parseParenExpr())
+        const body = this.parseSubStatement()
+        this.count(tok)
+        out.push({
+          kind: "loop",
+          init: [],
+          test,
+          update: [],
+          body,
+          offset: tok.start,
+        })
+        return true
+      }
       case "do":
         return this.fail(
           "DISALLOWED_SYNTAX",
-          `"${tok.value}" loops are not supported; use for...of.`,
+          '"do...while" loops are not supported; use while.',
           tok
         )
       case "try":
@@ -1678,7 +1692,11 @@ class Parser {
     }
   }
 
-  private parseLexicalDecl(kind: "const" | "let", out: ParsedStmt[]): void {
+  private parseLexicalDecl(
+    kind: "const" | "let",
+    out: ParsedStmt[],
+    semi = true
+  ): void {
     this.pos += 1
     for (;;) {
       const { param, init } = this.parseDeclarator(kind === "const")
@@ -1693,13 +1711,37 @@ class Parser {
       }
       this.pos += 1
     }
-    this.consumeSemi()
+    if (semi) {
+      this.consumeSemi()
+    }
   }
 
-  private parseAssignStatement(tok: Token, out: ParsedStmt[]): void {
-    const name = tok.value as string
+  /**
+   * Parses `x = v`, `x op= v`, `x++`, `++x` or their `--` forms at the cursor,
+   * or returns undefined. Compound forms lower to `x = x op (v)`, which is
+   * exact here because only the owning function can assign `x`.
+   */
+  private parseSimpleAssign(): ParsedStmt | undefined {
+    const tok = this.cur()
+    const next = this.peek(1)
+    const prefix =
+      (tok.kind === "++" || tok.kind === "--") && next.kind === "ident"
+    const target = prefix ? next : tok
+    const op = prefix ? tok : next
+    if (
+      target.kind !== "ident" ||
+      !(
+        prefix ||
+        op.kind === "=" ||
+        op.kind === "op=" ||
+        ((op.kind === "++" || op.kind === "--") && !op.newlineBefore)
+      )
+    ) {
+      return undefined
+    }
+    const name = target.value as string
     if (name === "__proto__") {
-      this.fail("RESERVED_KEY", '"__proto__" cannot be assigned.', tok)
+      this.fail("RESERVED_KEY", '"__proto__" cannot be assigned.', target)
     }
     if (RESERVED.has(name) || NON_BINDABLE.has(name)) {
       this.fail(
@@ -1707,14 +1749,72 @@ class Parser {
           ? "DISALLOWED_SYNTAX"
           : "SYNTAX_ERROR",
         `"${escapeErrorIdent(name)}" cannot be assigned.`,
-        tok
+        target
       )
     }
     this.pos += 2
-    const value = this.parseAssign()
-    this.consumeSemi()
-    this.count(tok)
-    out.push({ kind: "assign", name, value, offset: tok.start })
+    if (op.kind === "=") {
+      return {
+        kind: "assign",
+        name,
+        value: this.parseAssign(),
+        offset: tok.start,
+      }
+    }
+    const left = this.expr<ParsedExpr>(
+      { kind: "ident", name, offset: target.start },
+      0
+    )
+    let value: ParsedExpr
+    if (op.kind === "op=") {
+      const right = this.parseAssign()
+      const o = op.value as string
+      value = this.expr(
+        o === "&&" || o === "||" || o === "??"
+          ? { kind: "logical", op: o, left, right, offset: op.start }
+          : {
+              kind: "binary",
+              op: o as BinaryOp,
+              left,
+              right,
+              offset: op.start,
+            },
+        Math.max(this.d(left), this.d(right))
+      )
+    } else {
+      // Like JS, `++` and `--` convert to a number before adding.
+      const number = this.expr<ParsedExpr>(
+        { kind: "unary", op: "+", arg: left, offset: op.start },
+        1
+      )
+      const one = this.expr<ParsedExpr>(
+        { kind: "lit", value: 1, offset: op.start },
+        0
+      )
+      value = this.expr(
+        {
+          kind: "binary",
+          op: op.kind === "++" ? "+" : "-",
+          left: number,
+          right: one,
+          offset: op.start,
+        },
+        2
+      )
+    }
+    return { kind: "assign", name, value, offset: tok.start }
+  }
+
+  /** Rejects `await` in a loop header, where it would run outside a statement. */
+  private headerExpr<T extends ParsedExpr | undefined>(e: T): T {
+    if (e?.awaitOffset !== undefined) {
+      this.fail(
+        "DISALLOWED_SYNTAX",
+        "Move await out of the loop header into its own statement.",
+        this.at(this.pos - 1)
+      )
+    }
+    return e
   }
 
   /** Parses `( expr )` at the cursor and returns the inner expression. */
@@ -1759,11 +1859,14 @@ class Parser {
     const open = this.pos
     const close = this.closeOf(open)
     this.pos += 1
+    if (this.hasHeaderSemicolon(open, close)) {
+      return this.parseClassicFor(tok, close)
+    }
     const declTok = this.cur()
     if (!this.isWord(declTok, "const") && !this.isWord(declTok, "let")) {
       this.fail(
         "DISALLOWED_SYNTAX",
-        "Only `for (const x of items)` loops are supported.",
+        "Use for (const x of items) or for (let i = 0; i < n; i++).",
         declTok
       )
     }
@@ -1781,7 +1884,7 @@ class Parser {
     if (!this.isWord(kw, "of")) {
       this.fail(
         "DISALLOWED_SYNTAX",
-        "Only `for (const x of items)` loops are supported.",
+        "Use for (const x of items) or for (let i = 0; i < n; i++).",
         kw
       )
     }
@@ -1801,6 +1904,76 @@ class Parser {
       body,
       offset: tok.start,
     }
+  }
+
+  /** Whether the `for` header between `open` and `close` has a top-level `;`. */
+  private hasHeaderSemicolon(open: number, close: number): boolean {
+    let depth = 0
+    for (let i = open + 1; i < close; i++) {
+      const kind = this.at(i).kind
+      if (kind === "(" || kind === "[" || kind === "{") {
+        depth += 1
+      } else if (kind === ")" || kind === "]" || kind === "}") {
+        depth -= 1
+      } else if (kind === ";" && depth === 0) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Parses `for (init; test; update) body` after the opening parenthesis. */
+  private parseClassicFor(tok: Token, close: number): ParsedStmt {
+    const init: ParsedStmt[] = []
+    const first = this.cur()
+    if (this.isWord(first, "const") || this.isWord(first, "let")) {
+      this.withColonCtx(0, () =>
+        this.parseLexicalDecl(first.value as "const" | "let", init, false)
+      )
+    } else if (first.kind !== ";") {
+      init.push(this.headerStmt())
+    }
+    for (const d of init) {
+      if (d.kind === "decl") {
+        this.headerExpr(d.init)
+      }
+    }
+    this.expect(";")
+    const test =
+      this.cur().kind === ";"
+        ? undefined
+        : this.headerExpr(this.withColonCtx(0, () => this.parseExpression()))
+    this.expect(";")
+    const update: ParsedStmt[] = []
+    while (this.pos < close) {
+      update.push(this.headerStmt())
+      if (this.pos === close) {
+        break
+      }
+      this.expect(",")
+    }
+    if (this.pos !== close) {
+      this.fail("SYNTAX_ERROR", 'Expected ")".')
+    }
+    this.pos = close + 1
+    const body = this.parseSubStatement()
+    this.count(tok)
+    return { kind: "loop", init, test, update, body, offset: tok.start }
+  }
+
+  /** An assignment or expression in a `for` header. */
+  private headerStmt(): ParsedStmt {
+    const tok = this.cur()
+    const stmt: ParsedStmt = this.parseSimpleAssign() ?? {
+      kind: "expr",
+      value: this.withColonCtx(0, () => this.parseAssign()),
+      offset: tok.start,
+    }
+    this.count(tok)
+    if (stmt.kind === "assign" || stmt.kind === "expr") {
+      this.headerExpr(stmt.value)
+    }
+    return stmt
   }
 
   private parseSwitch(): ParsedStmt {
@@ -1902,11 +2075,7 @@ class Parser {
       this.colonCtx === 0 &&
       this.at(this.closeOf(this.pos) + 1).kind === ":"
     ) {
-      this.fail(
-        "UNSUPPORTED_TYPE",
-        "Arrow function return type annotations are not supported; annotate the parameters or use a function declaration.",
-        this.at(this.closeOf(this.pos) + 1)
-      )
+      result = this.parseArrowFromParens()
     } else if (tok.kind === "<") {
       this.fail(
         "UNSUPPORTED_TYPE",
@@ -1944,7 +2113,8 @@ class Parser {
       return this.peek(2).kind === "=>"
     }
     if (next.kind === "(") {
-      return this.at(this.closeOf(this.pos + 1) + 1).kind === "=>"
+      const after = this.at(this.closeOf(this.pos + 1) + 1).kind
+      return after === "=>" || (after === ":" && this.colonCtx === 0)
     }
     return false
   }
@@ -1983,6 +2153,24 @@ class Parser {
     const close = this.closeOf(open)
     const params = this.parseParamList(open, close)
     this.pos = close + 1
+    if (this.cur().kind === ":") {
+      this.pos += 1
+      const start = this.pos
+      this.skipReturnType()
+      // A function type here would hide which `=>` starts the body.
+      for (let i = start; i < this.pos; i++) {
+        if (this.at(i).kind === "=>") {
+          this.fail(
+            "UNSUPPORTED_TYPE",
+            "An arrow return type cannot contain a function type; name it with a type alias.",
+            this.at(start)
+          )
+        }
+      }
+      if (this.cur().kind !== "=>") {
+        this.unexpected()
+      }
+    }
     return this.parseArrowBody(params, tok)
   }
 
@@ -2055,6 +2243,14 @@ class Parser {
       case "/":
       case "%":
         return { op: tok.kind, prec: PREC_MULTIPLICATIVE, logical: false }
+      case "**":
+        return { op: "**", prec: PREC_EXPONENT, logical: false }
+      case "op=":
+        return this.fail(
+          "DISALLOWED_SYNTAX",
+          `"${tok.value}=" works only as a statement on a local variable, as in "x ${tok.value}= 1;".`,
+          tok
+        )
       case "&":
       case "|":
         return this.fail(
@@ -2139,7 +2335,8 @@ class Parser {
           tok
         )
       }
-      reduce(info.prec)
+      // `**` is right-associative, so an earlier `**` stays on the stack.
+      reduce(info.op === "**" ? info.prec + 1 : info.prec)
       ops.push({ ...info, offset: tok.start })
       this.pos += 1
       operands.push(this.parseUnary())
@@ -2165,7 +2362,7 @@ class Parser {
       if (tok.kind === "++" || tok.kind === "--") {
         this.fail(
           "DISALLOWED_SYNTAX",
-          `"${tok.kind}" is not supported; use "x = x ${tok.kind === "++" ? "+" : "-"} 1".`,
+          `"${tok.kind}" works only as a statement, as in "${tok.kind}i;".`,
           tok
         )
       }
@@ -2180,6 +2377,13 @@ class Parser {
       break
     }
     let value = this.parseUnaryOperand()
+    if (prefix.length > 0 && this.cur().kind === "**") {
+      this.fail(
+        "SYNTAX_ERROR",
+        "Wrap a unary expression before ** in parentheses, as in (-x) ** 2.",
+        this.cur()
+      )
+    }
     for (let i = prefix.length - 1; i >= 0; i--) {
       const p = prefix[i]!
       value = this.expr(
@@ -2205,7 +2409,7 @@ class Parser {
     if ((tok.kind === "++" || tok.kind === "--") && !tok.newlineBefore) {
       this.fail(
         "DISALLOWED_SYNTAX",
-        `"${tok.kind}" is not supported; use "x = x ${tok.kind === "++" ? "+" : "-"} 1".`,
+        `"${tok.kind}" works only as a statement, as in "i${tok.kind};".`,
         tok
       )
     }
@@ -2219,14 +2423,16 @@ class Parser {
     return this.withColonCtx(0, () => {
       const args: ParsedExpr[] = []
       while (this.pos < close) {
-        if (this.cur().kind === "...") {
-          this.fail(
-            "DISALLOWED_SYNTAX",
-            "Spread arguments in calls are not supported; pass the array, or use reduce.",
-            this.cur()
+        const tok = this.cur()
+        if (tok.kind === "...") {
+          this.pos += 1
+          const arg = this.parseAssign()
+          args.push(
+            this.expr({ kind: "spread", arg, offset: tok.start }, this.d(arg))
           )
+        } else {
+          args.push(this.parseAssign())
         }
-        args.push(this.parseAssign())
         if (this.pos === close) {
           break
         }
@@ -2749,9 +2955,23 @@ class Parser {
         tok
       )
     }
+    if (name === "import") {
+      this.importExpression(tok)
+    }
     this.referenceName(tok)
     this.pos += 1
     return this.expr({ kind: "ident", name, offset: tok.start }, 0)
+  }
+
+  /** At `import`, refuses `import(...)` and `import.meta` with a repair. */
+  private importExpression(tok: Token): void {
+    const next = this.peek(1)
+    if (next.kind === "(") {
+      this.fail("DISALLOWED_SYNTAX", DYNAMIC_IMPORT, tok)
+    }
+    if (next.kind === ".") {
+      this.fail("DISALLOWED_SYNTAX", IMPORT_META, tok)
+    }
   }
 
   private parseTemplate(): ParsedExpr {

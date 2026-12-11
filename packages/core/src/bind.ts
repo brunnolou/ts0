@@ -718,7 +718,7 @@ class Binder {
     jsx: boolean,
     offset: number
   ): void {
-    if (params === undefined) {
+    if (params === undefined || got < 0) {
       return
     }
     const max = params.length
@@ -930,11 +930,45 @@ class Binder {
         out.push({ kind: "forOf", param, iterable, body, offset: s.offset })
         return
       }
+      case "loop": {
+        // Header declarations get their own scope, emitted before the loop.
+        const scope = new Map<string, LocalBinding>()
+        ctx.scopes.push(scope)
+        this.declareScopeDecls(s.init, ctx)
+        for (const d of s.init) {
+          this.bindStmt(d, ctx, out)
+        }
+        const perIteration: number[] = []
+        if (s.init[0]?.kind === "decl" && s.init[0].declKind === "let") {
+          for (const binding of scope.values()) {
+            perIteration.push(binding.slot)
+          }
+        }
+        const test = s.test && this.bindExpr(s.test, ctx)
+        ctx.loopDepth += 1
+        const body = this.bindScoped(s.body, ctx)
+        ctx.loopDepth -= 1
+        const update = this.bindDeclaredStmts(s.update, ctx)
+        ctx.scopes.pop()
+        out.push(
+          test === undefined
+            ? { kind: "loop", update, body, perIteration, offset: s.offset }
+            : {
+                kind: "loop",
+                test,
+                update,
+                body,
+                perIteration,
+                offset: s.offset,
+              }
+        )
+        return
+      }
       case "break":
         if (ctx.loopDepth === 0 && ctx.switchDepth === 0) {
           this.fail(
             "SYNTAX_ERROR",
-            '"break" must be inside a for...of loop or switch.',
+            '"break" must be inside a loop or switch.',
             s.offset
           )
         }
@@ -944,7 +978,7 @@ class Binder {
         if (ctx.loopDepth === 0) {
           this.fail(
             "SYNTAX_ERROR",
-            '"continue" must be inside a for...of loop.',
+            '"continue" must be inside a loop.',
             s.offset
           )
         }
@@ -1108,6 +1142,8 @@ class Binder {
         }
       case "jsxChild":
         return { ...e, value: this.bindExpr(e.value, ctx) }
+      case "spread":
+        return { ...e, arg: this.bindExpr(e.arg, ctx) }
       case "binary":
         return {
           kind: "binary",
@@ -1246,7 +1282,7 @@ class Binder {
               : r.kind === "local" || r.kind === "capture"
                 ? r.binding.params
                 : undefined,
-          first.args.length,
+          first.args.some((a) => a.kind === "spread") ? -1 : first.args.length,
           base.jsxTag !== undefined,
           base.offset
         )
@@ -1536,6 +1572,8 @@ function exprDepth(e: BoundExpr): number {
       return 1 + exprDepth(e.arg)
     case "jsxChild":
       return 1 + exprDepth(e.value)
+    case "spread":
+      return 1 + exprDepth(e.arg)
     case "binary":
     case "logical":
       return 1 + Math.max(exprDepth(e.left), exprDepth(e.right))
@@ -1640,6 +1678,15 @@ function stmtDepth(s: BoundStmt): number {
         Math.max(
           paramDepth(s.param),
           exprDepth(s.iterable),
+          stmtListDepth(s.body)
+        )
+      )
+    case "loop":
+      return (
+        1 +
+        Math.max(
+          s.test === undefined ? 0 : exprDepth(s.test),
+          stmtListDepth(s.update),
           stmtListDepth(s.body)
         )
       )

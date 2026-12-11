@@ -9,8 +9,11 @@ import {
   enterFunction,
   evalExpr,
   execStmt,
+  execStmts,
   fnAt,
   forOfItems,
+  loopTest,
+  nextIteration,
   NORMAL,
   normalizeNativeError,
   RETURN,
@@ -115,6 +118,21 @@ function* execTaskStmts(
         }
         break
       }
+      case "loop":
+        budget.chargeFuel(1, source, stmt.offset)
+        nextIteration(ctx, stmt, frame)
+        while (loopTest(ctx, stmt, frame)) {
+          const bodySignal = yield* execTaskStmts(ctx, stmt.body, frame)
+          if (bodySignal === BREAK) {
+            break
+          }
+          if (bodySignal === RETURN) {
+            return RETURN
+          }
+          nextIteration(ctx, stmt, frame)
+          execStmts(ctx, stmt.update, frame)
+        }
+        break
       case "break":
       case "continue":
         signal = execStmt(ctx, stmt, frame)

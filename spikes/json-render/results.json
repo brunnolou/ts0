@@ -22,7 +22,7 @@
     "zod (A2UI)": "3.25.76",
     "esbuild": "0.28.2"
   },
-  "inputsSha256": "3c9a9294c928c2e63a02494ce538d67e4154ea48be8962818feedf734a167a53",
+  "inputsSha256": "e97f19f463403e7c750abc34f79158560b3b79a08508a05dd86430bd1e5ade70",
   "metrics": [
     {
       "id": "bundle-gzip",
@@ -34,7 +34,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 51967
+          "value": 53185
         },
         {
           "subject": "alternative",
@@ -58,7 +58,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 169768
+          "value": 174337
         },
         {
           "subject": "alternative",
@@ -106,15 +106,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 63.17,
-          "p95": 98.29,
+          "value": 60.13,
+          "p95": 81.08,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 7.46,
-          "p95": 11.75,
+          "value": 6.92,
+          "p95": 9.71,
           "samples": 2000
         }
       ]
@@ -129,15 +129,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 63.54,
-          "p95": 80.17,
+          "value": 62.54,
+          "p95": 82.71,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 24.63,
-          "p95": 34.08,
+          "value": 24.5,
+          "p95": 36,
           "samples": 2000
         }
       ]
@@ -177,21 +177,21 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 80,
-          "p95": 120,
+          "p95": 140,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 40,
-          "p95": 65,
+          "p95": 70,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
           "value": 160,
-          "p95": 240,
+          "p95": 265,
           "samples": 240
         }
       ]
@@ -207,7 +207,7 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 85,
-          "p95": 140,
+          "p95": 130,
           "samples": 240
         },
         {
@@ -265,7 +265,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1502
+          "value": 1513
         },
         {
           "subject": "alternative",
@@ -318,7 +318,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1490
+          "value": 1501
         },
         {
           "subject": "alternative",

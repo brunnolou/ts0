@@ -122,16 +122,6 @@ const kpis = {
   },
   commonMistakes: [
     mistake(
-      "DISALLOWED_SYNTAX",
-      /n = n \+ \(a \+ b\)/,
-      kpisSource.replace(
-        "total = total + order.amount",
-        "total += order.amount"
-      ),
-      "compile",
-      "+="
-    ),
-    mistake(
       "CLOSURE_MUTATION",
       /assign|captur/i,
       kpisSource.replace(
@@ -187,20 +177,13 @@ const buckets = {
   commonMistakes: [
     mistake(
       "DISALLOWED_SYNTAX",
-      /use "x = x \+ 1"/,
-      bucketsSource.replace("healthy = healthy + 1", "healthy++"),
-      "compile",
-      "++"
-    ),
-    mistake(
-      "DISALLOWED_SYNTAX",
-      /use for\.\.\.of/,
+      /use for\.\.\.of with Object\.keys\(\)/,
       bucketsSource.replace(
         "for (const value of data.readings) {",
-        "let i = 0\n  while (i < data.readings.length) {\n    const value = data.readings[i]\n    i = i + 1"
+        "for (const i in data.readings) {\n    const value = data.readings[i]"
       ),
       "compile",
-      "while"
+      "for...in"
     ),
   ],
 }
@@ -233,18 +216,8 @@ const normalization = {
   },
   commonMistakes: [
     mistake(
-      "DISALLOWED_METHOD",
-      /Method "replace" is not allowed on string/,
-      normalizationSource.replace(
-        '.split("_").join(" ")',
-        '.replace("_", " ")'
-      ),
-      "execute",
-      "replace"
-    ),
-    mistake(
       "DISALLOWED_SYNTAX",
-      /Regular expression literals/i,
+      /Regular expressions are not supported/,
       'export const solve = d => d.labels.map(label => label.toLowerCase().replace(/ +/g, "-"))',
       "compile",
       "regex literal"
@@ -275,10 +248,10 @@ const amounts = {
   commonMistakes: [
     mistake(
       "DISALLOWED_METHOD",
-      /Method "toFixed" is not allowed/,
-      'export const solve = d => d.cents.map(n => "$" + (n / 100).toFixed(2))',
+      /Method "toLocaleString" is not allowed on number/,
+      'export const solve = d => d.cents.map(n => (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }))',
       "execute",
-      "toFixed"
+      "toLocaleString"
     ),
   ],
 }
@@ -325,11 +298,11 @@ const forecast = {
   },
   commonMistakes: [
     mistake(
-      "UNKNOWN_IDENTIFIER",
-      /"Math\.pow" is not an available builtin/,
-      "export const solve = d => d.months.map((label, i) => ({ label, members: Math.round(d.members * Math.pow(d.percentage / 100, i + 1)) }))",
-      "compile",
-      "Math.pow"
+      "DISALLOWED_METHOD",
+      /Method "push" is not allowed on array/,
+      "export function solve(data) {\n  let remaining = data.members\n  const rows = []\n  for (const label of data.months) {\n    remaining = remaining * (data.percentage / 100)\n    rows.push({ label, members: Math.round(remaining) })\n  }\n  return rows\n}",
+      "execute",
+      "push"
     ),
   ],
 }

@@ -32,9 +32,9 @@ You write one TSX file that ts0 runs inside the app.
   value comes from the control.
 - Format numbers with toFixed or String. There is no toLocaleString or Intl;
   pass the number to a component that formats it.
-- Use toSorted and toReversed, never sort or reverse. Use for…of, never
-  while. Return error values instead of throw or try. No classes, regex
-  literals or forEach.
+- Use toSorted and toReversed, never sort or reverse. Loop with for…of,
+  while or for (;;). Return error values instead of throw or try. No classes,
+  regex literals or forEach.
 - Aggregate rows in one pass before passing them to components. The view
   runs under a fuel and memory budget.
 

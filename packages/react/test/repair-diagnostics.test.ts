@@ -430,23 +430,14 @@ export const View = (_, state) => <div className="ok">{state}</div>`
     ["&&", "8", "3"],
     ["||", "0", "3"],
     ["??", "null", "3"],
-  ])("preserves RHS grouping when rewriting %s=", (op, initial, result) => {
-    const original = `n ${op}= a + b`
-    const replacement = `n = n ${op} (a + b)`
-    const source = `export const View = () => { let n = ${initial}; const a = 1; const b = 2; ${original}; return <div className="x">{n}</div> }`
-    expect(formatted(() => compileStatelessView(source, { catalog }))).toEqual({
-      code: "DISALLOWED_SYNTAX",
-      category: "syntax",
-      message: `For let n, use ${replacement}.`,
-      span: { line: 1, column: source.indexOf(`${op}=`) + 1 },
-    })
-    const repaired = compileStatelessView(
-      source.replace(original, replacement),
-      {
-        catalog,
-      }
-    )
-    expect(repaired.render()).toMatchObject({ children: [result] })
+  ])("compiles %s= like its grouped JavaScript form", (op, initial, result) => {
+    const source = (statement: string) =>
+      `export const View = () => { let n = ${initial}; const a = 1; const b = 2; ${statement}; return <div className="x">{n}</div> }`
+    for (const statement of [`n ${op}= a + b`, `n = n ${op} (a + b)`]) {
+      expect(
+        compileStatelessView(source(statement), { catalog }).render()
+      ).toMatchObject({ children: [result] })
+    }
   })
 
   it("delivers the repair to the resolver and the intrinsic span to the stream", async () => {

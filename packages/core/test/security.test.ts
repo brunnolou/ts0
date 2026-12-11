@@ -55,9 +55,7 @@ describe("security: disallowed syntax, globals, and Trojan Source", () => {
       `class Foo { x = 1 } export function main() { return new Foo() }`,
       `export function main() { return this }`,
       `export function main() { with ({ a: 1 }) { return a } }`,
-      `export function main() { while (true) {} }`,
       `export function main() { do {} while (true) }`,
-      `export function main() { for (let i = 0; i < 3; i = i + 1) {} }`,
       `export function main() { for (const k in { a: 1 }) { return k } }`,
       `export function main() { try { return 1 } catch { return 2 } }`,
       `export function main() { throw "boom" }`,
@@ -68,7 +66,7 @@ describe("security: disallowed syntax, globals, and Trojan Source", () => {
       `export function* main() { yield 1 }`,
       `export function main() { let x = 1; return x++ }`,
       `export function main() { let x = 1; return ++x }`,
-      `export function main() { let x = 1; x += 2; return x }`,
+      `export function main() { let x = 1; return (x += 2) }`,
       `export function main() { const o = { a: 1 }; o.a = 2; return o }`,
       `export function main() { const a = [1]; a[0] = 2; return a }`,
       `export function main() { return 1 & 2 }`,
@@ -76,7 +74,6 @@ describe("security: disallowed syntax, globals, and Trojan Source", () => {
       `export function main() { return 1 ^ 2 }`,
       `export function main() { return ~1 }`,
       `export function main() { return 1 << 2 }`,
-      `export function main() { return 2 ** 3 }`,
       `export function main() { return (1, 2) }`,
       `export function main() { return "a" in { a: 1 } }`,
       `export function main() { return [] instanceof Array }`,
@@ -88,6 +85,11 @@ describe("security: disallowed syntax, globals, and Trojan Source", () => {
 
     for (const src of bannedSnippets) {
       expectRejectedCompileOrCall(src, syntaxOrCompileFail)
+    }
+    for (const loop of ["while (true) {}", "for (;;) {}"]) {
+      expectRejectedCompileOrCall(`export function main() { ${loop} }`, [
+        "FUEL_EXCEEDED",
+      ])
     }
   })
 

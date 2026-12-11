@@ -114,7 +114,8 @@ class VMRecord {
 }
 
 /** Guest function value: a bound function id or builtin name plus captured cells. */
-type SlotCell = { value: VMValue; initialized: boolean }
+/** `captured` is set once a closure holds the cell. */
+type SlotCell = { value: VMValue; initialized: boolean; captured?: true }
 
 const EMPTY_CAPTURES: readonly SlotCell[] = Object.freeze([])
 

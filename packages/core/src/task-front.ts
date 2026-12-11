@@ -16,8 +16,6 @@ const OUTSIDE_TASK = `Await only in the exported async task, not in helpers or c
 const ONLY_TASK =
   "Only an exported task may be async: `export async function name(...)` or `export const name = async (...) => { ... }`."
 const NO_ASYNC_CALLBACK = `${ONLY_TASK} Loop with \`for...of\` in the task body instead of an async callback.`
-const NO_RETURN_TYPE =
-  "Async arrow return type annotations are not supported; use `export async function name(...): T`."
 
 const PREFIX_OPS = new Set(["!", "-", "+", "++", "--"])
 const PREFIX_WORDS = ["await", "delete", "typeof", "void"]
@@ -65,9 +63,6 @@ class TaskParser extends Parser {
       }
       if (this.cur().kind === "=" && this.isWord(this.peek(1), "async")) {
         this.pos += 1
-        if (this.hasAsyncReturnType()) {
-          this.fail("UNSUPPORTED_TYPE", NO_RETURN_TYPE, this.cur())
-        }
         if (this.isAsyncArrow()) {
           this.pos += 1
           const arrow = this.parseAssign()
@@ -97,24 +92,10 @@ class TaskParser extends Parser {
 
   protected override parseAssign(): ParsedExpr {
     const tok = this.cur()
-    if (
-      this.isWord(tok, "async") &&
-      (this.isAsyncArrow() || this.hasAsyncReturnType())
-    ) {
+    if (this.isWord(tok, "async") && this.isAsyncArrow()) {
       return this.fail("DISALLOWED_SYNTAX", NO_ASYNC_CALLBACK, tok)
     }
     return super.parseAssign()
-  }
-
-  /** At `async`, detects `async (...): T =>`, which isAsyncArrow misses. */
-  private hasAsyncReturnType(): boolean {
-    const open = this.peek(1)
-    return (
-      this.colonCtx === 0 &&
-      open.kind === "(" &&
-      !open.newlineBefore &&
-      this.at(this.closeOf(this.pos + 1) + 1).kind === ":"
-    )
   }
 
   protected override parseUnaryOperand(): ParsedExpr {

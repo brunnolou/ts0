@@ -71,7 +71,15 @@ describe("defineCatalog", () => {
     for (const [descriptor, message] of [
       [
         node("Foo"),
-        'Unknown component "Foo". Allowed components: Badge, Button, Card, Grid, Text.',
+        'Unknown component "Foo". Allowed components: Card, Grid, Text, Badge, Button.',
+      ],
+      [
+        node("button"),
+        'Unknown component "button". Allowed components: Button, Badge, Text, Card, Grid.',
+      ],
+      [
+        node("Bad"),
+        'Unknown component "Bad". Allowed components: Badge, Card, Grid, Text, Button.',
       ],
       [
         node("Card", { subtitle: "Hi" }),
@@ -108,6 +116,9 @@ describe("defineCatalog", () => {
     })
     expect(() => many.validateTree(node("Missing"))).toThrow(
       `Allowed components: ${names.slice(0, 20).join(", ")}, ...`
+    )
+    expect(() => many.validateTree(node("item21"))).toThrow(
+      "Allowed components: Item21, Item2, Item1,"
     )
   })
 
