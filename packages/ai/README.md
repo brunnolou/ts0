@@ -71,7 +71,7 @@ The entry also exports the document types a host implements: `ViewDocument`, `Vi
 
 For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
 
-A server that cannot load the catalog, or runs TypeScript in plain Node without a bundler, can use `viewScriptSchema({ module, toolName?, hasPreview?, maxResultBytes?, maxCaptures?, maxCaptureBytes? })` instead. It returns `{ tools, instructions }`: the same schema-only `run_view_script` that `createTs0ViewScriptTools` builds from it, and the script instructions. Pass `catalog.module` as `module`. Its source, `src/view-script-schema.ts`, imports only `zod` at run time and no relative module, like `src/view-tool-schemas.ts`.
+A server that cannot load the catalog, or runs TypeScript in plain Node without a bundler, can use `viewScriptSchema({ module, toolName?, hasPreview?, viewports?, maxResultBytes?, maxCaptures?, maxCaptureBytes? })` instead. It returns `{ tools, instructions }`: the same schema-only `run_view_script` that `createTs0ViewScriptTools` builds from it, and the script instructions. Pass `catalog.module` as `module`. `viewports` lists the sizes the instructions ask a script to check a change at; it defaults to one 1280×800 viewport, and the script tools take the same option. Its source, `src/view-script-schema.ts`, imports only `zod` at run time and no relative module, like `src/view-tool-schemas.ts`.
 
 ## Browser preview (`@ts0/ai/preview`)
 

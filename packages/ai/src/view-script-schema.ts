@@ -44,6 +44,11 @@ type ScriptError = {
   readonly module?: string
 }
 
+type ViewportSize = {
+  readonly width: number
+  readonly height: number
+}
+
 type ViewScriptSchemaOptions = ModelOutputLimits & {
   /** The catalog's guest import module, `catalog.module`. */
   readonly module: string
@@ -51,7 +56,14 @@ type ViewScriptSchemaOptions = ModelOutputLimits & {
   readonly toolName?: string
   /** Describes the `"ts0:preview"` effects. Defaults to false. */
   readonly hasPreview?: boolean
+  /**
+   * The viewports the instructions ask a script to check a change at.
+   * Defaults to one 1280×800 viewport.
+   */
+  readonly viewports?: readonly ViewportSize[]
 }
+
+const defaultViewports: readonly ViewportSize[] = [{ width: 1280, height: 800 }]
 
 type ToolResultOutput = Awaited<
   ReturnType<NonNullable<Tool<unknown, unknown>["toModelOutput"]>>
@@ -716,7 +728,17 @@ function viewScriptToModelOutput(
   }
 }
 
-function scriptInstructions(toolName: string, hasPreview: boolean) {
+function scriptInstructions(
+  toolName: string,
+  hasPreview: boolean,
+  viewports: readonly ViewportSize[]
+) {
+  const checks = viewports
+    .map(
+      ({ width, height }) =>
+        `mount({ viewport: { width: ${width}, height: ${height} } })`
+    )
+    .join(" and at ")
   const viewApi = [
     "read(input?)",
     "listComponents({ prefix? })",
@@ -742,7 +764,7 @@ function scriptInstructions(toolName: string, hasPreview: boolean) {
     `Use ${toolName} to run one bounded script over a draft of the view. Write \`export async function run() { ... }\` or \`export const run = async () => { ... }\`. Import effects with named imports only. Await each effect as its own statement in the task body, \`const r = await effect(...)\`, never inside callbacks, helpers or expressions. There is no try/catch and no Array.push; build arrays with spread. Each effect returns { ok: true, ... } or { ok: false, error: { code, message } }; check r.ok before continuing. Pass multi-line JSX through the snippets input and read it with getSnippet(name).`,
     `Import from "ts0:view": ${viewApi.join(", ")}. Edits change only the draft. diagnostics() reports errors in the draft view; a script error, such as a syntax error or an exhausted budget, fails the whole run instead. commit() checks the draft and stages it. The host publishes the staged draft once, after the script returns successfully; the result's committed field says whether the view changed. Use elementId values from listElements() for successive edits; an editView, writeModule or restore call invalidates them for the edited file.`,
     hasPreview &&
-      `Import from "ts0:preview": ${previewApi.join(", ")}. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() shows the whole view at its full height; capture({ target }) shows one element. Captures return to you as images beside the script result. To check a change visually, run a script that edits, mounts, audits and captures without calling commit(), at mount({ viewport: { width: 375, height: 800 } }) and at width 1280. Then look at the captures for content as well as layout: auditLayout() measures only geometry, and returns ok: true even when it finds issues. Then commit the same edits, with any fixes, in a new script. Prefer capture({ target }) on the changed part to a capture of the whole view.`,
+      `Import from "ts0:preview": ${previewApi.join(", ")}. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() shows the whole view at its full height; capture({ target }) shows one element. Captures return to you as images beside the script result. To check a change visually, run a script that edits, mounts, audits and captures without calling commit(), at ${checks}. Then look at the captures for content as well as layout: auditLayout() measures only geometry, and returns ok: true even when it finds issues. Then commit the same edits, with any fixes, in a new script. Prefer capture({ target }) on the changed part to a capture of the whole view.`,
   ].filter((line): line is string => typeof line === "string")
 }
 
@@ -755,10 +777,27 @@ function viewScriptSchema({
   module,
   toolName = "run_view_script",
   hasPreview = false,
+  viewports = defaultViewports,
   ...limits
 }: ViewScriptSchemaOptions) {
   if (!toolName) {
     throw new TypeError("The view script tool name must be nonempty.")
+  }
+  if (
+    viewports.length === 0 ||
+    !viewports.every(
+      ({ width, height }) =>
+        Number.isInteger(width) &&
+        Number.isInteger(height) &&
+        width > 0 &&
+        height > 0 &&
+        width <= 10_000 &&
+        height <= 10_000
+    )
+  ) {
+    throw new TypeError(
+      "View script viewports must be one or more integer sizes from 1 to 10000."
+    )
   }
   const outputLimits = {
     ...captureLimits(limits),
@@ -773,7 +812,7 @@ function viewScriptSchema({
       viewScriptToModelOutput(output, outputLimits),
   }
   const instructions = [
-    ...scriptInstructions(toolName, hasPreview),
+    ...scriptInstructions(toolName, hasPreview, viewports),
     `In a script, listComponents() returns every catalog component; listComponents({ prefix }) returns those whose names start with the case-sensitive prefix. Its guest import module is ${JSON.stringify(module)}.`,
   ].join("\n\n")
   const tools: Record<string, typeof tool> = { [toolName]: tool }
@@ -800,4 +839,5 @@ export type {
   ScriptError,
   ScriptMetrics,
   ViewScriptSchemaOptions,
+  ViewportSize,
 }

@@ -1087,6 +1087,38 @@ describe("viewScriptSchema", () => {
     )
   })
 
+  it("asks a script to check a change at the host's viewports", () => {
+    const instructions = (viewports?: { width: number; height: number }[]) =>
+      viewScriptSchema({ module: "ui", hasPreview: true, viewports })
+        .instructions
+    expect(instructions()).toContain(
+      "at mount({ viewport: { width: 1280, height: 800 } }). Then"
+    )
+    expect(instructions()).not.toContain("width: 375")
+    expect(
+      instructions([
+        { width: 375, height: 800 },
+        { width: 1280, height: 800 },
+      ])
+    ).toContain(
+      "at mount({ viewport: { width: 375, height: 800 } }) and at mount({ viewport: { width: 1280, height: 800 } }). Then"
+    )
+    expect(
+      createTs0ViewAuthoringTools({
+        catalog,
+        hasPreview: true,
+        viewports: [{ width: 390, height: 844 }],
+      }).instructions
+    ).toContain("width: 390, height: 844")
+    for (const viewports of [
+      [],
+      [{ width: 0, height: 800 }],
+      [{ width: 320.5, height: 800 }],
+    ]) {
+      expect(() => instructions(viewports)).toThrow(TypeError)
+    }
+  })
+
   it("applies its limits in toModelOutput and rejects invalid options", () => {
     const { run_view_script: tool } = viewScriptSchema({
       module: "ui",

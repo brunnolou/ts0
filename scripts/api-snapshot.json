@@ -942,6 +942,7 @@
       "    readonly document?: ViewDocument;",
       "    readonly preview?: PreviewAdapter;",
       "    readonly hasPreview?: boolean;",
+      "    readonly viewports?: readonly ViewportSize[];",
       "    readonly toolName?: string;",
       "    readonly componentNotes?: readonly string[];",
       "    readonly maxResultBytes?: number;",
@@ -957,7 +958,8 @@
       "Catalog = @ts0/react.Catalog",
       "Limits = @ts0/core.Limits",
       "PreviewAdapter = @ts0/ai/preview.PreviewAdapter",
-      "ViewDocument = @ts0/ai/react.ViewDocument"
+      "ViewDocument = @ts0/ai/react.ViewDocument",
+      "ViewportSize = @ts0/ai/preview.ViewportSize"
     ],
     "ViewCommitResult": [
       "type",
@@ -1025,7 +1027,9 @@
       "    readonly module: string;",
       "    readonly toolName?: string;",
       "    readonly hasPreview?: boolean;",
-      "};"
+      "    readonly viewports?: readonly ViewportSize[];",
+      "};",
+      "ViewportSize = @ts0/ai/preview.ViewportSize"
     ],
     "ViewScriptSuccess": [
       "type",
@@ -1131,7 +1135,7 @@
     ],
     "createTs0ViewScriptTools": [
       "value",
-      "declare function createTs0ViewScriptTools({ catalog, data, limits, document, preview, hasPreview, toolName, componentNotes, maxResultBytes, maxSnippetBytes, maxCaptures, maxCaptureBytes, maxCheckpoints, maxDraftBytes, maxEvaluations, maxDurationMs, compileView, guestReference, }: Ts0ViewScriptToolsOptions): {",
+      "declare function createTs0ViewScriptTools({ catalog, data, limits, document, preview, hasPreview, viewports, toolName, componentNotes, maxResultBytes, maxSnippetBytes, maxCaptures, maxCaptureBytes, maxCheckpoints, maxDraftBytes, maxEvaluations, maxDurationMs, compileView, guestReference, }: Ts0ViewScriptToolsOptions): {",
       "    tools: ToolSet;",
       "    execute: (name: string, input: unknown, target?: ViewDocument | undefined, targetPreview?: PreviewAdapter | undefined, signal?: AbortSignal) => Promise<ViewScriptOutput>;",
       "    instructions: string;",
@@ -1142,7 +1146,7 @@
     ],
     "viewScriptSchema": [
       "value",
-      "declare function viewScriptSchema({ module, toolName, hasPreview, ...limits }: ViewScriptSchemaOptions): {",
+      "declare function viewScriptSchema({ module, toolName, hasPreview, viewports, ...limits }: ViewScriptSchemaOptions): {",
       "    tools: Record<string, {",
       "        description: string;",
       "        inputSchema: z.ZodObject<{",
