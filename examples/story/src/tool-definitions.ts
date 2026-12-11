@@ -59,15 +59,20 @@ const componentNotes = [
 ]
 
 // Captures stay small enough to send back within the hosted request limit.
-const viewScriptLimits = {
+// A script checks a change at phone and desktop widths, where stories render.
+const viewScriptOptions = {
   maxCaptures: 2,
   maxCaptureBytes: 96 * 1024,
+  viewports: [
+    { width: 375, height: 800 },
+    { width: 1280, height: 800 },
+  ],
 } as const
 
 // The browser runs run_view_script with a live preview. A runner without a
 // DOM offers it without one. "@ui" is the catalog's guest import module.
 function viewScriptDefinitions(hasPreview: boolean) {
-  return viewScriptSchema({ module: "@ui", hasPreview, ...viewScriptLimits })
+  return viewScriptSchema({ module: "@ui", hasPreview, ...viewScriptOptions })
 }
 
 const storyToolNames = {
@@ -196,5 +201,5 @@ export {
   toolDefinitions,
   validateConversation,
   viewScriptDefinitions,
-  viewScriptLimits,
+  viewScriptOptions,
 }

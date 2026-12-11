@@ -7,7 +7,7 @@ import type {
 import { catalog } from "./catalog"
 import { storyData, storyFailure } from "./story"
 import type { Story, StoryProposal, StoryResult } from "./story"
-import { componentNotes, viewScriptLimits } from "./tool-definitions"
+import { componentNotes, viewScriptOptions } from "./tool-definitions"
 
 // The user's answer to a proposed change: the applied result, a stale
 // proposal, or `declinedChange`.
@@ -73,7 +73,7 @@ function runViewScript(
     data: storyData,
     compileView: story.compileView,
     componentNotes,
-    ...viewScriptLimits,
+    ...viewScriptOptions,
   })
   return execute(
     "run_view_script",
