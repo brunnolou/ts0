@@ -769,6 +769,65 @@ function canReverseCache(value: Data, cache: ConversionCache): boolean {
 // One repair for a closure at any boundary. A guest result also says where.
 const CLOSURE_MESSAGE = "Pass data, not a function"
 
+/** Tag of a JSX descriptor: a type, props, children and no other field that survives conversion. */
+function descriptorTag(value: VMValue): string | undefined {
+  if (
+    isVMRecord(value) &&
+    isVMRecord(value.get("props")) &&
+    isVMArray(value.get("children")) &&
+    value.keys.filter((key) => value.get(key) !== undefined).length === 3
+  ) {
+    const tag = value.get("type")
+    return typeof tag === "string" ? tag : undefined
+  }
+  return undefined
+}
+
+// The path from the root to a rejected value, outermost first, for the two
+// data errors that unwind with one: a non-finite number and an undefined
+// array element. Each conversion level adds its key as the error passes.
+const dataPaths = new WeakMap<object, string>()
+
+function dataError(
+  code: "NON_FINITE_NUMBER" | "UNSAFE_DATA",
+  message: string,
+  source?: DiagnosticSource,
+  offset?: number
+): Ts0Error {
+  const error = makeError(code, message, source, offset)
+  dataPaths.set(error, "")
+  return error
+}
+
+function unwindPath(
+  error: unknown,
+  parent: VMArray | VMRecord,
+  key: string | number,
+  depth: number
+): never {
+  let path = dataPaths.get(error as object)
+  if (path === undefined) {
+    throw error
+  }
+  const tag = descriptorTag(parent)
+  path =
+    tag !== undefined && (key === "props" || key === "children")
+      ? path.replace(
+          /^\w+/,
+          (word) =>
+            `<${escapeErrorIdent(tag)}> ${word === "field" ? "prop" : "child"}`
+        )
+      : (typeof key === "number"
+          ? `index ${key}`
+          : `field "${escapeErrorIdent(key)}"`) + (path && ", " + path)
+  if (depth > 0) {
+    dataPaths.set(error as object, path)
+    throw error
+  }
+  const { code, message, span } = error as Ts0Error
+  throw new Ts0Error(code, `${message.slice(0, -1)} at ${path}.`, span)
+}
+
 function vmToHostValue(
   val: VMValue,
   budget: Budget,
@@ -789,9 +848,9 @@ function vmToHostValue(
 
   if (typeof val === "number") {
     if (!Number.isFinite(val)) {
-      throw makeError(
+      throw dataError(
         "NON_FINITE_NUMBER",
-        "Non-finite number cannot cross the ts0 boundary.",
+        `Non-finite number ${val} cannot cross the ts0 boundary.`,
         source,
         offset
       )
@@ -840,23 +899,27 @@ function vmToHostValue(
     const out: Data[] = []
     let subtreeClean = true
     for (let i = 0; i < elems.length; i++) {
-      const elem = elems[i]
-      const hostElem = vmToHostValue(
-        elem,
-        budget,
-        depth + 1,
-        cache,
-        source,
-        offset,
-        jsxIdentity
-      )
-      if (hostElem === undefined) {
-        throw makeError(
-          "UNSAFE_DATA",
-          "Array elements cannot be undefined.",
+      let hostElem: Arg
+      try {
+        hostElem = vmToHostValue(
+          elems[i],
+          budget,
+          depth + 1,
+          cache,
           source,
-          offset
+          offset,
+          jsxIdentity
         )
+        if (hostElem === undefined) {
+          throw dataError(
+            "UNSAFE_DATA",
+            "Array elements cannot be undefined.",
+            source,
+            offset
+          )
+        }
+      } catch (error) {
+        unwindPath(error, val, i, depth)
       }
       if (cache && subtreeClean && !canReverseCache(hostElem, cache)) {
         subtreeClean = false
@@ -885,15 +948,20 @@ function vmToHostValue(
         offset
       )
     }
-    const hostChild = vmToHostValue(
-      entryVal,
-      budget,
-      depth + 1,
-      cache,
-      source,
-      offset,
-      jsxIdentity
-    )
+    let hostChild: Arg
+    try {
+      hostChild = vmToHostValue(
+        entryVal,
+        budget,
+        depth + 1,
+        cache,
+        source,
+        offset,
+        jsxIdentity
+      )
+    } catch (error) {
+      unwindPath(error, val, key, depth)
+    }
     if (hostChild === undefined) {
       // Reverse caching an omitted undefined key would expose it on round-trip.
       subtreeClean = false
@@ -1088,9 +1156,7 @@ function closureHint(value: VMValue, parent?: VMValue): string {
     isVMRecord(value) &&
     isVMRecord(parent) &&
     parent.get("props") === value &&
-    isVMArray(parent.get("children")) &&
-    parent.keys.filter((key) => parent.get(key) !== undefined).length === 3 &&
-    parent.get("type")
+    descriptorTag(parent)
   for (const [field, child] of isVMRecord(value)
     ? vmRecordEntries(value)
     : isVMArray(value)

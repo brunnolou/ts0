@@ -21,15 +21,22 @@ function measurements(reports) {
   return entries
 }
 
-function compareSizes(current, { maxGrowthPercent, entries }) {
+// Each measurement may grow by at most maxGrowthPercent per change, and an
+// entry's assembled size never passes its absolute ceiling.
+function compareSizes(current, { maxGrowthPercent, ceilings = {}, entries }) {
   if (!Number.isFinite(maxGrowthPercent) || maxGrowthPercent < 0) {
     throw new Error("Invalid maxGrowthPercent in size budget")
+  }
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    if (!Object.hasOwn(entries, name) || !Number.isSafeInteger(ceiling)) {
+      throw new Error(`Invalid size ceiling for ${name}`)
+    }
   }
   const lines = [
     "### Bundle sizes (gzip-9 bytes; AI SDK and Zod peers excluded)",
     "",
-    "| Entry | Measurement | Baseline | Current | Budget | Result |",
-    "| --- | --- | ---: | ---: | ---: | --- |",
+    "| Entry | Measurement | Baseline | Current | Budget | Ceiling | Result |",
+    "| --- | --- | ---: | ---: | ---: | ---: | --- |",
   ]
   let passed = true
   const names = new Set([...Object.keys(current), ...Object.keys(entries)])
@@ -45,19 +52,22 @@ function compareSizes(current, { maxGrowthPercent, entries }) {
       }
       const budget =
         before && Math.floor((before * (100 + maxGrowthPercent)) / 100)
+      const ceiling = metric === "assembled" ? ceilings[name] : undefined
       const result =
         before === undefined
           ? "New entry"
           : now === undefined
             ? "Missing entry"
-            : now > budget
-              ? "Over budget"
-              : "OK"
+            : now > ceiling
+              ? "Over ceiling"
+              : now > budget
+                ? "Over budget"
+                : "OK"
       if (result !== "OK") {
         passed = false
       }
       lines.push(
-        `| \`${name}\` | ${metric} | ${before ?? "—"} | ${now ?? "—"} | ${budget ?? "—"} | ${result} |`
+        `| \`${name}\` | ${metric} | ${before ?? "—"} | ${now ?? "—"} | ${budget ?? "—"} | ${ceiling ?? "—"} | ${result} |`
       )
     }
   }

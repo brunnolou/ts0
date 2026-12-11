@@ -124,7 +124,10 @@ function createRun(
   return taskTurn(() => {
     const identity = readOptions(raw, ["runId", "scope"])
     if (!state.exports.has(exportName)) {
-      throw new Ts0Error("MISSING_EXPORT", "Task export is unavailable.")
+      throw new Ts0Error(
+        "MISSING_EXPORT",
+        "Export an async task: export async function name(...) { ... }."
+      )
     }
     const pinned = definition(state, identity)
     const input = encodeValues(

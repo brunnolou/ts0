@@ -84,6 +84,7 @@ name and data shape requested by the host. Return plain data or a catalog view.
 - `DEPTH_LIMIT` — Flatten expressions, values or JSX.
 - `UNKNOWN_IDENTIFIER` — Declare the binding earlier or use an available import or intrinsic.
 - `DUPLICATE_BINDING` — Use a distinct local name in the current scope.
+- `ARITY_MISMATCH` — Pass every required argument and no extra ones; mark a parameter optional with `?` or a default.
 - `CONST_REASSIGN` — Use a local `let` if you need to reassign it.
 - `CLOSURE_MUTATION` — Return an updated value and assign it in the owning function.
 - `IMPORT_CYCLE` — Remove the circular import or move the shared helper into a third module.

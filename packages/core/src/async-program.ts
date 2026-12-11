@@ -229,7 +229,10 @@ async function callInMemory(
       assertRunning(signal)
       const id = state.exports.get(exportName)
       if (id === undefined) {
-        throw new Ts0Error("MISSING_EXPORT", "Task export is unavailable.")
+        throw new Ts0Error(
+          "MISSING_EXPORT",
+          "Export an async task: export async function name(...) { ... }."
+        )
       }
       return { id, args: marshalCallArgs(input, budget), signal, hostSignal }
     })

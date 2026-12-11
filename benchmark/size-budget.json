@@ -1,45 +1,52 @@
 {
   "maxGrowthPercent": 5,
+  "ceilings": {
+    "@ts0/core": 45000,
+    "@ts0/core/async (call)": 47000,
+    "@ts0/core/async (call + durable)": 50000,
+    "@ts0/react": 66000,
+    "@ts0/style": 6000
+  },
   "entries": {
     "@ts0/core": {
-      "incremental": 38329,
-      "assembled": 38329
+      "incremental": 40274,
+      "assembled": 40274
     },
     "@ts0/core/async (call)": {
-      "incremental": 38174,
-      "assembled": 38260
+      "incremental": 42114,
+      "assembled": 42180
     },
     "@ts0/core/async (call + durable)": {
-      "incremental": 17103,
-      "assembled": 41365
+      "incremental": 18297,
+      "assembled": 45276
+    },
+    "@ts0/ui-sdk": {
+      "incremental": 23327,
+      "assembled": 72214
     },
     "@ts0/react": {
-      "incremental": 15768,
-      "assembled": 56715
+      "incremental": 16361,
+      "assembled": 59391
     },
     "@ts0/dom": {
-      "incremental": 8175,
-      "assembled": 8175
+      "incremental": 8511,
+      "assembled": 8511
     },
     "@ts0/style": {
-      "incremental": 5449,
-      "assembled": 5449
+      "incremental": 5431,
+      "assembled": 5431
     },
     "@ts0/ai": {
       "incremental": 1192,
-      "assembled": 38924
+      "assembled": 41167
     },
     "@ts0/ai/async": {
-      "incremental": 1325,
-      "assembled": 40183
+      "incremental": 1371,
+      "assembled": 43221
     },
     "@ts0/ai/react": {
-      "incremental": 6264,
-      "assembled": 47265
-    },
-    "@ts0/ui-sdk": {
-      "incremental": 23167,
-      "assembled": 69174
+      "incremental": 6524,
+      "assembled": 50296
     }
   }
 }

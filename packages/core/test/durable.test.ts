@@ -607,7 +607,6 @@ it.each([
   ["const ok = !await run(1)", "DISALLOWED_SYNTAX", "Move this await"],
   ["return await run(1).x", "DISALLOWED_SYNTAX", "Await a direct call"],
   ["return await id(1)", "DISALLOWED_CALL", "Await only a direct call"],
-  ["return run(1)", "DISALLOWED_CALL", "Await each effect"],
   [
     "return [1].map(n => { return await run(n) })",
     "DISALLOWED_SYNTAX",
@@ -628,6 +627,36 @@ it.each([
   expect(message.startsWith(prefix)).toBe(true)
   expect(message.endsWith(`: ${repair}.`)).toBe(true)
 })
+
+it("asks for an async task export in memory and durable runs", async () => {
+  const program = prepare(() => 1, "export function task() { return 1 }")
+  const missing = {
+    code: "MISSING_EXPORT",
+    message: "Export an async task: export async function name(...) { ... }.",
+  }
+  await expect(program.call("task", [])).rejects.toMatchObject(missing)
+  expect(() => createRun(program, "task", [], owner)).toThrow(
+    expect.objectContaining(missing)
+  )
+})
+
+it.each(["return run(1)", "const r = run(1)", "return id({ value: run(1) })"])(
+  "names the effect a call does not await: %s",
+  (body) => {
+    expect(() =>
+      prepare(
+        () => 1,
+        `import { effect as run } from "host"; function id(x) { return x } export async function task() { ${body} }`
+      )
+    ).toThrow(
+      expect.objectContaining({
+        code: "DISALLOWED_CALL",
+        message:
+          "`run` is an effect: await it as its own statement: `const r = await run(...)`, then use `r`.",
+      })
+    )
+  }
+)
 
 it.each([
   "const helper = async () => 1; export async function task() { return 1 }",

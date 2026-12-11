@@ -6,7 +6,7 @@ import type {
   ParsedStmt,
 } from "./ast.js"
 import { Binder, isStmtList, type FnCtx } from "./bind.js"
-import { makeError, type ResolvedLimits } from "./errors.js"
+import { escapeErrorIdent, makeError, type ResolvedLimits } from "./errors.js"
 import { Parser } from "./parse.js"
 import { scan } from "./scan.js"
 
@@ -209,9 +209,10 @@ class TaskBinder extends Binder {
       base.kind === "ident" &&
       this.resolve(base.name, base.offset, ctx, base.jsxTag).kind === "import"
     ) {
+      const name = escapeErrorIdent(base.name)
       return this.fail(
         "DISALLOWED_CALL",
-        `Await each effect as its own statement in the exported async task: ${REPAIR}.`,
+        `\`${name}\` is an effect: await it as its own statement: \`const r = await ${name}(...)\`, then use \`r\`.`,
         base.offset
       )
     }

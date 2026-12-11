@@ -317,8 +317,8 @@ describe("static guest modules", () => {
 
   it("preserves host call sites, exceptions and reentry protection through a library", () => {
     const source =
-      'import { read } from "svc";\nexport function run() { return read() }'
-    const span = { module: "lib", line: 2, column: 32 }
+      'import { read } from "svc";\nexport function run(x) { return read() }'
+    const span = { module: "lib", line: 2, column: 33 }
     const call = (read: () => unknown) =>
       fromLibrary(source, {
         imports: { svc: { read: read as () => string } },
