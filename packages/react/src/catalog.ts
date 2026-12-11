@@ -509,8 +509,10 @@ function custom<Inner extends PropSchema>(
   message: string
 ): BuiltinPropSchema<InferProp<Inner>, InferInput<Inner>> {
   requireSchema(inner)
-  const kind = rules.get(inner)?.kind
-  if (kind === "optional" || kind === "action" || kind === "command") {
+  if (
+    rules.get(inner)?.kind === "optional" ||
+    handlerRule(inner) !== undefined
+  ) {
     fail(
       "INVALID_CATALOG_INPUT",
       "prop.custom cannot wrap an optional, action or command schema."
@@ -545,6 +547,12 @@ function nullable<Inner extends PropSchema>(
   inner: Inner
 ): BuiltinPropSchema<InferProp<Inner> | null, InferInput<Inner> | null> {
   requireSchema(inner)
+  if (handlerRule(inner) !== undefined) {
+    fail(
+      "INVALID_CATALOG_INPUT",
+      "prop.nullable cannot wrap an action or command schema."
+    )
+  }
   return withRule({ kind: "nullable", inner }) as BuiltinPropSchema<
     InferProp<Inner> | null,
     InferInput<Inner> | null
@@ -669,11 +677,20 @@ function describeProp(schema: PropSchema): PropInfo {
   return Object.freeze(Object.assign(Object.create(null) as object, info))
 }
 
-function handlerRule(schema: PropSchema | undefined): HandlerRule | undefined {
+function unwrap(schema: PropSchema | undefined): Rule | undefined {
   let rule = schema === undefined ? undefined : rules.get(schema)
-  while (rule?.kind === "optional") {
+  while (
+    rule?.kind === "optional" ||
+    rule?.kind === "nullable" ||
+    rule?.kind === "custom"
+  ) {
     rule = rules.get(rule.inner)
   }
+  return rule
+}
+
+function handlerRule(schema: PropSchema | undefined): HandlerRule | undefined {
+  const rule = unwrap(schema)
   return rule?.kind === "command" || rule?.kind === "action" ? rule : undefined
 }
 

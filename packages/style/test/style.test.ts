@@ -63,6 +63,32 @@ test.each([
   )
 })
 
+test.each([
+  ["pointer-timeline-name", "--sample"],
+  ["pointer-timeline", "--sample x"],
+  ["event-trigger-name", "--sample"],
+  ["event-trigger", "--sample none"],
+  ["trigger-scope", "--sample"],
+])("reserves the document name in %s", (property, value) => {
+  expect(() => styleAttribute({ [property]: value })).toThrow(
+    expect.objectContaining({ code: "DISALLOWED_PROPERTY" })
+  )
+})
+
+test("allows scroll and interest settings that carry no names", () => {
+  expect(
+    styleAttribute({
+      scrollAxisLock: "auto",
+      scrollTargetGroup: "none",
+      interestDelay: "1s",
+      interestDelayStart: "normal",
+      interestDelayEnd: "2s",
+    })
+  ).toBe(
+    "scroll-axis-lock:auto;scroll-target-group:none;interest-delay:1s;interest-delay-start:normal;interest-delay-end:2s"
+  )
+})
+
 test("formats lengths and unitless values and omits empty declarations", () => {
   expect(
     styleAttribute({

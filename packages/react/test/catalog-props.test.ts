@@ -218,6 +218,12 @@ describe("catalog.propsOf", () => {
       optional: false,
       nullable: true,
     })
+    expect(() => prop.nullable(prop.action())).toThrow(
+      expect.objectContaining({ code: "INVALID_CATALOG_INPUT" })
+    )
+    expect(() => prop.nullable(prop.optional(prop.command()))).toThrow(
+      expect.objectContaining({ code: "INVALID_CATALOG_INPUT" })
+    )
     expect(() => prop.custom((value: unknown) => value, "")).toThrow(
       "A custom prop message must have 1 to 200 characters."
     )

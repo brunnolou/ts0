@@ -329,6 +329,8 @@ const BROWSER_GLOBALS = new Set([
   "getComputedStyle",
 ])
 
+const ambientGlobals = new Set(["globalThis", "process", "fetch", "require"])
+
 function isTypeOnlyImport(decl) {
   const clause = decl.importClause
   if (!clause) {
@@ -370,22 +372,11 @@ function checkCommonAstNode(node, pkgLabel, file, errors) {
     errors.push(`${pkgLabel}/${file}: dynamic import() is forbidden`)
   }
 
-  if (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    (node.expression.text === "eval" || node.expression.text === "Function")
-  ) {
-    errors.push(
-      `${pkgLabel}/${file}: call to ${node.expression.text}() is forbidden`
-    )
-  }
-
-  if (
-    ts.isNewExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === "Function"
-  ) {
-    errors.push(`${pkgLabel}/${file}: new Function() is forbidden`)
+  const access = propertyName(node)
+  const name =
+    ts.isIdentifier(node) && isNonTypeIdentifierRef(node) ? node.text : access
+  if (name === "eval" || name === "Function") {
+    errors.push(`${pkgLabel}/${file}: forbidden runtime reference "${name}"`)
   }
 
   if (ts.isIdentifier(node) && node.text === "meriyah") {
@@ -402,6 +393,18 @@ function checkCommonAstNode(node, pkgLabel, file, errors) {
   }
 }
 
+function propertyName(node) {
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text
+  }
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  ) {
+    return node.argumentExpression.text
+  }
+}
+
 function isNonTypeIdentifierRef(node) {
   const parent = node.parent
   if (!parent) {
@@ -415,6 +418,7 @@ function isNonTypeIdentifierRef(node) {
   }
   if (
     ts.isTypeReferenceNode(parent) ||
+    ts.isTypeQueryNode(parent) ||
     ts.isExpressionWithTypeArguments(parent)
   ) {
     return false
@@ -453,11 +457,7 @@ function checkTopLevelDomAccess(sf, pkgLabel, file, errors) {
       ts.isIdentifier(node.expression) &&
       ["globalThis", "self", "global"].includes(node.expression.text)
     ) {
-      const property = ts.isPropertyAccessExpression(node)
-        ? node.name.text
-        : ts.isStringLiteralLike(node.argumentExpression)
-          ? node.argumentExpression.text
-          : undefined
+      const property = propertyName(node)
       if (property && BROWSER_GLOBALS.has(property)) {
         errors.push(
           `${pkgLabel}/${file}: top-level browser global "${property}" breaks SSR/edge safety`
@@ -520,13 +520,22 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
 
       if (
         (pkgLabel === "@ts0/react" || sealed) &&
-        ((ts.isIdentifier(node) &&
-          (node.text === "eval" || node.text === "Function")) ||
-          (ts.isStringLiteralLike(node) &&
-            ["eval", "Function", "esbuild", "zod"].includes(node.text)))
+        ts.isStringLiteralLike(node) &&
+        ["eval", "Function", "esbuild", "zod"].includes(node.text)
       ) {
         errors.push(
           `${pkgLabel}/${file}: forbidden runtime reference "${node.text}"`
+        )
+      }
+
+      if (
+        file !== "boundary.ts" &&
+        ts.isIdentifier(node) &&
+        ambientGlobals.has(node.text) &&
+        isNonTypeIdentifierRef(node)
+      ) {
+        errors.push(
+          `${pkgLabel}/${file}: ambient global "${node.text}" is forbidden`
         )
       }
 
@@ -539,7 +548,6 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
       }
 
       if (
-        sealed &&
         ts.isImportTypeNode(node) &&
         ts.isLiteralTypeNode(node.argument) &&
         ts.isStringLiteral(node.argument.literal)
@@ -617,11 +625,7 @@ function checkCoreBoundaryAccess(node, file, errors) {
     ts.isIdentifier(node.expression)
   ) {
     const obj = node.expression.text
-    const prop = ts.isPropertyAccessExpression(node)
-      ? node.name.text
-      : ts.isStringLiteralLike(node.argumentExpression)
-        ? node.argumentExpression.text
-        : undefined
+    const prop = propertyName(node)
     if (obj === "JSON" && prop === "parse" && file !== "journal-io.ts") {
       errors.push(`@ts0/core/${file}: JSON.parse belongs in journal-io.ts`)
     }
