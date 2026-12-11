@@ -145,13 +145,13 @@ function nextFrame(win: Window | null, signal: AbortSignal | undefined) {
 
 // Waits until the DOM under `host` goes two animation frames of the outer
 // window without a mutation while no web font loads (fonts count for at most
-// SETTLE_FONTS_MS), and proceeds unsettled after SETTLE_MS.
+// SETTLE_FONTS_MS), and proceeds unsettled SETTLE_MS after `start`.
 async function settle(
   host: HTMLElement,
   win: Window | null,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  start: number
 ) {
-  const start = performance.now()
   const fonts = host.ownerDocument.fonts
   let changed = false
   const observer = new host.ownerDocument.defaultView!.MutationObserver(() => {
@@ -411,6 +411,21 @@ function createSession({
       void styled.then(done, done)
       return () => {}
     }, signal)
+  }
+
+  // Waits for the latest render's styles and a quiet DOM. A render during the
+  // wait, such as an asynchronous action, starts it again within one
+  // SETTLE_MS deadline.
+  async function ready(element: HTMLElement, signal: AbortSignal | undefined) {
+    const start = performance.now()
+    for (
+      let run = -1;
+      run !== styleRun && performance.now() - start < SETTLE_MS;
+    ) {
+      run = styleRun
+      await stylesReady(signal)
+      await settle(element, clock(), signal, start)
+    }
   }
 
   // Ends the instanceIds of earlier queries.
@@ -1069,8 +1084,7 @@ function createSession({
       errors = []
       nodes.clear()
       render()
-      await stylesReady(signal)
-      await settle(host!, clock(), signal)
+      await ready(host!, signal)
       prune()
       const current = mounted.state
       return {
@@ -1125,8 +1139,7 @@ function createSession({
         if (!current.dispatch(action.dispatch)) {
           return outcome()
         }
-        await stylesReady(signal)
-        await settle(element, clock(), signal)
+        await ready(element, signal)
         prune()
         return outcome()
       }
@@ -1135,8 +1148,7 @@ function createSession({
         return outcome(failed.error)
       }
       forget()
-      await stylesReady(signal)
-      await settle(element, clock(), signal)
+      await ready(element, signal)
       prune()
       return outcome()
     },

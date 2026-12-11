@@ -1349,6 +1349,54 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
     await session.dispose()
   })
 
+  it("waits for the styles of a render that an asynchronous action starts", async () => {
+    let fired = false
+    // Presses itself once, a moment after it mounts.
+    const Auto = ({ onPress, children }: Props<"Button">) => {
+      useEffect(() => {
+        if (!fired) {
+          fired = true
+          setTimeout(() => onPress?.(), 0)
+        }
+      }, [onPress])
+      return createElement("button", {}, children)
+    }
+    const view = compileTsxView(
+      `export const initialState = () => ({ count: 0 })
+export const reducer = (state, action) => ({ count: state.count + 1 })
+export const View = (data, state) => <Button onPress={{ type: "inc" }}>Count {state.count}</Button>`,
+      { catalog }
+    )
+    let release: (() => void) | undefined
+    const styles = vi.fn<ViewStyles>((tree) =>
+      countOf(tree) === 0
+        ? ".c0 {}"
+        : new Promise((resolve) => {
+            release = () => resolve(".c1 {}")
+          })
+    )
+    const session = await previewAdapter({
+      components: { ...components, Button: Auto },
+    }).createSession()
+    let mounted = false
+    const mounting = session.mount({ view, viewport, styles })
+    void mounting.then(() => {
+      mounted = true
+    })
+    await vi.waitFor(() => expect(release).toBeDefined())
+    // Long enough for the DOM to settle; the mount still waits for styles.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(mounted).toBe(false)
+    release!()
+    expect(await mounting).toMatchObject({
+      ok: true,
+      state: { count: 1 },
+      errors: [],
+    })
+    expect(styleText()).toBe(".c1 { }")
+    await session.dispose()
+  })
+
   it("reports a refusal as a render error on mount and after an interaction", async () => {
     const refusal = { code: "INVALID_CLASS", message: 'Unknown class "x".' }
     const styles = vi.fn<ViewStyles>(async (tree) =>
