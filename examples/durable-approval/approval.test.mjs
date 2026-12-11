@@ -29,7 +29,7 @@ async function setup(t) {
   const state = run("status")
   assert.equal(state.modelCalls, 1)
   assert.equal(state.journal.length, 3)
-  assert.equal(state.journal[0][1], 4)
+  assert.equal(state.journal[0][1], 5)
   assert.ok(
     state.journal[0][9].includes(
       [

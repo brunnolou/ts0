@@ -1119,6 +1119,13 @@ function marshalResult(
   jsxIdentity?: JsxImports
 ): Arg {
   try {
+    if (isVMArray(value) || isVMRecord(value)) {
+      // Reserve the expanded tree against the call ledger. The ledger keeps
+      // the peak, and the graph copy below can use the same reservation.
+      const size = valueTreeSize(value)
+      budget.chargeMemory(size, source)
+      budget.releaseMemory(size)
+    }
     return vmToHostValue(
       value,
       budget,

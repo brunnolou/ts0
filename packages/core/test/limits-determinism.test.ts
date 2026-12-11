@@ -38,7 +38,7 @@ function permutations<T>(values: readonly T[]): T[][] {
 
 describe("call limit determinism", () => {
   it("returns the same large constant on fresh and warm programs", () => {
-    const options = { limits: { maxMemory: 35 } }
+    const options = { limits: { maxMemory: 64 } }
     const fresh = compile(arraySource, options)
     const warm = compile(arraySource, options)
     const earlier = warm.call("big")

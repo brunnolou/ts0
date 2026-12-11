@@ -8,7 +8,7 @@ import {
 } from "./value.js"
 
 const FORMAT = 1
-const ENGINE = 4
+const ENGINE = 5
 const MAX_BYTES = 8 * 1024 * 1024
 type Wire = null | boolean | number | string | readonly Wire[]
 type Manifest = readonly [

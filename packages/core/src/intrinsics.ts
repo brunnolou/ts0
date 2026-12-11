@@ -271,8 +271,16 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
   switch (name) {
     case "Number":
       return c.args.length === 0 ? 0 : num(c, arg(c, 0))
-    case "String":
-      return c.args.length === 0 ? "" : str(c, arg(c, 0))
+    case "String": {
+      if (c.args.length === 0) {
+        return ""
+      }
+      const value = arg(c, 0)
+      const text = str(c, value)
+      return typeof value === "string" || isVMArray(value) || isVMRecord(value)
+        ? text
+        : alloc(c, text)
+    }
     case "Boolean":
       return vmTruthy(arg(c, 0))
     case "isFinite":
