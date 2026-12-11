@@ -3,6 +3,7 @@ import { CatalogError, compileTsxView, defineCatalog, prop } from "@ts0/react"
 import { describe, expect, it, vi } from "vitest"
 import {
   createTs0ViewTools,
+  editErrorMessage,
   formatSelectionContext,
   replaceSourceSpan,
   viewToolSchemas,
@@ -225,6 +226,34 @@ describe("view authoring tools", () => {
         ),
       },
     })
+    // An inserted use of an undeclared component, as a host's own write
+    // path reports it through editErrorMessage.
+    const inserted = source.replace("  </Card>", "    <Zone />\n  </Card>")
+    expect(
+      await execute("edit_view", {
+        old_string: "  </Card>",
+        new_string: "    <Zone />\n  </Card>",
+      })
+    ).toMatchObject({
+      error: {
+        message: `Unknown component <Zone>. Declare it as a component or import it.${hint}`,
+        line: 4,
+      },
+    })
+    const unknown = {
+      code: "UNKNOWN_IDENTIFIER",
+      message: "Unknown component <Zone>.",
+      line: 4,
+    }
+    expect(editErrorMessage(unknown, { before: source, after: inserted })).toBe(
+      `Unknown component <Zone>.${hint}`
+    )
+    expect(
+      editErrorMessage(
+        { ...unknown, module: "lib:copy" },
+        { before: source, after: inserted }
+      )
+    ).toBe("Unknown component <Zone>.")
     // A name outside the changed text keeps the plain message.
     const declared = setup({
       initial: source

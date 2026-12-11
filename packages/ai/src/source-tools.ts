@@ -101,6 +101,36 @@ function sourceLines(source: string) {
   return source.split(/\r\n|[\r\n\u2028\u2029]/)
 }
 
+type FileEdit = {
+  /** The edited module. Absent for the entry. */
+  readonly module?: string | undefined
+  readonly before: string
+  readonly after: string
+}
+
+type EditError = {
+  readonly code: string
+  readonly message: string
+  readonly line?: number | null | undefined
+  readonly module?: string | undefined
+}
+
+/**
+ * An edit's error message. An unknown name on a line the edit changed gets a
+ * hint to declare it in the same edit.
+ */
+function editErrorMessage(
+  { code, message, line, module }: EditError,
+  { module: edited, before, after }: FileEdit
+) {
+  return code === "UNKNOWN_IDENTIFIER" &&
+    typeof line === "number" &&
+    module === edited &&
+    editedLine(before, after, line)
+    ? `${message} Declare it in the same edit as its first use, or declare it first.`
+    : message
+}
+
 /** Whether a line of `after` is one the edit from `before` changed. */
 function editedLine(before: string, after: string, line: number) {
   const old = sourceLines(before)
@@ -742,7 +772,7 @@ export {
   componentList,
   computeStyles,
   declarationAtLine,
-  editedLine,
+  editErrorMessage,
   listDeclarations,
   literalText,
   numberLines,
@@ -757,7 +787,9 @@ export {
   toolFailure,
 }
 export type {
+  EditError,
   ElementEdit,
+  FileEdit,
   SourceDiagnostic,
   ViewCommitResult,
   ViewDocument,
