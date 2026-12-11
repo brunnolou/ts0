@@ -924,12 +924,15 @@ async function verifyGuestEditing(page) {
 
   const uiSdk = page.locator("#ui-sdk")
   await run(uiSdk, (source) =>
-    source.replace("context.store.get().active === key ? null : key", "key")
+    source
+      .replace('"Like"', '"Agree"')
+      .replace("context.store.get().active === key ? null : key", "key")
   )
-  const like = uiSdk.getByRole("button", { name: "Like", exact: true })
-  await like.click()
-  await like.click()
-  assert.equal(await like.getAttribute("aria-pressed"), "true")
+  const agree = uiSdk.getByRole("button", { name: "Agree", exact: true })
+  await agree.click()
+  await agree.and(uiSdk.getByRole("button", { pressed: true })).waitFor()
+  await agree.click()
+  assert.equal(await agree.getAttribute("aria-pressed"), "true")
 
   const dom = page.locator("#dom")
   const nextFailure = dom.getByRole("button", { name: "Next failure" })
