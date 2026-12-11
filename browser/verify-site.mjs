@@ -922,11 +922,9 @@ async function verifyGuestEditing(page) {
     .getByText("42", { exact: true })
     .waitFor()
 
-  const picker = page.locator("#picker")
-  await run(picker, (source) =>
-    source.replace("Choose a region", "Pick a region")
-  )
-  await picker.getByRole("combobox").getByText("Pick a region").waitFor()
+  const uiSdk = page.locator("#ui-sdk")
+  await run(uiSdk, (source) => source.replace("Undo", "Revert"))
+  await uiSdk.getByRole("button", { name: "Revert", exact: true }).waitFor()
 
   const dom = page.locator("#dom")
   const nextFailure = dom.getByRole("button", { name: "Next failure" })
@@ -1066,6 +1064,7 @@ try {
   })
   await page.route("https://ts0.test/**", serveAsset)
   await page.addInitScript(() => {
+    globalThis.__UI_SDK_STRICT__ = true
     Object.defineProperty(navigator, "clipboard", { value: undefined })
   })
   const start = Date.now()
@@ -1479,18 +1478,86 @@ try {
   await page.setViewportSize(desktopViewport)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await visit("picker")
-  const picker = page.getByRole("combobox", { name: "Serving region" })
-  await picker.press("e")
-  await picker.getByText("Europe", { exact: true }).waitFor()
-  assert.equal(await picker.getAttribute("aria-expanded"), "false")
-  await picker.press("Enter")
-  await page.getByRole("option", { name: "Europe", selected: true }).waitFor()
-  await page.keyboard.press("Escape")
-  await page.getByRole("listbox").waitFor({ state: "hidden" })
-  assert(await picker.evaluate((element) => element === document.activeElement))
-  await restart("picker")
-  await picker.getByText("Choose a region", { exact: true }).waitFor()
+  const uiWarnings = []
+  const captureWarning = (message) => {
+    if (message.type() === "warning") {
+      uiWarnings.push(message.text())
+    }
+  }
+  page.on("console", captureWarning)
+  await visit("ui-sdk")
+  const uiSdk = page.locator("#ui-sdk")
+  assert.equal(
+    await uiSdk
+      .getByRole("link", { name: "Explore @ts0/ui-sdk" })
+      .getAttribute("href"),
+    "/ui-sdk/"
+  )
+  const queue = uiSdk.getByRole("listbox", { name: "Priority queue" })
+  const options = queue.getByRole("option")
+  const order = () => options.allTextContents()
+  const initialOrder = [
+    "P0 · Restore checkout webhook",
+    "P1 · Stabilize browser smoke",
+    "P2 · Publish release notes",
+  ]
+  const movedOrder = [initialOrder[0], initialOrder[2], initialOrder[1]]
+  const [pinned, moving, target] = initialOrder.map((name) =>
+    queue.getByRole("option", { name, exact: true })
+  )
+  const undo = uiSdk.getByRole("button", { name: "Undo", exact: true })
+  const ready = uiSdk
+    .getByRole("status")
+    .getByText("Drag a row, or press Space and arrow keys. P0 stays pinned.")
+  await pinned.waitFor()
+  assert.deepEqual(await order(), initialOrder)
+  assert(await undo.isDisabled())
+  await pinned.press("Space")
+  assert.equal(await pinned.getAttribute("aria-selected"), "false")
+  await pinned.press("ArrowDown")
+  await moving.and(page.locator(":focus-visible")).waitFor()
+  await moving.press("Space")
+  await moving.press("ArrowDown")
+  await moving.press("Escape")
+  assert.equal(await moving.getAttribute("aria-selected"), "false")
+  assert.deepEqual(await order(), initialOrder)
+  assert(await undo.isDisabled())
+  await ready.waitFor()
+  await moving.press("Space")
+  await moving.press("ArrowDown")
+  await moving.press("Space")
+  assert.deepEqual(await order(), movedOrder)
+  await uiSdk.getByText("Order updated · Undo available.").waitFor()
+  assert(await undo.isEnabled())
+  await undo.click()
+  assert.deepEqual(await order(), initialOrder)
+  await uiSdk.getByText("Restored previous order.").waitFor()
+  assert(await undo.isDisabled())
+
+  await page.setViewportSize({ width: 375, height: desktopViewport.height })
+  await queue.scrollIntoViewIfNeeded()
+  assert(await queue.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const from = await moving.boundingBox()
+  const to = await target.boundingBox()
+  assert(from && to)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2 + 2, {
+    steps: 10,
+  })
+  const dragPreview = page.locator("[data-drag-preview]")
+  await dragPreview.waitFor()
+  await page.mouse.up()
+  await dragPreview.waitFor({ state: "detached" })
+  assert.deepEqual(await order(), movedOrder)
+  await page.setViewportSize(desktopViewport)
+  await restart("ui-sdk")
+  await pinned.waitFor()
+  assert.deepEqual(await order(), initialOrder)
+  assert(await undo.isDisabled())
+  await ready.waitFor()
+  page.off("console", captureWarning)
+  assert.deepEqual(uiWarnings, [])
 
   await visit("dom")
   const results = page.getByRole("list", { name: "Test results" })
@@ -1535,7 +1602,7 @@ try {
       "react",
       ["Orders today", "Order volume", "Capacity used", "Serving region"],
     ],
-    ["picker", ["Compile"]],
+    ["ui-sdk", ["Compile"]],
     ["dom", ["Compile", "Last guest call"]],
   ]) {
     assert.deepEqual(await timings(id).locator("dt").allTextContents(), labels)
@@ -1721,6 +1788,12 @@ try {
     .getByRole("textbox", { name: "Ask for a story edit", disabled: false })
     .waitFor()
   await page.goto("https://ts0.test/docs/")
+  assert.equal(
+    await page
+      .getByRole("link", { name: "custom UI behavior demo" })
+      .getAttribute("href"),
+    "/#ui-sdk"
+  )
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
   await verifyHostCode(page.locator("#react-controls pre"))
   assert.equal(

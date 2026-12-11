@@ -200,10 +200,10 @@ export default function Docs() {
           Examples below use the workspace packages. Async and durable execution
           are previews. Try the{" "}
           <a
-            href="/#picker"
+            href="/#ui-sdk"
             className="text-accent underline underline-offset-2"
           >
-            region picker
+            custom UI behavior demo
           </a>
           {", "}
           <a

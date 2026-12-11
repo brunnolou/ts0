@@ -1,9 +1,11 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
+import type { Data } from "@ts0/core"
 import type { CatalogRegistry } from "@ts0/react"
 import { type LabExample, widgets } from "./examples"
 import { control, panel, panelHeading, Stage, type Run } from "./lab-stage"
+import "./ui-sdk/workbench.css"
 
 const data = {
   orders: 1284,
@@ -169,77 +171,92 @@ function DashboardDemo({ example }: { example: LabExample }) {
   )
 }
 
-const regions = ["Americas", "Europe", "Pacific"] as const
-const pickerData = { regions }
+const priorityData = {
+  labels: {
+    P0: "Restore checkout webhook",
+    P1: "Stabilize browser smoke",
+    P2: "Publish release notes",
+  },
+}
+const priorityHint =
+  "Drag a row, or press Space and arrow keys. P0 stays pinned."
 
-function PickerDemo({ example }: { example: LabExample }) {
-  const [picker, setPicker] = useState<ReactNode>(null)
+function priorityOrder(state: Data | undefined): readonly Data[] {
+  return state &&
+    typeof state === "object" &&
+    "order" in state &&
+    Array.isArray(state.order)
+    ? state.order
+    : []
+}
+
+function UiSdkDemo({ example }: { example: LabExample }) {
+  const [queue, setQueue] = useState<ReactNode>(null)
+  const [status, setStatus] = useState(priorityHint)
+  const revision = useRef(0)
+
   async function run({ source, fromEditor, signal, reportIssue, ts0 }: Run) {
-    const [{ compileTsxView, defineCatalog, prop, Ts0View }, sdk] =
-      await Promise.all([import("@ts0/react"), import("@ui-sdk/react/select")])
+    const [{ Ts0View }, { compileUiSdkView, createUiSdkCatalog }] =
+      await Promise.all([import("@ts0/react"), import("@ts0/ui-sdk")])
     signal.throwIfAborted()
-    const region = prop.nullable(prop.enum(regions))
-    const catalog = defineCatalog({
-      components: {
-        Select: {
-          props: {
-            value: region,
-            open: prop.boolean(),
-            onValueChange: prop.action(region),
-            onOpenChange: prop.action(prop.boolean()),
-          },
-          children: true,
-        },
-        SelectLabel: { children: true },
-        SelectTrigger: { children: true },
-        SelectValue: { props: { placeholder: prop.string() } },
-        SelectContent: {
-          props: { keepMounted: prop.boolean() },
-          children: true,
-        },
-        SelectItem: { props: { value: prop.enum(regions) }, children: true },
-      },
-    })
-    const components = {
-      Select: sdk.Select<(typeof regions)[number]>,
-      SelectLabel: sdk.SelectLabel,
-      SelectTrigger: sdk.SelectTrigger,
-      SelectValue: sdk.SelectValue,
-      SelectContent: sdk.SelectContent,
-      SelectItem: sdk.SelectItem,
-    } satisfies CatalogRegistry<typeof catalog>
-    // Ts0View runs the reducer and render inside React, so only the compile is
-    // timed here.
-    const view = ts0("Compile", () => compileTsxView(source, { catalog }))
+    const ui = createUiSdkCatalog({ allow: ["Button"] })
+    const { view, components } = ts0("Compile", () =>
+      compileUiSdkView(source, {
+        ui,
+        limits: { maxFuel: 100_000, maxMemory: 65_536 },
+        moduleName: example.file,
+      })
+    )
+    const initialState = view.initialState?.(priorityData)
     if (fromEditor) {
-      if (view.initialState) {
-        view.render(pickerData, view.initialState(pickerData))
-      } else {
-        view.render(pickerData)
-      }
+      view.render(priorityData, initialState ?? null)
     }
-    setPicker(
+    let previousOrder = priorityOrder(initialState)
+    setStatus(priorityHint)
+    setQueue(
       <Ts0View
+        key={++revision.current}
         view={view}
-        data={pickerData}
+        data={priorityData}
+        defaultState={initialState}
         components={components}
         onError={reportIssue}
+        onStateChange={(state, action) => {
+          const order = priorityOrder(state)
+          if (action.type === "undo") {
+            setStatus("Restored previous order.")
+          } else if (
+            action.type === "reorder" &&
+            (order.length !== previousOrder.length ||
+              order.some((key, index) => key !== previousOrder[index]))
+          ) {
+            setStatus("Order updated · Undo available.")
+          }
+          previousOrder = order
+        }}
       />
     )
   }
+
   return (
     <Stage
       example={example}
       run={run}
       reset={(fromEditor) => {
         if (!fromEditor) {
-          setPicker(null)
+          setQueue(null)
+          setStatus(priorityHint)
         }
       }}
     >
       <div className={panel}>
-        <h5 className={panelHeading}>Region picker</h5>
-        <div className="grid min-h-24 gap-2 p-4 text-sm">{picker}</div>
+        <h5 className={panelHeading}>Priority queue</h5>
+        <div className="ui-sdk-preview min-w-0 p-4">
+          {queue}
+          <p role="status" className="mt-3 text-xs text-accent">
+            {status}
+          </p>
+        </div>
       </div>
     </Stage>
   )
@@ -378,4 +395,4 @@ function DomDemo({ example }: { example: LabExample }) {
   )
 }
 
-export { DashboardDemo, PickerDemo, DomDemo }
+export { DashboardDemo, UiSdkDemo, DomDemo }

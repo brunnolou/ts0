@@ -134,36 +134,94 @@ export const View = () => (
   </Article>
 )`
 
-const pickerSource = `export const initialState = () =>
-  ({ region: null, open: false })
+const prioritySource = `import {
+  createParts, createReorder, createRovingFocus, css, definePrimitive
+} from "@ts0/ui-sdk/guest"
+
+const defaults = ["P0", "P1", "P2"]
+
+export const priorities = () => definePrimitive({
+  name: "priority-queue",
+  options: { value: "list", onValueChange: "callback" },
+  controlled: ["value"],
+  state: options => ({ value: options.value ?? defaults }),
+  api: context => {
+    const reorder = createReorder(context, {
+      slot: "item", key: "value", preview: true,
+      disabled: (state, item) => item.key === "P0",
+      accept: (state, next) => next[0] === "P0",
+    })
+    const roving = createRovingFocus(context, {
+      slot: "item", orientation: "vertical",
+    })
+    return {
+      reorder, roving,
+      move: (key, index) => reorder.move(key, index),
+      choices: () =>
+        context.store.get().value.map(value => ({ value, label: value })),
+    }
+  },
+  slots: slot => ({
+    root: slot({ attrs: () => ({
+      role: "listbox", "aria-label": "Priority queue",
+    }) }),
+    item: slot({
+      props: { value: "string" },
+      attrs: (state, { key }) => ({
+        role: "option",
+        "aria-selected": String(state.reorderDraft?.key === key),
+        "data-dragging":
+          state.reorderDraft?.pointer && state.reorderDraft.key === key
+            ? "" : undefined,
+        "data-pinned": key === "P0" ? "" : undefined,
+        style: css({
+          "--priority-order":
+            (state.reorderDraft?.order ?? state.value).indexOf(key),
+        }),
+      }),
+    }),
+  }),
+  agent: { actions: ["move"], items: api => api.choices() },
+})
+
+export const initialState = () => ({ order: defaults, history: [] })
 
 export function reducer(state, action) {
-  if (action.type === "select") {
-    return { ...state, region: action.value }
+  if (action.type === "undo" && state.history.length > 0) {
+    const last = state.history.length - 1
+    return {
+      order: state.history[last],
+      history: state.history.slice(0, last),
+    }
   }
-  if (action.type === "open") {
-    return { ...state, open: action.value }
+  if (
+    action.type === "reorder" &&
+    action.value.length === state.order.length &&
+    !state.order.every((key, i) => key === action.value[i])
+  ) {
+    return {
+      order: action.value,
+      history: [...state.history.slice(-9), state.order],
+    }
   }
   return state
 }
 
 export function View(data, state) {
+  const Queue = createParts(priorities, { root: "div", item: "div" })
   return (
-    <Select value={state.region} open={state.open}
-      onValueChange={{ type: "select" }}
-      onOpenChange={{ type: "open" }}>
-      <SelectLabel>Serving region</SelectLabel>
-      <SelectTrigger>
-        <SelectValue placeholder="Choose a region" />
-      </SelectTrigger>
-      <SelectContent keepMounted={true}>
-        {data.regions.map(region =>
-          <SelectItem key={region} value={region}>
-            {region}
-          </SelectItem>
-        )}
-      </SelectContent>
-    </Select>
+    <>
+      <Queue.Root value={state.order} onValueChange={{ type: "reorder" }}>
+        {state.order.map(key => (
+          <Queue.Item key={key} value={key}>
+            {key} · {data.labels[key]}
+          </Queue.Item>
+        ))}
+      </Queue.Root>
+      <Button disabled={state.history.length === 0} onClick={{ type: "undo" }}>
+        Undo
+      </Button>
+    </>
   )
 }`
 
@@ -205,16 +263,23 @@ const exampleData = [
     source: hybridEditSource,
   },
   {
-    id: "picker",
-    title: "A stateful region picker",
-    api: "Ts0View",
+    id: "ui-sdk",
+    title: "Custom UI behaviors in guest code",
+    api: "compileUiSdkView() · definePrimitive()",
     description:
-      "Focus the picker and type a region’s initial. UI SDK handles keyboard matching. The guest reducer owns the selected region and whether the list is open.",
+      "Define interactive behaviors in guest code with `@ts0/ui-sdk` instead of wiring them on the host. Focus, keyboard movement, and drag previews stay on the host UI SDK; the guest owns the rules and committed state. In this example, drag a row or press Space and arrow keys to reorder — the guest keeps P0 pinned and records Undo history.",
     side: "Frontend",
-    file: "picker.ts0.tsx",
-    prompt: "Find the region that starts with the letter I type.",
-    source: pickerSource,
-    host: "const view = compileTsxView(source, { catalog })\nconst components = {\n  Select, SelectLabel, SelectTrigger,\n  SelectValue, SelectContent, SelectItem\n}\nconst picker = (\n  <Ts0View view={view} data={{ regions }}\n    components={components} />\n)",
+    file: "priority-queue.ts0.tsx",
+    prompt:
+      "Let people reorder tasks by drag or keyboard, keep P0 pinned first, and support Undo.",
+    link: { href: "/ui-sdk/", label: "Explore @ts0/ui-sdk" },
+    source: prioritySource,
+    host: `import { compileUiSdkView, createUiSdkCatalog } from "@ts0/ui-sdk"
+import { Ts0View } from "@ts0/react"
+
+const ui = createUiSdkCatalog({ allow: ["Button"] })
+const { view, components } = compileUiSdkView(source, { ui })
+const queue = <Ts0View view={view} data={data} components={components} />`,
   },
   {
     id: "react",
