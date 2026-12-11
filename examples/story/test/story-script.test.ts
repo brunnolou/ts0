@@ -200,7 +200,7 @@ describe("Story view script definitions", () => {
       "Use run_view_script when a change adds a component or helper and uses it"
     )
     expect(author.instructions).toContain("for every layout change")
-    expect(author.instructions).toContain("look at the result at least once")
+    expect(author.instructions).toContain("Look at a capture of each change before you commit it")
     expect(author.instructions).toContain("listComponents({ prefix })")
     expect(author.instructions).toContain(JSON.stringify(catalog.module))
     expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
