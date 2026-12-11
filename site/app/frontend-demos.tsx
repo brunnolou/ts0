@@ -1,11 +1,9 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
-import type { Data } from "@ts0/core"
 import type { CatalogRegistry } from "@ts0/react"
 import { type LabExample, widgets } from "./examples"
 import { control, panel, panelHeading, Stage, type Run } from "./lab-stage"
-import "./ui-sdk/workbench.css"
 
 const data = {
   orders: 1284,
@@ -171,69 +169,34 @@ function DashboardDemo({ example }: { example: LabExample }) {
   )
 }
 
-const priorityData = {
-  labels: {
-    P0: "Restore checkout webhook",
-    P1: "Stabilize browser smoke",
-    P2: "Publish release notes",
-  },
-}
-const priorityHint =
-  "Drag a row, or press Space and arrow keys. P0 stays pinned."
-
-function priorityOrder(state: Data | undefined): readonly Data[] {
-  return state &&
-    typeof state === "object" &&
-    "order" in state &&
-    Array.isArray(state.order)
-    ? state.order
-    : []
-}
-
 function UiSdkDemo({ example }: { example: LabExample }) {
-  const [queue, setQueue] = useState<ReactNode>(null)
-  const [status, setStatus] = useState(priorityHint)
+  const [preview, setPreview] = useState<ReactNode>(null)
   const revision = useRef(0)
 
   async function run({ source, fromEditor, signal, reportIssue, ts0 }: Run) {
-    const [{ Ts0View }, { compileUiSdkView, createUiSdkCatalog }] =
-      await Promise.all([import("@ts0/react"), import("@ts0/ui-sdk")])
+    const [{ Ts0View }, { compileUiSdkView }] = await Promise.all([
+      import("@ts0/react"),
+      import("@ts0/ui-sdk"),
+    ])
     signal.throwIfAborted()
-    const ui = createUiSdkCatalog({ allow: ["Button"] })
     const { view, components } = ts0("Compile", () =>
       compileUiSdkView(source, {
-        ui,
+        allow: [],
         limits: { maxFuel: 100_000, maxMemory: 65_536 },
         moduleName: example.file,
       })
     )
-    const initialState = view.initialState?.(priorityData)
+    const initialState = view.initialState?.(null)
     if (fromEditor) {
-      view.render(priorityData, initialState ?? null)
+      view.render(null, initialState ?? null)
     }
-    let previousOrder = priorityOrder(initialState)
-    setStatus(priorityHint)
-    setQueue(
+    setPreview(
       <Ts0View
         key={++revision.current}
         view={view}
-        data={priorityData}
         defaultState={initialState}
         components={components}
         onError={reportIssue}
-        onStateChange={(state, action) => {
-          const order = priorityOrder(state)
-          if (action.type === "undo") {
-            setStatus("Restored previous order.")
-          } else if (
-            action.type === "reorder" &&
-            (order.length !== previousOrder.length ||
-              order.some((key, index) => key !== previousOrder[index]))
-          ) {
-            setStatus("Order updated · Undo available.")
-          }
-          previousOrder = order
-        }}
       />
     )
   }
@@ -244,17 +207,16 @@ function UiSdkDemo({ example }: { example: LabExample }) {
       run={run}
       reset={(fromEditor) => {
         if (!fromEditor) {
-          setQueue(null)
-          setStatus(priorityHint)
+          setPreview(null)
         }
       }}
     >
       <div className={panel}>
-        <h5 className={panelHeading}>Priority queue</h5>
-        <div className="ui-sdk-preview min-w-0 p-4">
-          {queue}
-          <p role="status" className="mt-3 text-xs text-accent">
-            {status}
+        <h5 className={panelHeading}>Reaction bar</h5>
+        <div className="min-w-0 p-4">
+          <div className="reaction-preview min-h-11">{preview}</div>
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            Use the arrow keys to move. Press Space or Enter to react.
           </p>
         </div>
       </div>

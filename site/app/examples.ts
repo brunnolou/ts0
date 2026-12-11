@@ -134,95 +134,42 @@ export const View = () => (
   </Article>
 )`
 
-const prioritySource = `import {
-  createParts, createReorder, createRovingFocus, css, definePrimitive
+const reactionSource = `import {
+  createParts, createRovingFocus, definePrimitive,
 } from "@ts0/ui-sdk/guest"
 
-const defaults = ["P0", "P1", "P2"]
+const choices = ["Like", "Love", "Laugh"]
 
-export const priorities = () => definePrimitive({
-  name: "priority-queue",
-  options: { value: "list", onValueChange: "callback" },
-  controlled: ["value"],
-  state: options => ({ value: options.value ?? defaults }),
-  api: context => {
-    const reorder = createReorder(context, {
-      slot: "item", key: "value", preview: true,
-      disabled: (state, item) => item.key === "P0",
-      accept: (state, next) => next[0] === "P0",
-    })
-    const roving = createRovingFocus(context, {
-      slot: "item", orientation: "vertical",
-    })
-    return {
-      reorder, roving,
-      move: (key, index) => reorder.move(key, index),
-      choices: () =>
-        context.store.get().value.map(value => ({ value, label: value })),
-    }
-  },
-  slots: slot => ({
-    root: slot({ attrs: () => ({
-      role: "listbox", "aria-label": "Priority queue",
-    }) }),
-    item: slot({
-      props: { value: "string" },
-      attrs: (state, { key }) => ({
-        role: "option",
-        "aria-selected": String(state.reorderDraft?.key === key),
-        "data-dragging":
-          state.reorderDraft?.pointer && state.reorderDraft.key === key
-            ? "" : undefined,
-        "data-pinned": key === "P0" ? "" : undefined,
-        style: css({
-          "--priority-order":
-            (state.reorderDraft?.order ?? state.value).indexOf(key),
-        }),
-      }),
+export const reactions = () => definePrimitive({
+  name: "reactions",
+  state: () => ({ active: null }),
+  api: context => ({
+    roving: createRovingFocus(context, {
+      slot: "reaction", orientation: "horizontal",
+    }),
+    toggle: key => context.store.set({
+      active: context.store.get().active === key ? null : key,
     }),
   }),
-  agent: { actions: ["move"], items: api => api.choices() },
+  slots: slot => ({
+    root: slot({ attrs: () => ({ role: "group", "aria-label": "Reactions" }) }),
+    reaction: slot({
+      props: { value: "string" },
+      attrs: (state, { key }) => ({
+        "aria-pressed": String(state.active === key),
+      }),
+      press: ({ key, api }) => api.toggle(key),
+    }),
+  }),
 })
 
-export const initialState = () => ({ order: defaults, history: [] })
-
-export function reducer(state, action) {
-  if (action.type === "undo" && state.history.length > 0) {
-    const last = state.history.length - 1
-    return {
-      order: state.history[last],
-      history: state.history.slice(0, last),
-    }
-  }
-  if (
-    action.type === "reorder" &&
-    action.value.length === state.order.length &&
-    !state.order.every((key, i) => key === action.value[i])
-  ) {
-    return {
-      order: action.value,
-      history: [...state.history.slice(-9), state.order],
-    }
-  }
-  return state
-}
-
-export function View(data, state) {
-  const Queue = createParts(priorities, { root: "div", item: "div" })
-  return (
-    <>
-      <Queue.Root value={state.order} onValueChange={{ type: "reorder" }}>
-        {state.order.map(key => (
-          <Queue.Item key={key} value={key}>
-            {key} · {data.labels[key]}
-          </Queue.Item>
-        ))}
-      </Queue.Root>
-      <Button disabled={state.history.length === 0} onClick={{ type: "undo" }}>
-        Undo
-      </Button>
-    </>
-  )
+export function View() {
+  const Bar = createParts(reactions, { root: "div", reaction: "button" })
+  return <Bar.Root>
+    {choices.map(label => (
+      <Bar.Reaction key={label} value={label}>{label}</Bar.Reaction>
+    ))}
+  </Bar.Root>
 }`
 
 const domSource = `import { scrollIntoView } from "@ts0/dom/guest"
@@ -267,19 +214,18 @@ const exampleData = [
     title: "Custom UI behaviors in guest code",
     api: "compileUiSdkView() · definePrimitive()",
     description:
-      "Define interactive behaviors in guest code with `@ts0/ui-sdk` instead of wiring them on the host. Focus, keyboard movement, and drag previews stay on the host UI SDK; the guest owns the rules and committed state. In this example, drag a row or press Space and arrow keys to reorder — the guest keeps P0 pinned and records Undo history.",
+      "Run UI behavior an agent writes in guest code with `@ts0/ui-sdk`. The guest keeps one reaction active at a time and clears it when pressed again. UI SDK moves focus with the arrow keys.",
     side: "Frontend",
-    file: "priority-queue.ts0.tsx",
+    file: "reactions.ts0.tsx",
     prompt:
-      "Let people reorder tasks by drag or keyboard, keep P0 pinned first, and support Undo.",
+      "Build a reaction bar with arrow-key navigation. Let only one reaction be active, and press it again to clear it.",
     link: { href: "/ui-sdk/", label: "Explore @ts0/ui-sdk" },
-    source: prioritySource,
-    host: `import { compileUiSdkView, createUiSdkCatalog } from "@ts0/ui-sdk"
+    source: reactionSource,
+    host: `import { compileUiSdkView } from "@ts0/ui-sdk"
 import { Ts0View } from "@ts0/react"
 
-const ui = createUiSdkCatalog({ allow: ["Button"] })
-const { view, components } = compileUiSdkView(source, { ui })
-const queue = <Ts0View view={view} data={data} components={components} />`,
+const { view, components } = compileUiSdkView(source, { allow: [] })
+const preview = <Ts0View view={view} components={components} />`,
   },
   {
     id: "react",

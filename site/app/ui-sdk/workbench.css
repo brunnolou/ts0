@@ -66,7 +66,7 @@
   }
 
   .ui-sdk-preview [role="option"] {
-    @apply min-w-0 cursor-grab px-3 text-left wrap-anywhere select-none;
+    @apply flex cursor-grab items-center justify-between px-3 select-none;
     order: var(--priority-order, 0);
     touch-action: none;
   }
