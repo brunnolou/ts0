@@ -12,6 +12,7 @@ import type {
   CaptureFn,
   DomPreviewAdapterOptions,
   PreviewSession,
+  ViewStyles,
 } from "../src/preview.js"
 import type { ViewDocument, ViewSnapshot } from "../src/react.js"
 import { createTs0ViewScriptTools } from "../src/view-script.js"
@@ -657,7 +658,11 @@ describe("preview isolation and targets", () => {
       { catalog }
     )
     expect(
-      await session.mount({ view, viewport, styles: "div { color: red }" })
+      await session.mount({
+        view,
+        viewport,
+        styles: () => "div { color: red }",
+      })
     ).toMatchObject({ ok: true, errors: [] })
     const frame = document.body.querySelector("iframe")!
     expect(frame.getAttribute("aria-hidden")).toBe("true")
@@ -694,7 +699,7 @@ describe("preview isolation and targets", () => {
     const view = compileTsxView("export const View = () => <Box>Guest</Box>", {
       catalog,
     })
-    await session.mount({ view, viewport, styles: "p { margin: 0 }" })
+    await session.mount({ view, viewport, styles: () => "p { margin: 0 }" })
     const frame = container.querySelector("iframe")!
     const doc = frame.contentDocument!
     expect(setupDocument).toHaveBeenCalledExactlyOnceWith(doc)
@@ -1099,6 +1104,128 @@ export async function run() {
       ok: true,
       value: [false, "UNKNOWN_COMMAND", "UNKNOWN_COMMAND"],
     })
+  })
+})
+
+describe("preview styles", () => {
+  const counter = compileTsxView(
+    `export const initialState = () => ({ count: 0 })
+export const reducer = (state, action) => ({ count: state.count + 1 })
+export const View = (data, state) => <Box>Count {state.count}</Box>`,
+    { catalog }
+  )
+  // The count a rendered counter tree shows.
+  const countOf = (tree: unknown) =>
+    Number(JSON.stringify(tree).match(/Count ","?(\d+)/)?.[1])
+  const styleText = () =>
+    frameDocument().head.querySelector("style")?.textContent ?? null
+  const failed = {
+    code: "STYLES_FAILED",
+    category: "catalog",
+    message: "The host could not compute styles for this view.",
+  }
+
+  it("reruns the hook on each render's tree and applies only the latest", async () => {
+    let releaseFirst: (css: string) => void = () => {}
+    const styles = vi.fn<ViewStyles>((tree) => {
+      const count = countOf(tree)
+      return count === 1
+        ? new Promise<string>((resolve) => {
+            releaseFirst = resolve
+          })
+        : `.c${count} {}`
+    })
+    const session = await previewAdapter().createSession()
+    expect(
+      await session.mount({ view: counter, viewport, styles })
+    ).toMatchObject({ ok: true, errors: [] })
+    expect(styles).toHaveBeenCalledOnce()
+    expect(styles.mock.calls[0]![0]).toMatchObject({ type: "Box" })
+    expect(styleText()).toBe(".c0 {}")
+    // The first dispatch's styles are still pending when its interaction aborts.
+    const stop = new AbortController()
+    const pending = session.interact({ dispatch: { type: "inc" } }, stop.signal)
+    stop.abort(new Error("stop"))
+    await expect(pending).rejects.toThrow("stop")
+    expect(await session.interact({ dispatch: { type: "inc" } })).toMatchObject(
+      { ok: true, state: { count: 2 }, errors: [] }
+    )
+    expect(styleText()).toBe(".c2 {}")
+    releaseFirst(".c1 {}")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(styleText()).toBe(".c2 {}")
+    expect(styles).toHaveBeenCalledTimes(3)
+    await session.dispose()
+  })
+
+  it("reports a refusal as a render error on mount and after an interaction", async () => {
+    const refusal = { code: "INVALID_CLASS", message: 'Unknown class "x".' }
+    const styles = vi.fn<ViewStyles>(async (tree) =>
+      countOf(tree) === 0 ? ".ok {}" : refusal
+    )
+    const session = await previewAdapter().createSession()
+    expect(
+      await session.mount({ view: counter, viewport, styles })
+    ).toMatchObject({ ok: true, errors: [] })
+    expect(styleText()).toBe(".ok {}")
+    expect(await session.interact({ dispatch: { type: "inc" } })).toMatchObject(
+      {
+        ok: false,
+        state: { count: 1 },
+        errors: [{ ...refusal, category: "catalog" }],
+      }
+    )
+    expect(styleText()).toBeNull()
+    expect(
+      await session.mount({
+        view: counter,
+        viewport,
+        state: { count: 3 },
+        styles,
+      })
+    ).toEqual({
+      ok: true,
+      viewport,
+      state: { count: 3 },
+      errors: [{ ...refusal, category: "catalog" }],
+    })
+    await session.dispose()
+  })
+
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("host secret")
+      },
+    ],
+    ["rejects", () => Promise.reject(new Error("host secret"))],
+    ["returns a number", () => 42],
+    ["returns a lowercase code", () => ({ code: "bad", message: "x" })],
+    ["returns an empty message", () => ({ code: "BAD", message: "" })],
+    [
+      "returns an oversized message",
+      () => ({ code: "BAD", message: "é".repeat(2049) }),
+    ],
+    [
+      "returns a throwing getter",
+      () => ({
+        code: "BAD",
+        get message(): string {
+          throw new Error("host secret")
+        },
+      }),
+    ],
+  ])("refuses with a fixed reason when the hook %s", async (_case, hook) => {
+    const session = await previewAdapter().createSession()
+    const reply = await session.mount({
+      view: counter,
+      viewport,
+      styles: hook as unknown as ViewStyles,
+    })
+    expect(reply).toMatchObject({ ok: true, errors: [failed] })
+    expect(JSON.stringify(reply)).not.toContain("host secret")
+    await session.dispose()
   })
 })
 

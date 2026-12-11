@@ -310,6 +310,50 @@ describe("view authoring tools", () => {
     expect(await execute("edit_view", insert)).toMatchObject({ ok: true })
   })
 
+  it("passes a host's commit refusal through and fixes a malformed one", async () => {
+    const { execute, commit, read } = setup()
+    const retry =
+      "Nothing was saved. Fix the error, then retry the intended change."
+    const edit = () =>
+      execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+    commit.mockReturnValueOnce({
+      code: "USER_DECLINED",
+      message: "The user declined the change.",
+    })
+    expect(await edit()).toEqual({
+      ok: false,
+      error: {
+        code: "USER_DECLINED",
+        message: "The user declined the change.",
+      },
+      retry,
+    })
+    commit.mockResolvedValueOnce({ code: "INVALID_CLASS", message: "No." })
+    expect(
+      await execute("edit_element", {
+        line: 3,
+        expected_tag: "Text",
+        action: "set_prop",
+        prop: "title",
+        value: "new",
+      })
+    ).toMatchObject({ error: { code: "INVALID_CLASS", message: "No." } })
+    commit.mockReturnValueOnce({
+      code: "INVALID_CLASS",
+      message: "x".repeat(4097),
+    })
+    expect(await edit()).toMatchObject({
+      error: {
+        code: "COMMIT_REFUSED",
+        message: "The host refused the change.",
+      },
+    })
+    commit.mockReturnValueOnce(false)
+    expect(await edit()).toMatchObject({ error: { code: "STALE_VIEW" } })
+    expect((await read()).source).toBe(source)
+    expect(await edit()).toMatchObject({ ok: true })
+  })
+
   it("uses compare-and-swap for overlapping edits", async () => {
     const { execute } = setup()
     const edit = (new_string: string) =>

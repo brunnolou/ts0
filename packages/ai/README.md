@@ -46,7 +46,7 @@ Pass `exportName` to select a named export when the guest has more than one. Omi
 
 ### Server vs. browser execution
 
-- **Server-owned document:** pass `document: { read(), commit(expectedRevision, next) }` so each tool ships with `execute` attached. Return `{ revision, source, modules? }` from `read()`. In `commit()`, atomically compare the revision, save `next` (`{ source, modules? }`), and advance the revision. Return `true` for success or `false` for a stale revision.
+- **Server-owned document:** pass `document: { read(), commit(expectedRevision, next) }` so each tool ships with `execute` attached. Return `{ revision, source, modules? }` from `read()`. In `commit()`, atomically compare the revision, save `next` (`{ source, modules? }`), and advance the revision. Return `true` once saved or `false` for a stale revision, which fails the tool with `STALE_VIEW` so the model re-reads and retries. Return `{ code, message }` to refuse the change for any other reason, such as a user declining it: the tool fails with that code and message. `commit()` may return a promise.
 - **Browser-owned document:** omit `document` on the server to pass schema-only `tools` to `streamText()`, and execute tool calls in the browser with `execute(name, input, document)` + `addToolOutput()`. Keep the tool factory and document adapter stable across calls within the session. Story Studio shares the schemas and source primitives with its own browser executor for history and review.
 
 ### Selection context without full-file reads
@@ -60,12 +60,12 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 `run_view_script` runs a `compileAsync` guest over an in-memory draft of the view:
 
 - `"ts0:view"` effects read, search, list elements, edit by stable `elementId`, checkpoint, restore, run diagnostics and `commit()`. Every effect returns `{ ok, ... }` data and never throws into the guest.
-- `commit()` checks the draft and stages it. The host calls `document.commit()` once, only after the script returns successfully, before its deadline and without an abort. The result's `committed` field says whether the view changed.
+- `commit()` checks the draft and stages it. The host calls `document.commit()` once, only after the script returns successfully, before its deadline and without an abort. The result's `committed` field says whether the view changed. A refusal from `document.commit()` becomes the result's error.
 - `"ts0:preview"` effects exist only when the host passes a `preview` adapter: `mount`, `auditLayout`, `interact`, `query` and `capture`. Each one mounts the current draft first when it changed.
 - Captures stay outside the VM. `toModelOutput` admits each one after checking its image header and size, and sends it to the model as an image part beside the JSON result.
 - `snippets` carries multi-line JSX out of band, so the guest reads it with `getSnippet(name)` instead of escaping template literals.
 
-Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too.
+Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, and the preview applies `styles` after every render.
 
 For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
 
@@ -75,6 +75,7 @@ For a browser-owned document, pass schema-only `tools` to `streamText()` on the 
 
 - `auditLayout()` reports horizontal overflow, clipped content, zero-size controls and overlapping controls. Each issue maps back to its source `line`, `column`, `expectedTag` and call site through `nodeAttributes` and `view.sourceOf()`.
 - `interact()` clicks, types, scrolls, presses keys or dispatches a reducer action, then waits for React to commit and layout to settle.
+- `mount({ styles })` runs the hook after every render, including each reducer action, and applies only the latest render's CSS. A refusal clears the CSS and appears in the mount or interaction's `errors`. A hook that throws or returns another value reports `STYLES_FAILED` with a fixed message.
 - `capture()` calls the injected capture function. `createSnapdomCapture(snapdom)` adapts [SnapDOM](https://github.com/zumerlab/snapdom) without adding it as a dependency.
 
 The entry reads no browser globals at import time, so a server can import it to share types.

@@ -38,16 +38,16 @@
       "assembled": 40936
     },
     "@ts0/ai/react": {
-      "incremental": 6736,
-      "assembled": 48263
+      "incremental": 7023,
+      "assembled": 48516
     },
     "@ts0/ai/view-script": {
-      "incremental": 14948,
-      "assembled": 59799
+      "incremental": 15253,
+      "assembled": 60072
     },
     "@ts0/ai/preview": {
-      "incremental": 6453,
-      "assembled": 12690
+      "incremental": 6922,
+      "assembled": 13101
     }
   }
 }

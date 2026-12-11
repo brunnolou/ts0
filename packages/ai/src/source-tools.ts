@@ -9,6 +9,8 @@ import {
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
 import type { CallMetrics } from "@ts0/core"
 import type { Catalog } from "@ts0/react"
+import { admitRefusal, computeStyles, utf8Length } from "./view-refusal.js"
+import type { ViewRefusal, ViewStyles } from "./view-refusal.js"
 
 type ElementAction =
   | {
@@ -56,6 +58,9 @@ type ViewSnapshot = {
   readonly modules?: Readonly<Record<string, string>>
 }
 
+/** `true` saved, `false` stale (re-read and retry), or why the host refused. */
+type ViewCommitResult = boolean | ViewRefusal
+
 type ViewDocument = {
   read(): ViewSnapshot | Promise<ViewSnapshot>
   /** Atomically commit if the revision still matches. Every change must advance it. */
@@ -63,7 +68,7 @@ type ViewDocument = {
     expectedRevision: ViewSnapshot["revision"],
     next: Omit<ViewSnapshot, "revision">,
     options?: { readonly signal?: AbortSignal }
-  ): boolean | Promise<boolean>
+  ): ViewCommitResult | Promise<ViewCommitResult>
 }
 
 const topLevelDeclaration =
@@ -74,6 +79,14 @@ const firstLineBreak = /\r\n|[\r\n\u2028\u2029]/
 const nonLfLineBreak = /\r|[\u2028\u2029]/
 const lineNumberPrefix = /^\s*\d+\| /m
 const maxExcerptChars = 2000
+const staleView: ViewRefusal = {
+  code: "STALE_VIEW",
+  message: "The view changed. Read the current source and retry.",
+}
+const commitRefused: ViewRefusal = {
+  code: "COMMIT_REFUSED",
+  message: "The host refused the change.",
+}
 
 function ownModule(
   modules: Readonly<Record<string, string>> | undefined,
@@ -114,29 +127,6 @@ function declarationAtLine(
   return declarations.find(
     ({ startLine, endLine }) => startLine <= line && line <= endLine
   )?.name
-}
-
-// UTF-8 length of text without encoding it. Lone surrogates count 3.
-function utf8Length(text: string) {
-  let bytes = 0
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00
-    ) {
-      bytes += 4
-      index++
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
 }
 
 function numberLines(lines: readonly string[], startLine = 1) {
@@ -606,6 +596,14 @@ function replaceSourceSpan(
   }
 }
 
+/** Why a commit did not save, or undefined once it saved. */
+function commitFailure(result: unknown): ViewRefusal | undefined {
+  if (result === true) {
+    return undefined
+  }
+  return result === false ? staleView : admitRefusal(result, commitRefused)
+}
+
 function toolFailure(code: string, message: string) {
   return { ok: false as const, error: { code, message } }
 }
@@ -698,7 +696,9 @@ function readFiles(
 export {
   applyElementEdit,
   canSetElementText,
+  commitFailure,
   componentList,
+  computeStyles,
   declarationAtLine,
   listDeclarations,
   literalText,
@@ -714,4 +714,12 @@ export {
   toolFailure,
   utf8Length,
 }
-export type { ElementEdit, SourceDiagnostic, ViewDocument, ViewSnapshot }
+export type {
+  ElementEdit,
+  SourceDiagnostic,
+  ViewCommitResult,
+  ViewDocument,
+  ViewRefusal,
+  ViewSnapshot,
+  ViewStyles,
+}

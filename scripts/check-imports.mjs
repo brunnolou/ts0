@@ -150,7 +150,7 @@ const ALLOWED_STYLE_IMPORTS = {
 const ALLOWED_AI_IMPORTS = {
   "async.ts": new Set(["run-tool.ts"]),
   "index.ts": new Set(["run-tool.ts"]),
-  "preview.ts": new Set(["view-script.ts"]),
+  "preview.ts": new Set(["view-refusal.ts", "view-script.ts"]),
   "react.ts": new Set([
     "selection-context.ts",
     "source-tools.ts",
@@ -158,7 +158,8 @@ const ALLOWED_AI_IMPORTS = {
   ]),
   "run-tool.ts": new Set(),
   "selection-context.ts": new Set(["source-tools.ts", "view-tool-schemas.ts"]),
-  "source-tools.ts": new Set(),
+  "source-tools.ts": new Set(["view-refusal.ts"]),
+  "view-refusal.ts": new Set(),
   "view-script.ts": new Set([
     "react.ts",
     "run-tool.ts",
@@ -202,6 +203,7 @@ const AI_EXTERNALS = {
     ai: "type",
     zod: "runtime",
   },
+  "view-refusal.ts": { "@ts0/react": "type" },
   "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
 }
 

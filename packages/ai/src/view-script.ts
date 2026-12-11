@@ -11,6 +11,7 @@ import type {
   CompiledTsxView,
   ReactRegistry,
   RenderErrorInfo,
+  ValidatedTreeNode,
 } from "@ts0/react"
 import type { JSONValue, Tool, ToolSet } from "ai"
 import { z } from "zod"
@@ -27,7 +28,9 @@ import {
 } from "./run-tool.js"
 import {
   applyElementEdit,
+  commitFailure,
   componentList,
+  computeStyles,
   ownModule,
   parseElementEdit,
   readFiles,
@@ -37,7 +40,7 @@ import {
   toolFailure as failure,
   utf8Length,
 } from "./source-tools.js"
-import type { ViewDocument } from "./source-tools.js"
+import type { ViewDocument, ViewRefusal, ViewStyles } from "./source-tools.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 
 type ViewScriptInput = {
@@ -157,8 +160,8 @@ type PreviewSession = {
     readonly state?: Data
     /** Replaces the adapter's components for this mount. */
     readonly components?: ReactRegistry
-    /** CSS for the preview document. */
-    readonly styles?: string
+    /** CSS for each render, applied to the preview document. */
+    readonly styles?: ViewStyles
     /** Maps a rendered element's opening-tag span to its script element ID. */
     readonly resolveElementId?: (span: SourceSpan) => string | undefined
     readonly signal?: AbortSignal
@@ -234,8 +237,11 @@ type CompiledDraftView = {
   readonly view: CompiledTsxView
   /** Components for this compile. Defaults to the preview adapter's. */
   readonly components?: ReactRegistry
-  /** CSS for this compile, mounted with the preview. */
-  readonly styles?: string
+  /**
+   * CSS for each rendered tree of this compile. `diagnostics()` and
+   * `commit()` report its refusal; the preview applies it after each render.
+   */
+  readonly styles?: ViewStyles
 }
 
 type CaptureLimits = {
@@ -297,8 +303,11 @@ type Inspection = {
 }
 type Evaluation = {
   readonly compiled?: CompiledDraftView
+  readonly tree?: ValidatedTreeNode
   readonly budget?: CallMetrics
   readonly error?: ReturnType<typeof renderError>
+  /** The styles hook's refusal of the tree, run on first use. */
+  refusal?: Promise<ViewRefusal | undefined>
 }
 
 const scriptInput = runInput.extend({
@@ -1341,11 +1350,11 @@ function createTs0ViewScriptTools({
           const compiled = compileView(clone(draft))
           const { view } = compiled
           try {
-            const budget =
+            const { tree, metrics } =
               view.initialState === undefined
-                ? view.renderWithMetrics(data).metrics
-                : view.renderWithMetrics(data, view.initialState(data)).metrics
-            result = { compiled, budget }
+                ? view.renderWithMetrics(data)
+                : view.renderWithMetrics(data, view.initialState(data))
+            result = { compiled, tree, budget: metrics }
           } catch (error) {
             result = { compiled, error: renderError(error) }
           }
@@ -1356,14 +1365,26 @@ function createTs0ViewScriptTools({
         return result
       }
 
-      function diagnose() {
+      // The draft's render error or style refusal. Styles run only with a hook.
+      async function diagnose() {
         const result = evaluate()
         if ("ok" in result) {
           return result
         }
-        return result.error
-          ? { ok: true as const, errors: [result.error] }
-          : { ok: true as const, errors: [], budget: result.budget! }
+        if (result.error) {
+          return { ok: true as const, errors: [result.error] }
+        }
+        const { compiled, tree } = result
+        if (compiled?.styles) {
+          result.refusal ??= computeStyles(compiled.styles, tree!).then(
+            (css) => (typeof css === "string" ? undefined : css)
+          )
+          const refusal = await result.refusal
+          if (refusal) {
+            return { ok: true as const, errors: [refusal] }
+          }
+        }
+        return { ok: true as const, errors: [], budget: result.budget! }
       }
 
       function listElements(input: unknown) {
@@ -1633,8 +1654,8 @@ function createTs0ViewScriptTools({
       }
 
       // Stages a valid draft; the host publishes it after the script succeeds.
-      function commit() {
-        const checked = diagnose()
+      async function commit() {
+        const checked = await diagnose()
         if (!checked.ok) {
           return checked
         }
@@ -1913,8 +1934,8 @@ function createTs0ViewScriptTools({
             )
             return request.ok
               ? readFiles(draft, request.data, () => {
-                  const result = diagnose()
-                  if (!result.ok || !result.budget) {
+                  const result = evaluate()
+                  if ("ok" in result || !result.budget) {
                     throw new Error("The draft has no render budget.")
                   }
                   return result.budget
@@ -1970,20 +1991,17 @@ function createTs0ViewScriptTools({
         return attach({ ...result, committed: false })
       }
       // The terminal host step: publish the staged draft once.
-      const saved = await target.commit(baseRevision, pendingCommit, {
-        signal: runSignal,
-      })
-      if (!saved) {
+      const refused = commitFailure(
+        await target.commit(baseRevision, pendingCommit, { signal: runSignal })
+      )
+      if (refused) {
         if (deadline !== undefined && monotonicNow() >= deadline) {
           timedOut = true
         }
         return attach(
           timedOut || runSignal.aborted
             ? aborted()
-            : scriptFailure(
-                "STALE_VIEW",
-                "The view changed. Read the current source and retry."
-              )
+            : scriptFailure(refused.code, refused.message)
         )
       }
       return attach({ ...result, committed: true })
@@ -2103,8 +2121,10 @@ export type {
   Ts0ViewScriptToolsOptions,
   ViewFiles,
   ViewportSize,
+  ViewRefusal,
   ViewScriptFailure,
   ViewScriptInput,
   ViewScriptOutput,
   ViewScriptSuccess,
+  ViewStyles,
 }
