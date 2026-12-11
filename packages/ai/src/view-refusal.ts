@@ -22,29 +22,6 @@ const stylesFailed: ViewRefusal = {
   message: "The host could not compute styles for this view.",
 }
 
-// UTF-8 length of text without encoding it. Lone surrogates count 3.
-function utf8Length(text: string) {
-  let bytes = 0
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00
-    ) {
-      bytes += 4
-      index++
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
-}
-
 /** A well-formed host refusal, or `fallback` for any other value. */
 function admitRefusal(value: unknown, fallback: ViewRefusal): ViewRefusal {
   try {
@@ -57,7 +34,8 @@ function admitRefusal(value: unknown, fallback: ViewRefusal): ViewRefusal {
       typeof message === "string" &&
       message !== "" &&
       message.length <= maxRefusalBytes &&
-      utf8Length(message) <= maxRefusalBytes
+      // The length check bounds the encoding to 12 KiB.
+      new TextEncoder().encode(message).byteLength <= maxRefusalBytes
       ? { code, message }
       : fallback
   } catch {
@@ -84,5 +62,5 @@ async function computeStyles(
   }
 }
 
-export { admitRefusal, computeStyles, utf8Length }
+export { admitRefusal, computeStyles }
 export type { ViewRefusal, ViewStyles }

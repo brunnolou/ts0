@@ -14,13 +14,13 @@ Add `@ts0/react` if you use `@ts0/ai/react`, `@ts0/ai/view-script` or `@ts0/ai/p
 
 ## Entry points
 
-| Entry                 | Exports                                                                              | Use when                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `@ts0/ai`             | `createTs0Tools`                                                                     | Let an agent compile and run bounded synchronous TypeScript with host-granted imports (`run_ts`).                                    |
-| `@ts0/ai/async`       | `createTs0AsyncTools`                                                                | Let an agent await host-registered async effects with `abortSignal` forwarding (`run_ts_async`).                                     |
-| `@ts0/ai/react`       | `createTs0ViewTools`, `formatSelectionContext`                                       | Let an agent inspect and edit a catalog-backed TSX view (`read_view`, `edit_element`, `edit_view`, `write_view`, `list_components`). |
-| `@ts0/ai/view-script` | `createTs0ViewAuthoringTools`, `createTs0ViewScriptTools`, `viewScriptToModelOutput` | Let an agent run one bounded script that makes several dependent edits, checks them and commits once (`run_view_script`).            |
-| `@ts0/ai/preview`     | `createDomPreviewAdapter`, `createSnapdomCapture`                                    | Mount a draft in the browser so a script can audit its layout, interact with it and capture screenshots.                             |
+| Entry                 | Exports                                                                                                  | Use when                                                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ts0/ai`             | `createTs0Tools`                                                                                         | Let an agent compile and run bounded synchronous TypeScript with host-granted imports (`run_ts`).                                    |
+| `@ts0/ai/async`       | `createTs0AsyncTools`                                                                                    | Let an agent await host-registered async effects with `abortSignal` forwarding (`run_ts_async`).                                     |
+| `@ts0/ai/react`       | `createTs0ViewTools`, `formatSelectionContext`                                                           | Let an agent inspect and edit a catalog-backed TSX view (`read_view`, `edit_element`, `edit_view`, `write_view`, `list_components`). |
+| `@ts0/ai/view-script` | `createTs0ViewAuthoringTools`, `createTs0ViewScriptTools`, `viewScriptSchema`, `viewScriptToModelOutput` | Let an agent run one bounded script that makes several dependent edits, checks them and commits once (`run_view_script`).            |
+| `@ts0/ai/preview`     | `createDomPreviewAdapter`, `createSnapdomCapture`                                                        | Mount a draft in the browser so a script can audit its layout, interact with it and capture screenshots.                             |
 
 ## Run TypeScript (`@ts0/ai`)
 
@@ -42,7 +42,7 @@ Pass `exportName` to select a named export when the guest has more than one. Omi
 | `edit_element`    | Direct `@ts0/core/source` JSX edits (`set_prop`, `remove_prop`, `set_text`, `rename`, `replace`, `remove`) addressed by `line`, optional `column`, optional `module`, and required `expected_tag`. Returns `lineDelta` and updated line bounds. |
 | `edit_view`       | Exact string replacement (`old_string`, `new_string`, optional `replace_all`, optional `module`) with line-ending preservation for logic, state, helpers, or multi-element edits.                                                               |
 | `write_view`      | Full entry-file replacement after `read_view({ full: true })`. Feed streamed `source` deltas into `streamTsxView()` for live preview frames.                                                                                                    |
-| `list_components` | Catalog-generated component, prop, nesting, and action reference.                                                                                                                                                                               |
+| `list_components` | Catalog-generated component, prop, nesting, and action reference. Pass a case-sensitive `prefix` to list only the components whose names start with it.                                                                                         |
 
 ### Server vs. browser execution
 
@@ -59,7 +59,7 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 
 `run_view_script` runs a `compileAsync` guest over an in-memory draft of the view:
 
-- `"ts0:view"` effects read, search, list elements, edit by stable `elementId`, checkpoint, restore, run diagnostics and `commit()`. Every effect returns `{ ok, ... }` data and never throws into the guest.
+- `"ts0:view"` effects read, search, list components and elements, edit by stable `elementId`, checkpoint, restore, run diagnostics and `commit()`. `listComponents({ prefix })` lists only the components whose names start with the case-sensitive prefix, like `list_components`. Every effect returns `{ ok, ... }` data and never throws into the guest.
 - `commit()` checks the draft and stages it. The host calls `document.commit()` once, only after the script returns successfully, before its deadline and without an abort. The result's `committed` field says whether the view changed. A refusal from `document.commit()` becomes the result's error.
 - `"ts0:preview"` effects exist only when the host passes a `preview` adapter: `mount`, `auditLayout`, `interact`, `query` and `capture`. Each one mounts the current draft first when it changed.
 - Captures stay outside the VM. `toModelOutput` admits each one after checking its image header and size, and sends it to the model as an image part beside the JSON result.
@@ -68,6 +68,8 @@ When a user clicks an element in an inspector, pass the `view.sourceOf()` target
 Pass `compileView(files)` to check drafts with the host's own compiler. It returns `{ view, components?, styles? }`, and the direct tools use it too. `styles(tree)` takes the tree that `view.render()` returns and gives its CSS, or `{ code, message }` to refuse it, either directly or as a promise. `diagnostics()` and `commit()` report a refusal of the draft's initial render, a direct write fails with it before `document.commit()`, and the preview applies `styles` after every render.
 
 For a browser-owned document, pass schema-only `tools` to `streamText()` on the server, run `execute("run_view_script", input, document, preview)` in the browser and send the output back with `addToolOutput()`. The server's `toModelOutput` treats that output as untrusted and admits only known fields and valid images.
+
+A server that cannot load the catalog, or runs TypeScript in plain Node without a bundler, can use `viewScriptSchema({ module, toolName?, hasPreview?, maxResultBytes?, maxCaptures?, maxCaptureBytes? })` instead. It returns `{ tools, instructions }`: the same schema-only `run_view_script` that `createTs0ViewScriptTools` builds from it, and the script instructions. Pass `catalog.module` as `module`. Its source, `src/view-script-schema.ts`, imports only `zod` at run time and no relative module, like `src/view-tool-schemas.ts`.
 
 ## Browser preview (`@ts0/ai/preview`)
 

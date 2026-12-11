@@ -116,6 +116,18 @@ describe("view authoring tools", () => {
       },
       notes: ["Pick a child of Card."],
     })
+    expect(await execute("list_components", { prefix: "Te" })).toEqual({
+      ok: true,
+      module: catalog.module,
+      components: { Text: expect.any(Object) },
+      notes: ["Pick a child of Card."],
+    })
+    expect(await execute("list_components", { prefix: "te" })).toMatchObject({
+      components: {},
+    })
+    expect(await execute("list_components", { prefix: "" })).toMatchObject({
+      error: { code: "INVALID_TOOL_INPUT" },
+    })
   })
 
   it.each([

@@ -76,8 +76,10 @@ const viewToolSchemas = {
   },
   list_components: {
     description:
-      "Read the host primitives with their props and required ancestors, how guest components compose them, and the guest state and action contract. The view's own components are in its source.",
-    inputSchema: z.strictObject({}),
+      "Read the host primitives with their props and required ancestors, how guest components compose them, and the guest state and action contract. Pass a case-sensitive prefix such as Tabs to read only the components whose names start with it. The view's own components are in its source.",
+    inputSchema: z.strictObject({
+      prefix: z.string().min(1).max(64).optional(),
+    }),
   },
 } satisfies ToolSet
 

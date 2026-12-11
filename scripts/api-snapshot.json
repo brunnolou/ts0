@@ -701,7 +701,9 @@
       "    };",
       "    list_components: {",
       "        description: string;",
-      "        inputSchema: z.ZodObject<{}, z.core.$strict>;",
+      "        inputSchema: z.ZodObject<{",
+      "            prefix: z.ZodOptional<z.ZodString>;",
+      "        }, z.core.$strict>;",
       "    };",
       "};",
       "z = zod.z"
@@ -966,16 +968,17 @@
     ],
     "ViewScriptFailure": [
       "type",
+      "type ScriptError = {",
+      "    readonly code: string;",
+      "    readonly message: string;",
+      "    readonly line: number;",
+      "    readonly column: number;",
+      "    readonly module?: string;",
+      "};",
       "type ViewScriptFailure = {",
       "    readonly ok: false;",
       "    readonly committed: false;",
-      "    readonly error: {",
-      "        readonly code: string;",
-      "        readonly message: string;",
-      "        readonly line: number;",
-      "        readonly column: number;",
-      "        readonly module?: string;",
-      "    };",
+      "    readonly error: ScriptError;",
       "    readonly captures?: readonly CapturedImage[];",
       "};",
       "CapturedImage = @ts0/ai/preview.CapturedImage"
@@ -992,6 +995,14 @@
     "ViewScriptOutput": [
       "type",
       "type ViewScriptOutput = ViewScriptSuccess | ViewScriptFailure;"
+    ],
+    "ViewScriptSchemaOptions": [
+      "type",
+      "type ViewScriptSchemaOptions = ModelOutputLimits & {",
+      "    readonly module: string;",
+      "    readonly toolName?: string;",
+      "    readonly hasPreview?: boolean;",
+      "};"
     ],
     "ViewScriptSuccess": [
       "type",
@@ -1097,6 +1108,27 @@
       "PreviewAdapter = @ts0/ai/preview.PreviewAdapter",
       "ToolSet = ai.ToolSet",
       "ViewDocument = @ts0/ai/react.ViewDocument"
+    ],
+    "viewScriptSchema": [
+      "value",
+      "declare function viewScriptSchema({ module, toolName, hasPreview, ...limits }: ViewScriptSchemaOptions): {",
+      "    tools: Record<string, {",
+      "        description: string;",
+      "        inputSchema: z.ZodObject<{",
+      "            source: z.ZodString;",
+      "            exportName: z.ZodOptional<z.ZodString>;",
+      "            args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;",
+      "            snippets: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;",
+      "        }, z.core.$strict>;",
+      "        toModelOutput: ({ output }: {",
+      "            output: unknown;",
+      "        }) => ToolResultOutput;",
+      "    }>;",
+      "    instructions: string;",
+      "};",
+      "z = zod.z",
+      "type ToolResultOutput = Awaited<ReturnType<NonNullable<Tool<unknown, unknown>[\"toModelOutput\"]>>>;",
+      "Tool = ai.Tool"
     ],
     "viewScriptToModelOutput": [
       "value",

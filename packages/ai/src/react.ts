@@ -124,7 +124,7 @@ function createTs0ViewTools({
       if (!parsed.success) {
         return toolFailure("INVALID_TOOL_INPUT", parsed.error.message)
       }
-      return componentList(catalog, componentNotes)
+      return componentList(catalog, componentNotes, parsed.data.prefix)
     }
     if (!target) {
       return toolFailure("NO_DOCUMENT", "Supply the active view document.")
