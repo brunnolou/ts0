@@ -731,6 +731,29 @@ describe("linear scaling", () => {
     return performance.now() - start
   }
 
+  // Compares the fastest of several interleaved front-end runs at each size.
+  // A GC pause or scheduling gap in one sample cannot pass for superlinear
+  // growth, while a quadratic front end still slows every sample. Over an 8x
+  // step, linear growth measures about 9 and quadratic growth about 64.
+  function growth(
+    build: (n: number) => string,
+    small: number,
+    large: number
+  ): number {
+    const big = resolveLimits({ maxSourceLength: 262_144 })
+    const sources = [build(small), build(large)]
+    const fastest = [Infinity, Infinity]
+    for (let i = 0; i < 9; i++) {
+      sources.forEach((src, j) => {
+        const ms = timeIt(() =>
+          bind(src, parse(src, scan(src, big), big), new Map())
+        )
+        fastest[j] = Math.min(fastest[j]!, ms)
+      })
+    }
+    return fastest[1]! / fastest[0]!
+  }
+
   it('rejects "(".repeat(16_000) quickly', () => {
     const src = "(".repeat(16_000)
     const ms = timeIt(() => {
@@ -762,15 +785,7 @@ describe("linear scaling", () => {
       ).join(",\n")
       return `const ARROWS = [\n${elems}\n]\nexport function f() { return ARROWS }`
     }
-    const big = resolveLimits({ maxSourceLength: 262_144 })
-    const run = (n: number): number => {
-      const src = build(n)
-      return timeIt(() => bind(src, parse(src, scan(src, big), big), new Map()))
-    }
-    run(500)
-    const small = Math.max(run(1000), 0.5)
-    const large = run(4000)
-    expect(large / small).toBeLessThan(12)
+    expect(growth(build, 500, 4000)).toBeLessThan(24)
   })
 
   it("parses many statements linearly", () => {
@@ -781,17 +796,7 @@ describe("linear scaling", () => {
           (_, i) => `const v${i} = (a?.b ?? 1) + ${i}`
         ).join("\n") + "\nreturn 0"
       )
-    const big = resolveLimits({ maxSourceLength: 262_144 })
-    const run = (n: number): number => {
-      const src = build(n)
-      const start = performance.now()
-      bind(src, parse(src, scan(src, big), big), new Map())
-      return performance.now() - start
-    }
-    run(500)
-    const small = Math.max(run(1000), 0.5)
-    const large = run(5000)
-    expect(large / small).toBeLessThan(15)
+    expect(growth(build, 625, 5000)).toBeLessThan(24)
   })
 })
 
