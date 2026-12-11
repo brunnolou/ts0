@@ -945,6 +945,22 @@
       "PreviewAdapter = @ts0/ai/preview.PreviewAdapter",
       "ViewDocument = @ts0/ai/react.ViewDocument"
     ],
+    "ViewCommitResult": [
+      "type",
+      "type ViewCommitResult = boolean | ViewRefusal;",
+      "ViewRefusal = @ts0/ai/preview.ViewRefusal"
+    ],
+    "ViewDocument": [
+      "type",
+      "type ViewDocument = {",
+      "    read(): ViewSnapshot | Promise<ViewSnapshot>;",
+      "    commit(expectedRevision: ViewSnapshot[\"revision\"], next: Omit<ViewSnapshot, \"revision\">, options?: {",
+      "        readonly signal?: AbortSignal;",
+      "    }): ViewCommitResult | Promise<ViewCommitResult>;",
+      "};",
+      "ViewCommitResult = @ts0/ai/react.ViewCommitResult",
+      "ViewSnapshot = @ts0/ai/react.ViewSnapshot"
+    ],
     "ViewFiles": [
       "type",
       "type ViewFiles = {",
@@ -1010,6 +1026,14 @@
       "CapturedImage = @ts0/ai/preview.CapturedImage",
       "Data = @ts0/core.Data",
       "TaskMetrics = @ts0/core/async.TaskMetrics"
+    ],
+    "ViewSnapshot": [
+      "type",
+      "type ViewSnapshot = {",
+      "    readonly revision: string | number;",
+      "    readonly source: string;",
+      "    readonly modules?: Readonly<Record<string, string>>;",
+      "};"
     ],
     "ViewStyles": [
       "type",

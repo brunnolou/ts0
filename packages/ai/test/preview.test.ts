@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { compileTsxView, defineCatalog, prop } from "@ts0/react"
 import type { CatalogComponentProps } from "@ts0/react"
-import { createElement } from "react"
+import { createElement, useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
@@ -14,9 +14,13 @@ import type {
   PreviewSession,
   ViewStyles,
 } from "../src/preview.js"
-import type { ViewDocument, ViewSnapshot } from "../src/react.js"
 import { createTs0ViewScriptTools } from "../src/view-script.js"
-import type { PreviewAdapter, ViewScriptOutput } from "../src/view-script.js"
+import type {
+  PreviewAdapter,
+  ViewDocument,
+  ViewScriptOutput,
+  ViewSnapshot,
+} from "../src/view-script.js"
 import { png } from "./images.js"
 
 const place = {
@@ -59,6 +63,8 @@ const catalog = defineCatalog({
         "data-custom-marker": prop.optional(prop.string()),
       },
     },
+    Shift: { props: { frames: prop.number() } },
+    Chart: {},
     Link: { children: true },
     Form: { children: true },
     Entry: {},
@@ -160,6 +166,44 @@ const components = {
   Form: ({ children }: { children?: ReactNode }) =>
     createElement("form", { action: "https://example.com/" }, children),
   Entry: () => createElement("input", { "data-testid": "entry" }),
+  // Renders 500px wide and narrows to 300px on the given animation frame, the
+  // way a chart measures its container. It marks each frame until then.
+  Shift: ({ frames }: { frames: number }) => {
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+      let frame = 0
+      let id = 0
+      const tick = () => {
+        frame++
+        ref.current!.dataset.frame = String(frame)
+        if (frame >= frames) {
+          ref.current!.style.width = "300px"
+          return
+        }
+        id = requestAnimationFrame(tick)
+      }
+      id = requestAnimationFrame(tick)
+      return () => cancelAnimationFrame(id)
+    }, [frames])
+    return createElement(
+      "div",
+      { ref, style: layout({ w: 500, h: 20 }) },
+      "Chart"
+    )
+  },
+  // Text that browsers lay out without a box.
+  Chart: () =>
+    createElement(
+      "div",
+      { style: layout({ w: 200, h: 100 }) },
+      createElement("svg", null, createElement("title", null, "Revenue")),
+      createElement(
+        "select",
+        { style: layout({ w: 80, h: 20 }) },
+        createElement("option", null, "One")
+      ),
+      createElement("div", { style: { display: "contents" } }, "Label")
+    ),
 }
 
 // jsdom has no layout: an element's box is its inline position and size.
@@ -188,12 +232,24 @@ function rect(x: number, y: number, width: number, height: number) {
   } as DOMRect
 }
 
+// Browsers give no box to display: contents, an SVG <title> or the <option>
+// of a closed <select>.
+function fakeRects(this: Element) {
+  const win = this.ownerDocument.defaultView!
+  const boxless =
+    win.getComputedStyle(this).display === "contents" ||
+    this.matches("title, option")
+  return (boxless ? [] : [fakeRect.call(this)]) as unknown as DOMRectList
+}
+
 // Gives a preview iframe the same fake layout.
 function geometry(doc: Document) {
-  const spy = vi
-    .spyOn(doc.defaultView!.Element.prototype, "getBoundingClientRect")
-    .mockImplementation(fakeRect)
-  return () => spy.mockRestore()
+  const { prototype } = doc.defaultView!.Element
+  const spies = [
+    vi.spyOn(prototype, "getBoundingClientRect").mockImplementation(fakeRect),
+    vi.spyOn(prototype, "getClientRects").mockImplementation(fakeRects),
+  ]
+  return () => spies.forEach((spy) => spy.mockRestore())
 }
 
 function previewAdapter(options: Partial<DomPreviewAdapterOptions> = {}) {
@@ -208,10 +264,36 @@ function frameDocument() {
   return document.querySelector("iframe")!.contentDocument!
 }
 
+// The CSS of the sheets a document adopted.
+function adoptedCss(doc: Document) {
+  return doc.adoptedStyleSheets
+    .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+    .join("\n")
+}
+
 beforeAll(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     fakeRect
   )
+  // jsdom constructs stylesheets but has no adoptedStyleSheets: each frame
+  // document gets a plain list.
+  const frameDocument = Object.getOwnPropertyDescriptor(
+    HTMLIFrameElement.prototype,
+    "contentDocument"
+  )!
+  Object.defineProperty(HTMLIFrameElement.prototype, "contentDocument", {
+    ...frameDocument,
+    get(this: HTMLIFrameElement) {
+      const doc = frameDocument.get!.call(this) as Document | null
+      if (doc && !("adoptedStyleSheets" in doc)) {
+        Object.defineProperty(doc, "adoptedStyleSheets", {
+          value: [],
+          writable: true,
+        })
+      }
+      return doc
+    },
+  })
 })
 
 afterEach(() => {
@@ -678,8 +760,10 @@ export async function run() {
 describe("preview isolation and targets", () => {
   it("mounts in an off-screen iframe with styles and a document setup", async () => {
     const teardown = vi.fn()
+    const hostSheet = new CSSStyleSheet()
     const setupDocument = vi.fn((doc: Document) => {
       doc.documentElement.lang = "en"
+      doc.adoptedStyleSheets = [hostSheet]
       return teardown
     })
     const session = await createDomPreviewAdapter({
@@ -704,9 +788,12 @@ describe("preview isolation and targets", () => {
     const doc = frame.contentDocument!
     expect(doc.compatMode).toBe("CSS1Compat")
     expect(setupDocument).toHaveBeenCalledExactlyOnceWith(doc)
-    expect(doc.head.querySelector("style")!.textContent).toBe(
-      "div { color: red }"
-    )
+    // A constructed sheet of the frame's realm, which a strict CSP allows.
+    const [kept, guest] = doc.adoptedStyleSheets
+    expect(kept).toBe(hostSheet)
+    expect(guest).toBeInstanceOf(doc.defaultView!.CSSStyleSheet)
+    expect(doc.querySelector("style")).toBeNull()
+    expect(adoptedCss(doc)).toBe("div { color: red; }")
     expect(doc.body.textContent).toBe("Inside")
     expect(document.body.textContent).toBe("")
     expect(await session.query("div")).toMatchObject({
@@ -715,7 +802,8 @@ describe("preview isolation and targets", () => {
     })
     await session.mount({ view, viewport: { width: 640, height: 480 } })
     expect(frame.style.width).toBe("640px")
-    expect(doc.head.querySelector("style")).toBeNull()
+    expect(doc.adoptedStyleSheets).toEqual([hostSheet, guest])
+    expect(adoptedCss(doc)).toBe("")
     await session.dispose()
     expect(teardown).toHaveBeenCalledOnce()
     expect(document.body.children).toHaveLength(0)
@@ -736,7 +824,7 @@ describe("preview isolation and targets", () => {
     const frame = container.querySelector("iframe")!
     const doc = frame.contentDocument!
     expect(setupDocument).toHaveBeenCalledExactlyOnceWith(doc)
-    expect(doc.head.querySelector("style")!.textContent).toBe("p { margin: 0 }")
+    expect(adoptedCss(doc)).toBe("p { margin: 0px; }")
     expect(document.querySelector("style")).toBeNull()
     expect(container.children).toHaveLength(1)
     expect(container.textContent).toBe("")
@@ -1140,6 +1228,77 @@ export async function run() {
   })
 })
 
+describe("preview settling", () => {
+  const shift = (frames: number) =>
+    compileTsxView(
+      `export const View = () => <Box x={0} y={0} w={320} h={200}><Shift frames={${frames}} /></Box>`,
+      { catalog }
+    )
+
+  it("audits the layout once the DOM stops changing", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({ view: shift(5), viewport })
+    expect(frameDocument().querySelector("[data-frame]")).toMatchObject({
+      dataset: { frame: "5" },
+    })
+    expect(await session.auditLayout()).toMatchObject({ issues: [] })
+    await session.dispose()
+  })
+
+  it("proceeds at the deadline and stops on abort while the DOM keeps changing", async () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    })
+    try {
+      const session = await previewAdapter().createSession()
+      const start = performance.now()
+      let waited = 0
+      const mounted = session.mount({ view: shift(1e9), viewport })
+      void mounted.then(() => {
+        waited = performance.now() - start
+      })
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(await mounted).toMatchObject({ ok: true, errors: [] })
+      // Settling stops at the first frame past 2,500 ms.
+      expect(waited).toBeGreaterThanOrEqual(2_500)
+      expect(waited).toBeLessThan(2_520)
+      expect(await session.auditLayout()).toMatchObject({
+        issues: [{ kind: "overflow-x" }],
+      })
+      const stop = new AbortController()
+      const aborted = session.mount({
+        view: shift(1e9),
+        viewport,
+        signal: stop.signal,
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      stop.abort(new Error("stop"))
+      await expect(aborted).rejects.toThrow("stop")
+      await session.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe("preview audit rules", () => {
+  it("never reports zero-size text that generates no box", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView("export const View = () => <Chart />", { catalog }),
+      viewport,
+    })
+    expect(await session.query("title, option")).toMatchObject({
+      matches: [
+        { tag: "title", text: "Revenue", visible: false },
+        { tag: "option", text: "One", visible: false },
+      ],
+    })
+    expect(await session.auditLayout()).toMatchObject({ issues: [] })
+    await session.dispose()
+  })
+})
+
 describe("preview styles", () => {
   const counter = compileTsxView(
     `export const initialState = () => ({ count: 0 })
@@ -1150,8 +1309,7 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
   // The count a rendered counter tree shows.
   const countOf = (tree: unknown) =>
     Number(JSON.stringify(tree).match(/Count ","?(\d+)/)?.[1])
-  const styleText = () =>
-    frameDocument().head.querySelector("style")?.textContent ?? null
+  const styleText = () => adoptedCss(frameDocument())
   const failed = {
     code: "STYLES_FAILED",
     category: "catalog",
@@ -1174,7 +1332,7 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
     ).toMatchObject({ ok: true, errors: [] })
     expect(styles).toHaveBeenCalledOnce()
     expect(styles.mock.calls[0]![0]).toMatchObject({ type: "Box" })
-    expect(styleText()).toBe(".c0 {}")
+    expect(styleText()).toBe(".c0 { }")
     // The first dispatch's styles are still pending when its interaction aborts.
     const stop = new AbortController()
     const pending = session.interact({ dispatch: { type: "inc" } }, stop.signal)
@@ -1183,10 +1341,10 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
     expect(await session.interact({ dispatch: { type: "inc" } })).toMatchObject(
       { ok: true, state: { count: 2 }, errors: [] }
     )
-    expect(styleText()).toBe(".c2 {}")
+    expect(styleText()).toBe(".c2 { }")
     releaseFirst(".c1 {}")
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(styleText()).toBe(".c2 {}")
+    expect(styleText()).toBe(".c2 { }")
     expect(styles).toHaveBeenCalledTimes(3)
     await session.dispose()
   })
@@ -1200,7 +1358,7 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
     expect(
       await session.mount({ view: counter, viewport, styles })
     ).toMatchObject({ ok: true, errors: [] })
-    expect(styleText()).toBe(".ok {}")
+    expect(styleText()).toBe(".ok { }")
     expect(await session.interact({ dispatch: { type: "inc" } })).toMatchObject(
       {
         ok: false,
@@ -1208,7 +1366,7 @@ export const View = (data, state) => <Box>Count {state.count}</Box>`,
         errors: [{ ...refusal, category: "catalog" }],
       }
     )
-    expect(styleText()).toBeNull()
+    expect(styleText()).toBe("")
     expect(
       await session.mount({
         view: counter,
