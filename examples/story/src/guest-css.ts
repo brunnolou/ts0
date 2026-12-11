@@ -229,15 +229,9 @@ const arbitraryValueParts =
 
 type Issue = { reason: string; hint: string }
 
-// A bracket-free token's example keeps its variants and names its utility as the property.
-function unknownUtility(token: string): Issue {
-  const { start, signEnd, utility } = splitToken(token)
-  return {
-    reason: "Unknown utility",
-    hint: utility.includes("[")
-      ? "use a supported utility"
-      : `use a supported utility or an arbitrary property such as ${token.slice(0, start)}[${token.slice(signEnd)}:value]`,
-  }
+const unknown: Issue = {
+  reason: "Unknown utility",
+  hint: "use a supported utility or an arbitrary property in the form [property:value]",
 }
 const resources: Issue = {
   reason: "Forbidden function",
@@ -584,9 +578,7 @@ async function createGuestCss() {
     for (const [candidate, token] of candidates) {
       if (!verdicts.has(token)) {
         const matched = result.matched.get(candidate)
-        const issue = matched
-          ? outputIssue(token, matched.data)
-          : unknownUtility(token)
+        const issue = matched ? outputIssue(token, matched.data) : unknown
         verdicts.set(token, issue ?? null)
         if (issue) {
           issues.set(token, issue)

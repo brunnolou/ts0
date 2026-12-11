@@ -87,19 +87,12 @@ describe("guest utilities", () => {
     await expect(validate(node(token))).rejects.toThrow(reason)
   })
 
-  it.each([
-    [
-      "md:border-collapse",
-      '"md:border-collapse": use a supported utility or an arbitrary property such as md:[border-collapse:value]',
-    ],
-    ["from-[foobar]", /"from-\[foobar\]": use a supported utility$/m],
-  ])(
-    "names the arbitrary-property escape for unknown %s",
-    async (token, hint) => {
-      const validate = await createGuestCss()
-      await expect(validate(node(token))).rejects.toThrow(hint)
-    }
-  )
+  it("names the arbitrary-property form for an unknown utility", async () => {
+    const validate = await createGuestCss()
+    await expect(validate(node("table-fixed"))).rejects.toThrow(
+      '"table-fixed": use a supported utility or an arbitrary property in the form [property:value]'
+    )
+  })
 
   it("allows literal arbitrary values and prefixes responsive, negative and fixed-position utilities", async () => {
     const validate = await createGuestCss()
@@ -454,9 +447,9 @@ describe("guest utilities", () => {
         code: "INVALID_CLASS",
         message: [
           "Unknown utility:",
-          '  "studio-header": use a supported utility or an arbitrary property such as [studio-header:value]',
-          '  "fake-one": use a supported utility or an arbitrary property such as [fake-one:value]',
-          '  "fake-two": use a supported utility or an arbitrary property such as [fake-two:value]',
+          '  "studio-header": use a supported utility or an arbitrary property in the form [property:value]',
+          '  "fake-one": use a supported utility or an arbitrary property in the form [property:value]',
+          '  "fake-two": use a supported utility or an arbitrary property in the form [property:value]',
           "Forbidden function:",
           '  "p-[env(safe-area-inset-top)]": resource and environment functions are not allowed',
           "Arbitrary variant:",
