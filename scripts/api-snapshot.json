@@ -117,7 +117,7 @@
   "@ts0/ai/preview": {
     "CaptureFn": [
       "type",
-      "type CaptureFn = (element: HTMLElement, options: CaptureOptions) => Promise<{",
+      "type CaptureFn = (element: Element, options: CaptureOptions) => Promise<{",
       "    readonly ok: true;",
       "    readonly image: CapturedImage;",
       "} | PreviewFailure>;"
@@ -262,6 +262,7 @@
       "        readonly matches: readonly QueryMatch[];",
       "    } | PreviewFailure>;",
       "    capture(opts?: {",
+      "        readonly target?: string;",
       "        readonly label?: string;",
       "        readonly dpr?: number;",
       "        readonly format?: \"webp\" | \"jpeg\" | \"png\";",
@@ -331,7 +332,7 @@
     "createSnapdomCapture": [
       "value",
       "declare function createSnapdomCapture(snapdom: Snapdom, options?: SnapdomCaptureOptions): CaptureFn;",
-      "type Snapdom = (element: HTMLElement, options: object) => unknown;"
+      "type Snapdom = (element: Element, options: object) => unknown;"
     ]
   },
   "@ts0/ai/react": {
@@ -856,6 +857,7 @@
       "        readonly matches: readonly QueryMatch[];",
       "    } | PreviewFailure>;",
       "    capture(opts?: {",
+      "        readonly target?: string;",
       "        readonly label?: string;",
       "        readonly dpr?: number;",
       "        readonly format?: \"webp\" | \"jpeg\" | \"png\";",

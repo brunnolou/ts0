@@ -39,7 +39,7 @@ type CaptureOptions = {
 }
 
 type CaptureFn = (
-  element: HTMLElement,
+  element: Element,
   options: CaptureOptions
 ) => Promise<
   { readonly ok: true; readonly image: CapturedImage } | PreviewFailure
@@ -257,7 +257,7 @@ function createSession({
   let disposed = false
   let commands: Command[] = []
   let errors: RenderErrorInfo[] = []
-  // The latest render's styles; an earlier render's never apply.
+  // The latest render and its styled commit; an earlier render never commits.
   let styleRun = 0
   let styled: Promise<unknown> = Promise.resolve()
   const nodes = new Map<string, ValidatedElementNode>()
@@ -300,6 +300,19 @@ function createSession({
     const box = `top: 0; width: ${width}px; height: ${height}px;`
     frame!.style.cssText = `position: fixed; left: -99999px; ${box} border: 0; opacity: 0; pointer-events: none;`
     host!.style.cssText = `position: fixed; left: 0; ${box} overflow: auto; visibility: visible; box-sizing: border-box;`
+  }
+
+  // Lays the host out at its full content height until the returned function
+  // restores its size and scroll position.
+  function unfold(element: HTMLElement) {
+    const { scrollTop, scrollLeft } = element
+    element.style.height = `${Math.max(viewport.height, element.scrollHeight)}px`
+    element.style.overflow = "hidden"
+    return () => {
+      size()
+      element.scrollTop = scrollTop
+      element.scrollLeft = scrollLeft
+    }
   }
 
   // Frames advance in the outer window; off-screen iframes may be throttled.
@@ -380,32 +393,41 @@ function createSession({
     }
   }
 
-  // Runs the styles hook on a rendered tree. A refusal clears the CSS and
-  // reports a render error.
-  function restyle(hook: ViewStyles | undefined, tree?: ValidatedTreeNode) {
+  // Commits a render once the styles hook's CSS for its tree applies, so
+  // components first measure a styled layout. A later render supersedes one
+  // that still waits. A refusal clears the CSS and reports a render error.
+  function commit(
+    node: ReactNode,
+    sync: boolean,
+    hook: ViewStyles | undefined,
+    tree: ValidatedTreeNode | undefined
+  ) {
     const run = ++styleRun
-    if (!hook) {
-      sheet!.replaceSync("")
-      styled = Promise.resolve()
-      return
-    }
-    if (tree === undefined) {
-      return
-    }
-    styled = computeStyles(hook, tree).then((css) => {
-      if (run !== styleRun || !sheet) {
+    const pending =
+      hook === undefined
+        ? ""
+        : tree === undefined
+          ? undefined
+          : computeStyles(hook, tree)
+    styled = Promise.resolve(pending).then((css) => {
+      if (run !== styleRun || !root) {
         return
       }
       if (typeof css === "string") {
-        sheet.replaceSync(css)
-        return
+        sheet!.replaceSync(css)
+      } else if (css !== undefined) {
+        sheet!.replaceSync("")
+        onError({ ...css, category: "catalog" })
       }
-      sheet.replaceSync("")
-      onError({ ...css, category: "catalog" })
+      if (sync) {
+        flushSync(() => root!.render(node))
+      } else {
+        root!.render(node)
+      }
     })
   }
 
-  // Waits for the latest render's styles, or rejects once the signal aborts.
+  // Waits for the latest render's commit, or rejects once the signal aborts.
   function stylesReady(signal: AbortSignal | undefined) {
     return waitFor((done) => {
       void styled.then(done, done)
@@ -413,9 +435,9 @@ function createSession({
     }, signal)
   }
 
-  // Waits for the latest render's styles and a quiet DOM. A render during the
-  // wait, such as an asynchronous action, starts it again within one
-  // SETTLE_MS deadline.
+  // Waits for the latest render's styled commit and a quiet DOM. A render
+  // during the wait, such as an asynchronous action, starts it again within
+  // one SETTLE_MS deadline.
   async function ready(element: HTMLElement, signal: AbortSignal | undefined) {
     const start = performance.now()
     for (
@@ -464,7 +486,6 @@ function createSession({
     } catch (error) {
       onError(formatRenderError(error))
     }
-    restyle(styles, tree)
     // A new state object retries a tree that failed to render.
     const element = createElement(
       PreviewBoundary,
@@ -480,11 +501,7 @@ function createSession({
             onError,
           })
     )
-    if (sync) {
-      flushSync(() => root!.render(element))
-    } else {
-      root!.render(element)
-    }
+    commit(element, sync, styles, tree)
   }
 
   // Drops marks that no longer reach the DOM.
@@ -1176,7 +1193,7 @@ function createSession({
       }
     },
 
-    async capture(opts = {}) {
+    async capture({ target, ...opts } = {}) {
       if (!capture) {
         return failure(
           "CAPTURE_UNAVAILABLE",
@@ -1184,29 +1201,27 @@ function createSession({
         )
       }
       const element = requireHost()
-      const dpr = opts.dpr ?? 1
-      const box = boxOf(element)
-      const width = Math.max(
-        viewport.width,
-        box.width,
-        element.scrollWidth,
-        element.clientWidth
-      )
-      const height = Math.max(
-        viewport.height,
-        box.height,
-        element.scrollHeight,
-        element.clientHeight
-      )
-      const pixels = Math.ceil(width * dpr) * Math.ceil(height * dpr)
-      if (!(pixels <= maxCapturePixels)) {
-        return failure(
-          "CAPTURE_TOO_LARGE",
-          `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels} pixels; the limit is ${maxCapturePixels}. Lower dpr or the viewport.`
-        )
+      let subject: Element = element
+      if (target !== undefined) {
+        const found = resolve(target)
+        if (!found.ok) {
+          return found
+        }
+        subject = found.target
       }
+      const dpr = opts.dpr ?? 1
+      // A capture of the view shows all of its content, not the first screen.
+      const restore = subject === element ? unfold(element) : undefined
       try {
-        return await capture(element, {
+        const { width, height } = boxOf(subject)
+        const pixels = Math.ceil(width * dpr) * Math.ceil(height * dpr)
+        if (!(pixels <= maxCapturePixels)) {
+          return failure(
+            "CAPTURE_TOO_LARGE",
+            `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels} pixels; the limit is ${maxCapturePixels}. Lower dpr, or capture one element with target.`
+          )
+        }
+        return await capture(subject, {
           ...opts,
           dpr,
           format: opts.format ?? "webp",
@@ -1217,6 +1232,8 @@ function createSession({
           "CAPTURE_FAILED",
           error instanceof Error ? error.message : String(error)
         )
+      } finally {
+        restore?.()
       }
     },
 
@@ -1309,7 +1326,7 @@ type SnapdomOutput =
       readonly skippedAssets?: number
     }
 
-type Snapdom = (element: HTMLElement, options: object) => unknown
+type Snapdom = (element: Element, options: object) => unknown
 
 const ENCODERS = {
   webp: ["toWebp", "image/webp"],

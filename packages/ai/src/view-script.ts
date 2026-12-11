@@ -214,7 +214,12 @@ type PreviewSession = {
     | PreviewFailure
   >
 
+  /**
+   * Captures the whole view at its full content height, or with `target`
+   * (an `instanceId` from `query()` or a CSS selector) one element's box.
+   */
   capture(opts?: {
+    readonly target?: string
     readonly label?: string
     readonly dpr?: number
     readonly format?: "webp" | "jpeg" | "png"
@@ -365,6 +370,7 @@ const queryInput = z.strictObject({
   limit: z.number().int().positive().max(200).optional(),
 })
 const captureInput = z.strictObject({
+  target: selector.optional(),
   label: z.string().max(200).optional(),
   dpr: z.number().positive().max(4).optional(),
   format: z.enum(["webp", "jpeg", "png"]).optional(),

@@ -736,13 +736,13 @@ function scriptInstructions(toolName: string, hasPreview: boolean) {
     "auditLayout({ maxIssues? })",
     "interact({ click, text? } | { type, value, clear? } | { scroll, top?, left? } | { key, target? } | { dispatch: action })",
     "query(selector, { limit? })",
-    "capture({ label?, dpr?, format?, quality? })",
+    "capture({ target?, label?, dpr?, format?, quality? })",
   ]
   return [
     `Use ${toolName} to run one bounded script over a draft of the view. Write \`export async function run() { ... }\` or \`export const run = async () => { ... }\`. Import effects with named imports only. Await each effect as its own statement in the task body, \`const r = await effect(...)\`, never inside callbacks, helpers or expressions. There is no try/catch and no Array.push; build arrays with spread. Each effect returns { ok: true, ... } or { ok: false, error: { code, message } }; check r.ok before continuing. Pass multi-line JSX through the snippets input and read it with getSnippet(name).`,
     `Import from "ts0:view": ${viewApi.join(", ")}. Edits change only the draft. diagnostics() reports errors in the draft view; a script error, such as a syntax error or an exhausted budget, fails the whole run instead. commit() checks the draft and stages it. The host publishes the staged draft once, after the script returns successfully; the result's committed field says whether the view changed. Use elementId values from listElements() for successive edits; an editView, writeModule or restore call invalidates them for the edited file.`,
     hasPreview &&
-      `Import from "ts0:preview": ${previewApi.join(", ")}. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. query() returns an instanceId for each match; pass it as the click, type, scroll or key target when a selector matches several elements. Captures return to you as images beside the script result.`,
+      `Import from "ts0:preview": ${previewApi.join(", ")}. Preview effects mount the current draft first whenever it changed; call mount() only to set a viewport or a starting state. query() returns an instanceId for each match; pass it as the click, type, scroll, key or capture target when a selector matches several elements. capture() shows the whole view at its full height; capture({ target }) shows one element. Captures return to you as images beside the script result.`,
   ].filter((line): line is string => typeof line === "string")
 }
 
