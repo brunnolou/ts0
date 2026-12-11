@@ -64,6 +64,7 @@ const catalog = defineCatalog({
       },
     },
     Shift: { props: { frames: prop.number() } },
+    Hidden: { children: true },
     Chart: {},
     Link: { children: true },
     Form: { children: true },
@@ -166,6 +167,31 @@ const components = {
   Form: ({ children }: { children?: ReactNode }) =>
     createElement("form", { action: "https://example.com/" }, children),
   Entry: () => createElement("input", { "data-testid": "entry" }),
+  // Hides its content from sight like an sr-only class. Its content is 120px
+  // wide; jsdom does not measure it.
+  Hidden: ({ children }: { children?: ReactNode }) =>
+    createElement(
+      "span",
+      {
+        style: {
+          ...layout({ w: 1, h: 1 }),
+          overflowX: "hidden",
+          overflowY: "hidden",
+          clip: "rect(0, 0, 0, 0)",
+        },
+        ref: (node: HTMLElement | null) => {
+          if (node) {
+            Object.defineProperties(node, {
+              clientWidth: { configurable: true, value: 1 },
+              clientHeight: { configurable: true, value: 1 },
+              scrollWidth: { configurable: true, value: 120 },
+              scrollHeight: { configurable: true, value: 16 },
+            })
+          }
+        },
+      },
+      children
+    ),
   // Renders 500px wide and narrows to 300px on the given animation frame, the
   // way a chart measures its container. It marks each frame until then.
   Shift: ({ frames }: { frames: number }) => {
@@ -466,6 +492,25 @@ export async function run() {
         ["clipped", "<section> hides 60px x 0px of its content.", 9],
       ],
     })
+  })
+
+  it("never reports the content an sr-only element hides", async () => {
+    const run = setup(
+      `export function View() {
+  return <Box w={320} h={200}>
+    <Hidden><Box w={120} h={16}>Zone temperatures</Box></Hidden>
+  </Box>
+}`,
+      previewAdapter()
+    )
+    const result = await run(`
+import { mount, auditLayout } from "ts0:preview"
+export async function run() {
+  await mount({ viewport: { width: 320, height: 200 } })
+  const a = await auditLayout({})
+  return a.issues
+}`)
+    expect(result).toMatchObject({ ok: true, value: [] })
   })
 
   it("checks overlap only where controls show", async () => {

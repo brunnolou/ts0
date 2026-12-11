@@ -860,11 +860,18 @@ function createSession({
       )
     }
 
-    // clipped: content cut off by an overflow: hidden or clip box.
+    // clipped: content cut off by an overflow: hidden or clip box. The set
+    // also holds sr-only elements, which hide their content on purpose, so
+    // neither they nor their descendants are reported.
     const clipped = new Set<Element>()
     for (const target of shown) {
       if (full()) {
         return { issues, truncated }
+      }
+      const box = boxes.get(target)!
+      if (srOnly(target, box)) {
+        clipped.add(target)
+        continue
       }
       // Each axis is checked only where it hides content. A scrolling axis
       // keeps its content reachable.
@@ -895,7 +902,6 @@ function createSession({
       ) {
         continue
       }
-      const box = boxes.get(target)!
       const clipX = clipOn(chain, "overflowX")
       const clipY = clipOn(chain, "overflowY")
       const cutX =
