@@ -26,27 +26,45 @@ import {
 } from "react"
 import type { FormEvent } from "react"
 import { imageTypes, maxImageFileBytes, prepareChatImage } from "./chat-images"
-import { chatRequest, hostedChatBodyBytes } from "./chat-request"
+import {
+  chatRequest,
+  hostedChatBodyBytes,
+  latestCaptures,
+} from "./chat-request"
 import { selectionLabel, userParts } from "./chat-selection"
 import type { StorySelection } from "./chat-selection"
+import { scriptPreview } from "./script-preview"
 import { errorText, staleStorySource } from "./story"
-import type { Story, StoryError, StoryProposal, StorySnapshot } from "./story"
+import type {
+  Story,
+  StoryError,
+  StoryProposal,
+  StoryResult,
+  StorySnapshot,
+} from "./story"
 import { streamedWrite } from "./story-preview"
 import type { StoryPreview } from "./story-preview"
+import { declinedChange, runViewScript } from "./story-script"
 import {
   executeTool,
+  isChangeTool,
   isWriteTool,
   proposeToolWrite,
-  reportEdit,
+  reportReview,
 } from "./story-tools"
-import type { WriteTool } from "./story-tools"
+import type { ChangeTool } from "./story-tools"
 import { persist } from "./storage"
 
 const api = import.meta.env.DEV ? "/api/chat" : "/api/chat/"
 const storySourceUrl =
   "https://github.com/brunnolou/ts0/tree/main/examples/story"
 
-type WriteReview = { id: string; tool: WriteTool; proposal: StoryProposal }
+// A proposed change that waits for the user. `settle` passes on their answer.
+type WriteReview = {
+  id: string
+  proposal: StoryProposal
+  settle: (result: StoryResult) => void
+}
 
 class ChatLimitError extends Error {
   constructor(readonly daily: boolean) {
@@ -172,7 +190,7 @@ function completeMessages(messages: UIMessage[]) {
   const latestImage = complete.findLastIndex(({ parts }) =>
     parts.some(({ type }) => type === "file")
   )
-  return complete.map((message, index) =>
+  return latestCaptures(complete).map((message, index) =>
     index < latestImage
       ? {
           ...message,
@@ -476,7 +494,7 @@ function Chat({
         if (
           !toolCall.dynamic &&
           !toolCall.providerExecuted &&
-          !isWriteTool(toolCall.toolName)
+          !isChangeTool(toolCall.toolName)
         ) {
           void addToolOutput({
             tool: toolCall.toolName,
@@ -496,7 +514,7 @@ function Chat({
       (part) =>
         !part.providerExecuted &&
         part.state === "input-available" &&
-        isWriteTool(getToolName(part))
+        isChangeTool(getToolName(part))
     )
   const hasWebContext =
     !!pendingWrite &&
@@ -514,20 +532,18 @@ function Chat({
   const readyReview =
     status === "ready" && !staleReview ? pendingReview : undefined
   const settleReview = useCallback(
-    async (resolve: (proposal: StoryProposal) => unknown) => {
+    async (
+      resolve: (proposal: StoryProposal) => StoryResult | Promise<StoryResult>
+    ) => {
       if (!pendingReview || decidedReview.current === pendingReview.id) {
         return
       }
-      const { id, tool, proposal } = pendingReview
+      const { id, proposal, settle } = pendingReview
       decidedReview.current = id
-      await addToolOutput({
-        tool,
-        toolCallId: id,
-        output: await resolve(proposal),
-      })
+      settle(await resolve(proposal))
       setReview((current) => (current?.id === id ? undefined : current))
     },
-    [addToolOutput, pendingReview]
+    [pendingReview]
   )
 
   useEffect(() => {
@@ -541,22 +557,34 @@ function Chat({
     }
     const { toolCallId, input } = pendingWrite
     const tool = getToolName(pendingWrite)
-    if (!isWriteTool(tool) || startedWrites.current.has(toolCallId)) {
+    if (!isChangeTool(tool) || startedWrites.current.has(toolCallId)) {
       return
     }
     startedWrites.current.add(toolCallId)
-    async function settleWrite(name: WriteTool, message: string) {
-      if (hasWebContext) {
+    // With web sources, the user applies or declines each change.
+    const review = hasWebContext
+      ? (proposal: StoryProposal) =>
+          new Promise<StoryResult>((settle) =>
+            setReview({ id: toolCallId, proposal, settle })
+          )
+      : undefined
+    async function settleWrite(name: ChangeTool, message: string) {
+      let output: unknown
+      if (name === "run_view_script") {
+        output = await runViewScript(
+          story,
+          input,
+          message,
+          scriptPreview,
+          review
+        )
+      } else if (review) {
         const proposal = await proposeToolWrite(story, name, input, message)
-        if (proposal.ok) {
-          setReview({ id: toolCallId, tool: name, proposal })
-          return
-        }
-        await addToolOutput({ tool: name, toolCallId, output: proposal })
+        output = proposal.ok ? reportReview(await review(proposal)) : proposal
       } else {
-        const output = await executeTool(story, name, input, message)
-        await addToolOutput({ tool: name, toolCallId, output })
+        output = await executeTool(story, name, input, message)
       }
+      await addToolOutput({ tool: name, toolCallId, output })
     }
     void settleWrite(tool, lastMessage.id)
   }, [
@@ -765,23 +793,14 @@ function Chat({
           <div className="composer-actions">
             <Button
               aria-label="Decline change"
-              onClick={() =>
-                void settleReview(() => ({
-                  declined: true,
-                  error: "The user declined this change. Do not retry it.",
-                }))
-              }
+              onClick={() => void settleReview(() => declinedChange)}
             >
               Decline
             </Button>
             <Button
               aria-label="Apply change"
               className="story-review-apply"
-              onClick={() =>
-                void settleReview(async (proposal) =>
-                  reportEdit(await proposal.apply())
-                )
-              }
+              onClick={() => void settleReview((proposal) => proposal.apply())}
             >
               Apply
             </Button>

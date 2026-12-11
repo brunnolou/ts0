@@ -13,10 +13,10 @@ import {
 import type { LanguageModel, UIMessage } from "ai"
 import {
   defaultModel,
-  storyPrompt,
+  storyAuthor,
   streamStory,
-  tools,
 } from "../server/story-model.ts"
+import type { StoryAuthor } from "../server/story-model.ts"
 import {
   selectionLabel,
   storySelection,
@@ -103,8 +103,12 @@ type ScenarioTrace = {
   diff: ReturnType<typeof sourceDiff>
 }
 type AuthorEvalReport = Awaited<ReturnType<typeof runAuthorEval>>
+// `direct` offers the direct story tools. `script` adds run_view_script, which
+// runs without a preview because Node has no DOM.
+type Toolset = "direct" | "script"
 
 const maxDefaultSteps = 8
+const toolsets: readonly Toolset[] = ["direct", "script"]
 const firstHeadline = "When the city can’t cool down"
 const newHeadline = "After sunset in the city"
 const inlineHeadline = "Heat after dark"
@@ -647,7 +651,8 @@ function summarizeOutput(tool: string, input: unknown, output: unknown) {
         ? readSummary(input, output)
         : tool === "edit_element" ||
             tool === "edit_story" ||
-            tool === "write_story"
+            tool === "write_story" ||
+            tool === "run_view_script"
           ? output
           : { bytes: Buffer.byteLength(JSON.stringify(output) ?? "") },
   }
@@ -657,11 +662,11 @@ async function runStep(
   model: LanguageModel,
   story: Story,
   messages: UIMessage[],
-  instructions: string,
+  author: StoryAuthor,
   step: number
 ): Promise<Step> {
   const started = performance.now()
-  const stream = await streamStory(model, messages, instructions, undefined, {
+  const stream = await streamStory(model, messages, author, undefined, {
     onError: () => {},
   })
   let assistant: UIMessage = {
@@ -761,6 +766,7 @@ function summarizeSteps(steps: Step[], durationMs: number) {
   const editElementCalls = count("edit_element")
   const editStoryCalls = count("edit_story")
   const writeStoryCalls = count("write_story")
+  const viewScriptCalls = count("run_view_script")
   const rejected = calls.filter((call) => !call.ok)
   return {
     totalSteps: steps.length,
@@ -772,12 +778,14 @@ function summarizeSteps(steps: Step[], durationMs: number) {
     editElementCalls,
     editStoryCalls,
     writeStoryCalls,
+    viewScriptCalls,
     otherToolCalls:
       calls.length -
       readStoryCalls -
       editElementCalls -
       editStoryCalls -
-      writeStoryCalls,
+      writeStoryCalls -
+      viewScriptCalls,
     rejectedCalls: rejected.length,
     staleErrors: rejected.filter((call) => call.errorCode === "STALE_SOURCE")
       .length,
@@ -911,11 +919,13 @@ async function runAuthorEval({
   tasks,
   maxSteps = maxDefaultSteps,
   runs = 1,
+  toolset = "direct",
 }: {
   model: LanguageModel
   tasks?: string[]
   maxSteps?: number
   runs?: number
+  toolset?: Toolset
 }) {
   if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) {
     throw new Error("--max-steps must be a positive integer.")
@@ -925,10 +935,13 @@ async function runAuthorEval({
   }
   const selected = selectScenarios(tasks)
   const timestamp = new Date().toISOString()
-  const system = storyPrompt()
+  const author = storyAuthor(
+    toolset === "script" ? { hasPreview: false } : undefined
+  )
+  const system = author.instructions
   const toolSchemas = Object.fromEntries(
     await Promise.all(
-      Object.entries(tools).map(async ([name, tool]) => [
+      Object.entries(author.tools).map(async ([name, tool]) => [
         name,
         {
           description: tool.description,
@@ -955,7 +968,7 @@ async function runAuthorEval({
       const steps: Step[] = []
       let wantsContinuation = false
       for (let step = 1; step <= maxSteps; step++) {
-        steps.push(await runStep(model, story, messages, system, step))
+        steps.push(await runStep(model, story, messages, author, step))
         wantsContinuation = lastAssistantMessageIsCompleteWithToolCalls({
           messages,
         })
@@ -1011,6 +1024,7 @@ async function runAuthorEval({
         ? "low"
         : null,
     timestamp,
+    toolset,
     system,
     tools: toolSchemas,
     runs,
@@ -1022,6 +1036,7 @@ async function runAuthorEval({
         .length,
       totalToolCalls: sum("totalToolCalls"),
       readStoryCalls: sum("readStoryCalls"),
+      viewScriptCalls: sum("viewScriptCalls"),
       inputTokens: sum("inputTokens"),
       outputTokens: sum("outputTokens"),
       reasoningTokens: sum("reasoningTokens"),
@@ -1054,9 +1069,10 @@ function formatTracesMarkdown(report: AuthorEvalReport) {
     `- Model **${report.model}**`,
     `- Reasoning effort **${report.reasoningEffort ?? "provider default"}**`,
     `- Timestamp **${report.timestamp}**`,
+    `- Tools **${report.toolset}**`,
     `- Task pass rate **${rate(totals.taskPassed)}**`,
     `- Efficiency pass rate **${rate(totals.efficiencyPassed)}**`,
-    `- Tool calls **${totals.totalToolCalls}** · read_story **${totals.readStoryCalls}**`,
+    `- Tool calls **${totals.totalToolCalls}** · read_story **${totals.readStoryCalls}** · run_view_script **${totals.viewScriptCalls}**`,
     `- Tokens **${totals.inputTokens + totals.outputTokens}** (${totals.inputTokens} input, ${totals.outputTokens} output, ${totals.reasoningTokens} reasoning within output)`,
     `- Total latency **${totals.durationMs} ms**`,
     "",
@@ -1180,6 +1196,14 @@ async function resolveApiKey(envFile?: string) {
   return parseEnv(file).OPENAI_API_KEY?.trim()
 }
 
+function parseToolset(value: string): Toolset {
+  const toolset = toolsets.find((name) => name === value)
+  if (!toolset) {
+    throw new Error(`--tools must be ${toolsets.join(" or ")}.`)
+  }
+  return toolset
+}
+
 async function runAuthorEvalCli(args: string[]) {
   const { values } = parseArgs({
     args,
@@ -1195,6 +1219,7 @@ async function runAuthorEvalCli(args: string[]) {
       "env-file": { type: "string" },
       runs: { type: "string", default: "1" },
       "max-steps": { type: "string", default: String(maxDefaultSteps) },
+      tools: { type: "string", default: "direct" },
       help: { type: "boolean", short: "h" },
     },
   })
@@ -1209,6 +1234,7 @@ async function runAuthorEvalCli(args: string[]) {
         "  --env-file <path> Load OPENAI_API_KEY when it is absent from the environment",
         `  --max-steps <n>   Maximum model steps per scenario (default ${maxDefaultSteps})`,
         "  --runs <n>        Repeat each selected scenario (default 1)",
+        "  --tools <set>     direct, or script to add run_view_script without a preview (default direct)",
         "  --help            Show help and scenario IDs",
         "",
         ...scenarios.map(({ id }) => `  ${id}`),
@@ -1224,6 +1250,7 @@ async function runAuthorEvalCli(args: string[]) {
   if (!Number.isSafeInteger(runs) || runs < 1) {
     throw new Error("--runs must be a positive integer.")
   }
+  const toolset = parseToolset(values.tools)
   selectScenarios(values.task)
   const apiKey = await resolveApiKey(values["env-file"])
   if (!apiKey) {
@@ -1239,6 +1266,7 @@ async function runAuthorEvalCli(args: string[]) {
       tasks: values.task,
       maxSteps,
       runs,
+      toolset,
     })
     const dir = resolve(values.out)
     await mkdir(dir, { recursive: true })

@@ -108,6 +108,7 @@ keeps the previous preview and displays the diagnostic.
 - `write_story({ source })` replaces the entry source after `read_story({ full: true })`. All three edit tools use the same validation and keep compatible interaction state.
 - `list_datasets` and `describe_dataset(name)` report fields, types, units, row counts, and sample rows.
 - `list_components` generates a usage line per host primitive from the view catalog, with notes on composing them in guest components.
+- `run_view_script({ source, snippets? })` runs one bounded `@ts0/ai` view script over a draft of the story. It can make several dependent edits, then mount the draft in an off-screen frame to audit its layout, interact with it and capture screenshots. The story changes once, when the script calls `commit()` and returns. That commit goes through the same checks and review as a write, and it is stale only when the story changed since the script read it. Only the newest screenshots stay in the chat history.
 
 Rejected writes return the diagnostic to the assistant and keep the last
 accepted source, state and preview. The assistant uses class diagnostics to
@@ -256,6 +257,7 @@ pnpm --filter @ts0/example-story test
 pnpm --filter @ts0/example-story build
 pnpm --filter @ts0/example-story preview
 node examples/story/scripts/browser-smoke.mjs
+pnpm --filter @ts0/example-story eval:author --tools script
 ```
 
 The standalone Vite build serves the story and source view with chat disabled.
@@ -264,5 +266,9 @@ requires the local Vite development server. The browser smoke is also included i
 `pnpm test:browser`. It runs without a key and writes light and dark screenshots
 at desktop and phone widths for Chromium, Firefox, and WebKit into
 `examples/story/output/`.
+
+The author eval calls the OpenAI API. `--tools direct`, the default, offers the
+direct story tools. `--tools script` adds `run_view_script` without a preview,
+because Node has no DOM. The report records the choice.
 
 [ts0 API feedback](./API_FEEDBACK.md)

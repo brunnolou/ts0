@@ -8,6 +8,7 @@ import type {
   TsxChunkSource,
   ValidatedTreeNode,
 } from "@ts0/react"
+import type { ViewRefusal } from "@ts0/ai/view-script"
 import { compileUiSdkView } from "@ts0/ui-sdk"
 import { catalog, components, storyComponents, ui } from "./catalog"
 import { datasets } from "./datasets"
@@ -43,6 +44,10 @@ type StoryResult =
     }
   | StoryFailure
 type StoryModules = Readonly<Record<string, string>>
+type StoryDraftFiles = {
+  readonly source: string
+  readonly modules?: StoryModules
+}
 type StoryFiles = {
   readonly source: string
   readonly moduleSources: StoryModules
@@ -53,10 +58,18 @@ type StoryMatchEdit = {
   replace_all?: boolean
   module?: string
 }
+// A whole draft, such as a view script commits. It is stale only when the
+// story moved past `revision`.
+type StoryFilesChange = {
+  revision: number
+  source: string
+  modules: StoryModules
+}
 type StoryChange =
   | { source: string }
   | StoryMatchEdit
   | { element: ElementEdit; module?: string }
+  | StoryFilesChange
 type StoryFrame = {
   readonly tree: StoryTree
   readonly components: ReactRegistry
@@ -329,6 +342,18 @@ async function createStory(
     )
   }
 
+  // The styles hook of a compiled draft: its CSS, or the rejected classes.
+  async function styles(tree: StoryTree): Promise<string | ViewRefusal> {
+    try {
+      return await validateClasses(tree)
+    } catch (error) {
+      if (error instanceof InvalidClass) {
+        return { code: "INVALID_CLASS", message: error.message }
+      }
+      throw error
+    }
+  }
+
   async function admitStyles(tree: StoryTree) {
     const css = await validateClasses(tree)
     return { css, fonts: collectGuestFonts(tree) }
@@ -485,7 +510,8 @@ async function createStory(
           )
           compiled = nextView
           initialTree = kept ? undefined : next.tree
-          if (edit?.assistant) {
+          // The model saw the result only if it had seen what it replaced.
+          if (edit?.assistant && !stale()) {
             seen = {
               source: next.source,
               moduleSources: next.moduleSources,
@@ -544,10 +570,17 @@ async function createStory(
   }
 
   function prepareAssistant(change: StoryChange, message?: string) {
+    const assistant = { message }
+    if ("revision" in change) {
+      return change.revision === snapshot.revision
+        ? prepare(change.source, Object.freeze({ ...change.modules }), {
+            assistant,
+          })
+        : staleStorySource()
+    }
     if (stale("source" in change)) {
       return staleStorySource()
     }
-    const assistant = { message }
     if ("source" in change) {
       return prepareFile(change.source, undefined, { assistant })
     }
@@ -820,6 +853,9 @@ async function createStory(
 
   return {
     read: () => snapshot,
+    compileView({ source, modules = emptyModules }: StoryDraftFiles) {
+      return { ...compileStory(source, modules), styles }
+    },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => {
@@ -853,7 +889,8 @@ async function createStory(
     editElement(element: ElementEdit, message?: string, module?: string) {
       return applyAssistant({ element, module }, message)
     },
-    propose(change: StoryChange, message: string) {
+    applyAssistant,
+    propose(change: StoryChange, message?: string) {
       return enqueue<StoryProposal | StoryFailure>(async () => {
         const prepared = await prepareAssistant(change, message)
         if (!prepared.ok) {
@@ -889,6 +926,7 @@ type StoryDirectResult =
 
 export {
   createStory,
+  data as storyData,
   emptyStorySource,
   errorText,
   maxHistoryBytes,
