@@ -66,6 +66,7 @@ function preparePreview(root = new URL("../", import.meta.url)) {
       )
     }
   }
+  writeFileSync(new URL("examples/url-app/dist/_redirects", root), "/$ / 200\n")
 }
 
 if (

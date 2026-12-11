@@ -52,5 +52,7 @@ window.addEventListener("message", (event) => {
     empty.hidden = false
   }
 })
-window.addEventListener("hashchange", showPage)
-showPage()
+if (location.pathname === "/$") {
+  window.addEventListener("hashchange", showPage)
+  showPage()
+}

@@ -14,6 +14,7 @@ const server = process.env.URL_APP_TEST_ORIGIN
       preview: { host: "127.0.0.1", port: 0 },
     })
 const origin = process.env.URL_APP_TEST_ORIGIN ?? server.resolvedUrls.local[0]
+const programUrl = new URL("/$", origin).href
 
 const program = `
 export function initialState() { return { draft: "", saved: "" } }
@@ -82,9 +83,15 @@ async function check(engine) {
     const examples = ["Uncompressed", "Gzip"].map((name) =>
       page.getByRole("link", { name, exact: true })
     )
-    const [plain, gzip] = await Promise.all(
-      examples.map((link) => link.getAttribute("href"))
+    const links = await Promise.all(
+      examples.map(
+        async (link) => new URL(await link.getAttribute("href"), origin)
+      )
     )
+    for (const link of links) {
+      assert.equal(link.pathname, "/$")
+    }
+    const [plain, gzip] = links.map((link) => link.hash)
     assert.ok(plain.startsWith("#=") && !plain.startsWith("#=g."))
     assert.ok(gzip.startsWith("#=g."))
     assert.equal(
@@ -93,20 +100,25 @@ async function check(engine) {
     )
     assert.deepEqual(
       await page.locator("#empty small").allTextContents(),
-      [plain, gzip].map(
-        (hash) => `${new URL(hash, "https://ts0.app/").href.length} characters`
+      links.map(
+        (link) =>
+          `${new URL(link.pathname + link.hash, "https://ts0.app").href.length} characters`
       )
     )
+    await page.goto(new URL(plain, origin).href)
+    await empty.waitFor()
+    assert.equal(await page.locator("iframe").count(), 0)
     for (const example of examples) {
       await example.click()
       const greeting = guest.getByRole("heading", { name: "Hello, world!" })
       await expect(greeting).toHaveCSS("font-size", "48px")
+      assert.equal(new URL(page.url()).pathname, "/$")
       await guest.getByRole("button", { name: "Say hello" }).click()
       await guest.getByText("Greetings: 1", { exact: true }).waitFor()
       await page.goBack()
       await empty.waitFor()
     }
-    const link = origin + "#=" + encodeURIComponent(program)
+    const link = programUrl + "#=" + encodeURIComponent(program)
     await page.goto(link)
     const input = guest.getByRole("textbox", { name: "Name" })
     const form = guest.locator("form")
@@ -128,7 +140,7 @@ async function check(engine) {
         (req) => req.method() === "GET" && !req.url().includes("initialState")
       )
     )
-    await page.goto(origin + "#=g.invalid")
+    await page.goto(programUrl + "#=g.invalid")
     await guest
       .getByRole("heading", { name: "This page couldn’t run" })
       .waitFor()
@@ -136,7 +148,7 @@ async function check(engine) {
       source: storyProgram,
       state: { filtered: true },
     })
-    await page.goto(origin + story)
+    await page.goto(programUrl + story)
     const report = guest.getByRole("heading", { name: "Shared report" })
     await report.waitFor()
     await expect(guest.locator("article")).toHaveCSS("padding-top", "24px")
@@ -151,7 +163,7 @@ async function check(engine) {
       "allow-scripts"
     )
     assert(!requests.some((request) => request.url().includes("#=s1.")))
-    await page.goto(origin + "#=s1.invalid")
+    await page.goto(programUrl + "#=s1.invalid")
     await guest
       .getByRole("heading", { name: "This story couldn’t open" })
       .waitFor()

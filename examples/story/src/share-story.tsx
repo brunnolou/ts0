@@ -33,7 +33,7 @@ function ShareStory({ snapshot }: { snapshot: StorySnapshot }) {
     void makeStoryFragment(snapshot).then(
       (fragment) => {
         if (request === generation.current) {
-          setShare({ link: `https://ts0.app/${fragment}` })
+          setShare({ link: `https://ts0.app/$${fragment}` })
         }
       },
       (error: unknown) => {

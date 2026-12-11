@@ -1475,6 +1475,7 @@ async function exerciseShare(page) {
   await link.waitFor()
   const href = new URL(await link.inputValue())
   assert.equal(href.origin, "https://ts0.app")
+  assert.equal(href.pathname, "/$")
   assert.match(href.hash, /^#=s1\.[\w-]+$/)
   assert.equal(
     await share
