@@ -62,6 +62,7 @@ import type {
   ModelOutputLimits,
   ScriptError,
   ViewScriptSchemaOptions,
+  ViewportSize,
 } from "./view-script-schema.js"
 import { viewToolSchemas } from "./view-tool-schemas.js"
 
@@ -91,11 +92,6 @@ type ViewScriptFailure = {
 }
 
 type ViewScriptOutput = ViewScriptSuccess | ViewScriptFailure
-
-type ViewportSize = {
-  readonly width: number
-  readonly height: number
-}
 
 type SourceLocation = {
   readonly module?: string
@@ -272,6 +268,11 @@ type Ts0ViewScriptToolsOptions = CaptureLimits & {
    * Defaults to `preview !== undefined`.
    */
   readonly hasPreview?: boolean
+  /**
+   * The viewports the instructions ask a script to check a change at.
+   * Defaults to one 1280×800 viewport.
+   */
+  readonly viewports?: readonly ViewportSize[]
   readonly toolName?: string
   readonly componentNotes?: readonly string[]
   readonly maxResultBytes?: number
@@ -431,6 +432,7 @@ function createTs0ViewScriptTools({
   document,
   preview,
   hasPreview = preview !== undefined,
+  viewports,
   toolName = "run_view_script",
   componentNotes = [],
   maxResultBytes,
@@ -455,6 +457,7 @@ function createTs0ViewScriptTools({
     module: catalog.module,
     toolName,
     hasPreview,
+    viewports,
     maxResultBytes,
     maxCaptures,
     maxCaptureBytes,
@@ -1436,6 +1439,7 @@ function createTs0ViewAuthoringTools({
       module: options.catalog.module,
       toolName: scriptToolName,
       hasPreview,
+      viewports: options.viewports,
     }).instructions,
   ].join("\n\n")
   return {
