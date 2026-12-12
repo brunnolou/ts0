@@ -24,9 +24,9 @@ The preview and source view work without a key. To enable chat, copy
 Vite. The chat uses `gpt-6-luna` with low reasoning effort by default. Set
 `OPENAI_MODEL` to override it. The API key stays in the server process.
 The default model supports streaming and function calls. The dev chat offers
-`run_view_script` and audits the layout of each saved write. Set
-`VITE_STORY_VIEW_SCRIPT=off` to drop the script tool, or `VITE_STORY_PREVIEW=off`
-to drop the layout audit and the script's preview effects.
+direct story tools and audits the layout of each saved write by default. Set
+`VITE_STORY_VIEW_SCRIPT=on` to add `run_view_script`, or `VITE_STORY_PREVIEW=off`
+to skip the layout audit and the script's preview effects.
 [OpenAI model reference](https://developers.openai.com/api/docs/models/gpt-6-luna)
 
 Use a loopback Vite listener for keyed chat. Binding Vite to all interfaces
@@ -111,7 +111,7 @@ keeps the previous preview and displays the diagnostic.
 - `write_story({ source })` replaces the entry source after `read_story({ full: true })`. All three edit tools use the same validation and keep compatible interaction state.
 - `list_datasets` and `describe_dataset(name)` report fields, types, units, row counts, and sample rows.
 - `list_components` generates a usage line per host primitive from the view catalog, with notes on composing them in guest components.
-- `run_view_script({ source, snippets? })` runs one bounded `@ts0/ai` view script over a draft of the story. Use it for edits that need logic, such as a loop over the source. It can mount the draft in an off-screen frame to audit its layout, interact with it and capture screenshots. The story changes once, when the script calls `commit()` and returns. That commit goes through the same checks and review as a write, and it is stale only when the story changed since the script read it. Only the newest screenshots stay in the chat history.
+- With `VITE_STORY_VIEW_SCRIPT=on`, `run_view_script({ source, snippets? })` runs one bounded `@ts0/ai` view script over a draft of the story. Use it for edits that need logic, such as a loop over the source. It can mount the draft in an off-screen frame to audit its layout, interact with it and capture screenshots. The story changes once, when the script calls `commit()` and returns. That commit goes through the same checks and review as a write, and it is stale only when the story changed since the script read it. Only the newest screenshots stay in the chat history.
 
 Rejected writes return the diagnostic to the assistant and keep the last
 accepted source, state and preview. The assistant uses class diagnostics to

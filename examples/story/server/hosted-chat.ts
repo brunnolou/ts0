@@ -89,7 +89,7 @@ async function hostedChat(request: Request) {
     const result = await streamStory(
       model,
       messages,
-      storyAuthor({ script: true, preview: true }),
+      storyAuthor({ preview: true }),
       request.signal,
       {
         maxOutputTokens: 8192,

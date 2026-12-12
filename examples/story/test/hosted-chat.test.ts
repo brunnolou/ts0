@@ -21,6 +21,10 @@ vi.mock("@vercel/blob", async (importOriginal) => ({
 const now = new Date("2026-12-05T12:00:00Z")
 const day = 20792
 const url = "https://ts0.dev/api/chat"
+const usage = {
+  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 5, text: 5, reasoning: 0 },
+}
 
 function stored(used: number, storedDay = day) {
   const blob = {
@@ -88,10 +92,6 @@ it("rechecks the quota after a concurrent request reserves the last call", async
 })
 
 it("sends the model's tool input error to the UI instead of the reply failure text", async () => {
-  const usage = {
-    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
-    outputTokens: { total: 5, text: 5, reasoning: 0 },
-  }
   const model = new MockLanguageModelV4({
     doStream: [
       {
@@ -135,6 +135,88 @@ it("sends the model's tool input error to the UI instead of the reply failure te
     /"type":"tool-input-error".*Invalid input for tool edit_story/
   )
   expect(text).not.toContain("The assistant couldn't reply")
+})
+
+it("offers audited direct tools and replays screenshots from earlier scripts", async () => {
+  const model = new MockLanguageModelV4({
+    doStream: {
+      stream: simulateReadableStream({
+        chunks: [
+          {
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage,
+          },
+        ],
+      }),
+    },
+  })
+  responses.mockReturnValue(model)
+  vi.mocked(get).mockResolvedValueOnce(stored(0))
+  const pixel =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+  const response = await hostedChat(
+    chatRequest({
+      messages: [
+        message,
+        {
+          id: "2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-run_view_script",
+              toolCallId: "script",
+              state: "output-available",
+              input: { source: "export async function run() {}" },
+              output: {
+                ok: true,
+                committed: true,
+                value: null,
+                budget: { fuelUsed: 1, peakMemory: 1, committedEffects: 1 },
+                captures: [
+                  {
+                    id: "cap_1",
+                    mediaType: "image/png",
+                    data: pixel,
+                    width: 1,
+                    height: 1,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { ...message, id: "3" },
+      ],
+    })
+  )
+  expect(response.status).toBe(200)
+  expect(await response.text()).toContain("data: [DONE]")
+  const call = model.doStreamCalls[0]
+  const names = call.tools?.map(({ name }) => name)
+  expect(names).toContain("edit_story")
+  expect(names).not.toContain("run_view_script")
+  const system = call.prompt.find(({ role }) => role === "system")?.content
+  expect(system).not.toContain("run_view_script")
+  expect(system).toContain(
+    "Every saved edit_element, edit_story or write_story returns layout"
+  )
+  expect(call.prompt.find(({ role }) => role === "tool")?.content).toEqual([
+    expect.objectContaining({
+      type: "tool-result",
+      toolName: "run_view_script",
+      output: {
+        type: "content",
+        value: expect.arrayContaining([
+          expect.objectContaining({
+            type: "file",
+            mediaType: "image/png",
+            data: { type: "data", data: pixel },
+          }),
+        ]),
+      },
+    }),
+  ])
 })
 
 it("starts a new quota when the UTC day changes", async () => {
