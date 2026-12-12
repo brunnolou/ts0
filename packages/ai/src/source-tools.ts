@@ -117,7 +117,7 @@ type EditError = {
 
 /**
  * An edit's error message. An unknown name on a line the edit changed gets a
- * hint to declare it in the same edit.
+ * hint to declare it in the same call's edits.
  */
 function editErrorMessage(
   { code, message, line, module }: EditError,
@@ -127,7 +127,7 @@ function editErrorMessage(
     typeof line === "number" &&
     module === edited &&
     editedLine(before, after, line)
-    ? `${message} Declare it in the same edit as its first use, or declare it first.`
+    ? `${message} Declare it in the same call's edits as its first use, or declare it first.`
     : message
 }
 
@@ -664,6 +664,40 @@ function replaceSourceSpan(
   }
 }
 
+type SourceEdit = {
+  readonly old_string: string
+  readonly new_string: string
+  readonly replace_all?: boolean | undefined
+}
+
+/**
+ * Applies `edits` in order, each to the text the earlier ones left. Fails at
+ * the first edit that does not apply, naming its index.
+ */
+function applySourceEdits(
+  source: string,
+  edits: readonly SourceEdit[],
+  maxSourceLength?: number
+): SpanReplacement {
+  let next = source
+  for (const [index, edit] of edits.entries()) {
+    const applied = replaceSourceSpan(
+      next,
+      edit.old_string,
+      edit.new_string,
+      edit.replace_all,
+      maxSourceLength
+    )
+    if (!applied.ok) {
+      return diagnostic(applied.code, `edits[${index}]: ${applied.message}`)
+    }
+    next = applied.source
+  }
+  return next === source
+    ? diagnostic("EDIT_NOOP", "The edits leave the source unchanged.")
+    : { ok: true, source: next }
+}
+
 /** Why a commit did not save, or undefined once it saved. */
 function commitFailure(result: unknown): ViewRefusal | undefined {
   if (result === true) {
@@ -767,6 +801,7 @@ function readFiles(
 
 export {
   applyElementEdit,
+  applySourceEdits,
   canSetElementText,
   commitFailure,
   componentList,
@@ -782,7 +817,6 @@ export {
   readSnapshot,
   readSourceSlice,
   rejectedWrite,
-  replaceSourceSpan,
   sourceLines,
   toolFailure,
 }
@@ -791,6 +825,7 @@ export type {
   ElementEdit,
   FileEdit,
   SourceDiagnostic,
+  SourceEdit,
   ViewCommitResult,
   ViewDocument,
   ViewRefusal,

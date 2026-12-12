@@ -104,7 +104,7 @@ keeps the previous preview and displays the diagnostic.
 
 - `read_story({})` returns the entry's top-level declaration outline, available module names, and the render budget. Pass `full: true` to read the full numbered entry source and shared modules. Pass `declaration` or `offset` and `limit` for a focused read. Pass `module` to read a shared file by its specifier.
 - `edit_element({ line, column?, expected_tag, module?, action, ... })` edits a JSX element at its opening tag. It can set or remove a literal prop, replace a single literal text child, rename a tag, replace the element with JSX, or remove it. Supply the current tag name and include the column when several elements start on the same line. The result gives the file’s line count change and the updated element’s line range when it remains in the source.
-- `edit_story({ old_string, new_string, replace_all?, module? })` replaces one exact match by default, or every match when `replace_all` is true. Copy source without the line-number prefixes.
+- `edit_story({ edits: [{ old_string, new_string, replace_all? }], module? })` applies 1 to 20 exact replacements in order and saves them together or not at all. Each replaces one exact match by default, or every match when `replace_all` is true. Copy source without the line-number prefixes.
 - `write_story({ source })` replaces the entry source after `read_story({ full: true })`. All three edit tools use the same validation and keep compatible interaction state.
 - `list_datasets` and `describe_dataset(name)` report fields, types, units, row counts, and sample rows.
 - `list_components` generates a usage line per host primitive from the view catalog, with notes on composing them in guest components.

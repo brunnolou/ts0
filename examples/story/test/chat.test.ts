@@ -30,8 +30,12 @@ it("streams a model tool call, edits the browser story, and sends the result bac
               toolCallId: "edit-1",
               toolName: "edit_story",
               input: JSON.stringify({
-                old_string: "When the city can’t cool down",
-                new_string: "After the sun goes down",
+                edits: [
+                  {
+                    old_string: "When the city can’t cool down",
+                    new_string: "After the sun goes down",
+                  },
+                ],
               }),
             },
             {

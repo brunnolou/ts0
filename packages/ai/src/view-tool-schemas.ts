@@ -4,6 +4,9 @@ import { z } from "zod"
 const sourceText = z.string().max(100_000)
 const sourceLine = z.number().int().positive()
 const moduleSpecifier = z.string().optional()
+// Enough for a declaration, its uses and a few text spans in one call; a
+// larger change is a rewrite.
+const maxEdits = 20
 const viewToolSchemas = {
   read_view: {
     description:
@@ -41,11 +44,18 @@ const viewToolSchemas = {
   },
   edit_view: {
     description:
-      "Replace an exact span in the entry view source or a shared guest module. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
+      "Replace exact spans in the entry view source or a shared guest module. Edits apply in order, each to the text the earlier ones left, and save together or not at all, so declare a component and use it in one call. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
     inputSchema: z.strictObject({
-      old_string: sourceText.min(1),
-      new_string: sourceText,
-      replace_all: z.boolean().optional(),
+      edits: z
+        .array(
+          z.strictObject({
+            old_string: sourceText.min(1),
+            new_string: sourceText,
+            replace_all: z.boolean().optional(),
+          })
+        )
+        .min(1)
+        .max(maxEdits),
       module: moduleSpecifier,
     }),
   },
@@ -90,7 +100,13 @@ function inputIssues(schema: z.ZodType, input: unknown, error: z.ZodError) {
   const shape = schema instanceof z.ZodObject ? schema.shape : undefined
   const given = typeof input === "object" && input !== null ? input : {}
   const parts = error.issues.flatMap((issue) => {
-    const path = issue.path.join(".")
+    const path = issue.path
+      .map((key, index) =>
+        typeof key === "number"
+          ? `[${key}]`
+          : `${index ? "." : ""}${String(key)}`
+      )
+      .join("")
     if (issue.code === "unrecognized_keys") {
       return [`unknown keys${path && ` at ${path}`} ${issue.keys.join(", ")}`]
     }

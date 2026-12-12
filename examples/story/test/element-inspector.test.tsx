@@ -566,7 +566,10 @@ describe("Story Studio element inspection", () => {
     const story = await createModularStory()
     const leaf = trace(story, "h2").targets[2]
     await apply(story, leaf, () => renameElement(leaf.element, "h1"))
-    const args = { module: "lib:heading", old_string: "<h1", new_string: "<h1" }
+    const args = {
+      module: "lib:heading",
+      edits: [{ old_string: "<h1", new_string: "<h1" }],
+    }
     expect(await executeTool(story, "edit_story", args)).toMatchObject({
       error: { code: "STALE_SOURCE" },
     })
@@ -575,8 +578,7 @@ describe("Story Studio element inspection", () => {
     })
     const edited = {
       ...args,
-      old_string: "{title}</h1>",
-      new_string: "Shared copy</h1>",
+      edits: [{ old_string: "{title}</h1>", new_string: "Shared copy</h1>" }],
     }
     expect(await executeTool(story, "edit_story", edited)).toMatchObject({
       ok: true,

@@ -22,6 +22,7 @@ import type { Ts0ViewToolsOptions } from "./react.js"
 import { entryExport, runError, runFailure, runResult } from "./run-tool.js"
 import {
   applyElementEdit,
+  applySourceEdits,
   commitFailure,
   componentList,
   computeStyles,
@@ -29,7 +30,6 @@ import {
   parseElementEdit,
   readFiles,
   readSnapshot,
-  replaceSourceSpan,
   sourceLines,
   toolFailure as failure,
 } from "./source-tools.js"
@@ -899,18 +899,12 @@ function createTs0ViewScriptTools({
         if (!request.ok) {
           return request
         }
-        const { module, old_string, new_string, replace_all } = request.data
+        const { module, edits } = request.data
         const text = file(module)
         if (text === undefined) {
           return unknownModule()
         }
-        const match = replaceSourceSpan(
-          text,
-          old_string,
-          new_string,
-          replace_all,
-          limits?.maxSourceLength
-        )
+        const match = applySourceEdits(text, edits, limits?.maxSourceLength)
         if (!match.ok) {
           return failure(match.code, match.message)
         }
@@ -1466,7 +1460,7 @@ function createTs0ViewAuthoringTools({
   }
 
   const instructions = [
-    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for one change to code that already exists. Use ${scriptToolName} when a change adds a declaration and uses it, such as a new component and its first usage, so both land in one commit; when it touches several elements; or when its edits depend on each other.${hasPreview ? ` Every saved write, direct or scripted, returns its layout audit, so a layout change needs no script.` : ""}`,
+    `Use ${name("write_view")} to generate a whole view or rewrite it, and ${name("edit_element")} or ${name("edit_view")} for changes to code that already exists; one ${name("edit_view")} call saves all its edits together, such as a new component and its first use. Use ${scriptToolName} only when the edits need logic, such as a loop or a condition over the source${hasPreview ? ", or a check in the live preview before they are saved" : ""}.${hasPreview ? ` Every saved write, direct or scripted, returns its layout audit, so a layout change needs no script.` : ""}`,
     direct.instructions,
     viewScriptSchema({
       module: options.catalog.module,

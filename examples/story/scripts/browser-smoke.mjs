@@ -884,8 +884,12 @@ async function exerciseChat(page) {
           toolCallId: "invalid-edit",
           toolName: "edit_story",
           input: {
-            old_string: 'className="max-w-[740px]',
-            new_string: 'className="space-y-5 max-w-[740px]',
+            edits: [
+              {
+                old_string: 'className="max-w-[740px]',
+                new_string: 'className="space-y-5 max-w-[740px]',
+              },
+            ],
           },
         })
       window.finishChat = () => {
@@ -1110,8 +1114,12 @@ async function exerciseStaleReview(page) {
       switch (request) {
         case 1:
           tool("retitle", "edit_story", {
-            old_string: "When the city can’t cool down",
-            new_string: "Cooling the city",
+            edits: [
+              {
+                old_string: "When the city can’t cool down",
+                new_string: "Cooling the city",
+              },
+            ],
           })
           break
         case 3:
@@ -1123,8 +1131,12 @@ async function exerciseStaleReview(page) {
               title: "Example source",
             })
             tool("old-proposal", "edit_story", {
-              old_string: "Average hot nights per district",
-              new_string: "Outdated proposal",
+              edits: [
+                {
+                  old_string: "Average hot nights per district",
+                  new_string: "Outdated proposal",
+                },
+              ],
             })
             send({ type: "finish-step" })
             finish()

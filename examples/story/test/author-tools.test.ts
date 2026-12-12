@@ -536,7 +536,9 @@ describe("edit_story", () => {
       old_string: "  return <section>\n",
       new_string: "  return <section>\n    <HeroLetters />\n",
     }
-    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [insert] })
+    ).toMatchObject({
       ok: false,
       error: {
         code: "UNKNOWN_IDENTIFIER",
@@ -548,19 +550,25 @@ describe("edit_story", () => {
     // Nothing renders the new component yet, so its props are not validated.
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "export function View() {",
-        new_string: [
-          "function HeroLetters() {",
-          '  return <svg viewBox="0 0 10 10" role="img" aria-label="Hero">',
-          "    <text x={0} y={9} fontWeight={900}>H</text>",
-          "  </svg>",
-          "}",
-          "",
-          "export function View() {",
-        ].join("\n"),
+        edits: [
+          {
+            old_string: "export function View() {",
+            new_string: [
+              "function HeroLetters() {",
+              '  return <svg viewBox="0 0 10 10" role="img" aria-label="Hero">',
+              "    <text x={0} y={9} fontWeight={900}>H</text>",
+              "  </svg>",
+              "}",
+              "",
+              "export function View() {",
+            ].join("\n"),
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
-    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [insert] })
+    ).toMatchObject({
       ok: false,
       error: {
         code: "INVALID_PROP",
@@ -573,11 +581,17 @@ describe("edit_story", () => {
     expect(story.read().source).not.toContain("<HeroLetters />")
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "fontWeight={900}",
-        new_string: 'fontWeight="900"',
+        edits: [
+          {
+            old_string: "fontWeight={900}",
+            new_string: 'fontWeight="900"',
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
-    expect(await executeTool(story, "edit_story", insert)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [insert] })
+    ).toMatchObject({
       ok: true,
     })
     expect(story.read().source).toContain("<HeroLetters />")
@@ -588,7 +602,9 @@ describe("edit_story", () => {
   it("replaces every exact occurrence only when requested", async () => {
     const story = await createStory(source)
     const edit = { old_string: "Hello", new_string: "$& goodbye" }
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [edit] })
+    ).toMatchObject({
       error: {
         code: "EDIT_MATCH",
         message: expect.stringContaining(
@@ -598,19 +614,25 @@ describe("edit_story", () => {
     })
     expect(
       await executeTool(story, "edit_story", {
-        ...edit,
-        new_string: edit.old_string,
-        replace_all: true,
+        edits: [
+          {
+            ...edit,
+            new_string: edit.old_string,
+            replace_all: true,
+          },
+        ],
       })
     ).toMatchObject({
       error: {
         code: "EDIT_MATCH",
-        message: "old_string is identical to new_string.",
+        message: "edits[0]: old_string is identical to new_string.",
       },
     })
     expect(story.read().source).toBe(source)
     expect(
-      await executeTool(story, "edit_story", { ...edit, replace_all: true })
+      await executeTool(story, "edit_story", {
+        edits: [{ ...edit, replace_all: true }],
+      })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(source.split("Hello").join("$& goodbye"))
   })
@@ -618,17 +640,22 @@ describe("edit_story", () => {
     const story = await modularStory()
     const edit = { old_string: "Caption", new_string: "Shared copy" }
     expect(
-      await executeTool(story, "edit_story", { ...edit, module: "missing" })
+      await executeTool(story, "edit_story", {
+        edits: [edit],
+        module: "missing",
+      })
     ).toMatchObject(failure("MODULE_NOT_FOUND"))
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [edit] })
+    ).toMatchObject({
       error: {
         code: "EDIT_MATCH",
         message:
-          "old_string was not found. Reread the code you are editing and copy old_string exactly.",
+          "edits[0]: old_string was not found. Reread the code you are editing and copy old_string exactly.",
       },
     })
     expect(
-      await executeTool(story, "edit_story", { ...edit, module })
+      await executeTool(story, "edit_story", { edits: [edit], module })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(entry)
     expect(story.read().moduleSources[module]).toContain(
@@ -665,9 +692,13 @@ describe("edit_story", () => {
         .join("\n")
       expect(
         await executeTool(story, "edit_story", {
-          old_string: snippet,
-          new_string:
-            '      <p className="p-4">Updated</p>\n      <p className="p-4">Second</p>',
+          edits: [
+            {
+              old_string: snippet,
+              new_string:
+                '      <p className="p-4">Updated</p>\n      <p className="p-4">Second</p>',
+            },
+          ],
         })
       ).toMatchObject({ ok: true })
       expect(story.read().source).toBe(
@@ -697,11 +728,13 @@ describe("edit_story", () => {
       old_string: "      <p>\n        Hello\n      </p>",
       new_string: "      <p>\n        Hi\n      </p>",
     }
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject(
-      failure("EDIT_MATCH")
-    )
     expect(
-      await executeTool(story, "edit_story", { ...edit, replace_all: true })
+      await executeTool(story, "edit_story", { edits: [edit] })
+    ).toMatchObject(failure("EDIT_MATCH"))
+    expect(
+      await executeTool(story, "edit_story", {
+        edits: [{ ...edit, replace_all: true }],
+      })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(original.replaceAll("Hello", "Hi"))
   })
@@ -715,12 +748,16 @@ describe("edit_story", () => {
       old_string: lfBlock,
       new_string: "      <p>\n        Hi\n      </p>",
     }
-    expect(await executeTool(story, "edit_story", edit)).toMatchObject({
+    expect(
+      await executeTool(story, "edit_story", { edits: [edit] })
+    ).toMatchObject({
       ok: false,
       error: { code: "EDIT_MATCH", message: /matched multiple times/ },
     })
     expect(
-      await executeTool(story, "edit_story", { ...edit, replace_all: true })
+      await executeTool(story, "edit_story", {
+        edits: [{ ...edit, replace_all: true }],
+      })
     ).toMatchObject({ ok: true })
     expect(story.read().source).toBe(original.replaceAll("Hello", "Hi"))
   })
@@ -770,8 +807,12 @@ describe("freshness after targeted context", () => {
     select()
     expect(
       await executeTool(story, "edit_story", {
-        old_string: ">Hi</p>",
-        new_string: ">Hello again</p>",
+        edits: [
+          {
+            old_string: ">Hi</p>",
+            new_string: ">Hello again</p>",
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     const replacement = {

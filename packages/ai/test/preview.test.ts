@@ -1200,9 +1200,9 @@ import { mount, auditLayout, query } from "ts0:preview"
 export async function run() {
   const m = await mount({ viewport: { width: 320, height: 200 } })
   const before = await auditLayout({})
-  const e = await editView({ old_string: "w={320}", new_string: "w={500}" })
+  const e = await editView({ edits: [{ old_string: "w={320}", new_string: "w={500}" }] })
   const after = await auditLayout({})
-  const t = await editView({ old_string: "Hi", new_string: "Hello" })
+  const t = await editView({ edits: [{ old_string: "Hi", new_string: "Hello" }] })
   const q = await query(":scope > div")
   return [before.issues.length, after.issues.map((i) => i.kind), q.matches[0].text]
 }`)
