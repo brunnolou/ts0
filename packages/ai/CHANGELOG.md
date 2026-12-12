@@ -1,5 +1,31 @@
 # @ts0/ai
 
+## 0.3.0-beta.4
+
+### Patch Changes
+
+- dc98392: A view script that reads `snippets` where it is unbound now learns that the
+  host passes them as the exported task's first argument, and that helpers
+  must receive them from the task.
+- c7f2ae1: Let a custom guest reference define how catalog names enter scope. View tool
+  instructions now distinguish focused reads from the full read needed for a rewrite.
+  When an edit replaces a span with itself, the diagnostic lists every unchanged
+  edit in the batch.
+- Updated dependencies [81afac4]
+- Updated dependencies [dc08c57]
+- Updated dependencies [1ae5416]
+- Updated dependencies [dac6aae]
+- Updated dependencies [b134969]
+- Updated dependencies [4ffe863]
+- Updated dependencies [186a548]
+- Updated dependencies [4470448]
+- Updated dependencies [be2990b]
+- Updated dependencies [acd7230]
+- Updated dependencies [f0a94d9]
+- Updated dependencies [fa74f6c]
+  - @ts0/core@0.3.0-beta.4
+  - @ts0/react@0.3.0-beta.4
+
 ## 0.3.0-beta.3
 
 ### Patch Changes
