@@ -65,8 +65,12 @@ async function handler(request: NextApiRequest, response: NextApiResponse) {
     tools,
     stopWhen: isStepCount(MAX_STEPS),
     abortSignal: abort.signal,
+    onError: () => {
+      console.warn("PR review model request failed.")
+    },
   })
   await result.pipeUIMessageStreamToResponse(response, {
+    redactToolErrors: false,
     onError: () =>
       "The model request failed. Check OPENAI_API_KEY and OPENAI_MODEL.",
   })
