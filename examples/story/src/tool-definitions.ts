@@ -1,6 +1,7 @@
 import {
-  getStaticToolName,
+  getToolName,
   isStaticToolUIPart,
+  isToolUIPart,
   safeValidateUIMessages,
 } from "ai"
 import type { ToolSet, UIMessage } from "ai"
@@ -162,15 +163,17 @@ async function validateConversation(raw: unknown): Promise<UIMessage[] | null> {
               part.type === "reasoning" ||
               part.type === "step-start" ||
               part.type === "source-url" ||
-              (isStaticToolUIPart(part) &&
+              (isToolUIPart(part) &&
+                // safeValidateUIMessages turns an errored call whose input
+                // fails the tool's schema into a dynamic-tool part, so a
+                // dynamic-tool part is admitted only in output-error.
+                (isStaticToolUIPart(part)
+                  ? part.state === "output-available" ||
+                    part.state === "output-error"
+                  : part.state === "output-error") &&
                 (part.providerExecuted
-                  ? getStaticToolName(part) === "web_search"
-                  : Object.hasOwn(
-                      authorToolDefinitions,
-                      getStaticToolName(part)
-                    )) &&
-                (part.state === "output-available" ||
-                  part.state === "output-error"))
+                  ? getToolName(part) === "web_search"
+                  : Object.hasOwn(authorToolDefinitions, getToolName(part))))
           )
     )
   if (!valid) {

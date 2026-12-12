@@ -246,6 +246,60 @@ it("sends the model's tool input error to the UI instead of the request failure 
   expect(reply.text).not.toContain("The model request failed")
 })
 
+it("answers a turn after an errored tool call with an invalid input", async () => {
+  const model = new MockLanguageModelV4({
+    doStream: {
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          { type: "text-start", id: "reply" },
+          { type: "text-delta", id: "reply", delta: "Retrying." },
+          { type: "text-end", id: "reply" },
+          {
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage,
+          },
+        ],
+      }),
+    },
+  })
+  const route = await serve(model)
+  const response = await fetch(route.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messages: [
+        { id: "ask", role: "user", parts: [{ type: "text", text: "Edit." }] },
+        {
+          id: "reply",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-edit_story",
+              toolCallId: "edit",
+              state: "output-error",
+              input: { old_string: "a", new_string: "b" },
+              errorText: "Invalid input for tool edit_story.",
+            },
+          ],
+        },
+        {
+          id: "again",
+          role: "user",
+          parts: [{ type: "text", text: "Retry." }],
+        },
+      ],
+    }),
+  })
+  expect(response.status).toBe(200)
+  expect(await response.text()).toContain("Retrying.")
+  expect(model.doStreamCalls).toHaveLength(1)
+  expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain(
+    "Invalid input for tool edit_story."
+  )
+})
+
 it("aborts a pending model startup when the client disconnects", async () => {
   const started = deferred<AbortSignal>()
   const providerAborted = deferred<void>()
