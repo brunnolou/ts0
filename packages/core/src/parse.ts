@@ -13,6 +13,7 @@ import type {
   ParsedConst,
   ParsedExportAlias,
   ParsedExpr,
+  ParsedExprNode,
   ParsedFn,
   ParsedImport,
   ParsedImportSpecifier,
@@ -22,7 +23,6 @@ import type {
   ParsedParamProp,
   ParsedStmt,
   ParsedSwitchCase,
-  ScanResult,
   Token,
   TokenKind,
   UnaryOp,
@@ -30,7 +30,7 @@ import type {
 
 // Bounded recursive-descent parser for the ts0 subset.
 //
-// - Zero backtracking: arrow heads are detected in O(1) through `matchParen`,
+// - Zero backtracking: arrow heads are detected in O(1) through `Token.close`,
 //   and TypeScript types are skipped by an iterative extent scanner that
 //   emits no AST nodes.
 // - Recursion is guarded by `MAX_AST_DEPTH`; left-deep binary trees and flat
@@ -175,22 +175,32 @@ const TYPE_ARG_TOKENS: ReadonlySet<TokenKind> = new Set([
 
 const TYPE_ARG_LOOKAHEAD = 64
 
-const PREC_COALESCE = 1
-const PREC_OR = 2
-const PREC_AND = 3
-const PREC_EQUALITY = 6
 const PREC_RELATIONAL = 7
-const PREC_ADDITIVE = 9
-const PREC_MULTIPLICATIVE = 10
-const PREC_EXPONENT = 11
+const PRECEDENCE = {
+  "??": 1,
+  "||": 2,
+  "&&": 3,
+  "===": 6,
+  "!==": 6,
+  "==": 6,
+  "!=": 6,
+  "<": PREC_RELATIONAL,
+  ">": PREC_RELATIONAL,
+  "<=": PREC_RELATIONAL,
+  ">=": PREC_RELATIONAL,
+  "+": 9,
+  "-": 9,
+  "*": 10,
+  "/": 10,
+  "%": 10,
+  "**": 11,
+} satisfies Record<BinaryOp | LogicalOp, number>
 
-type BinaryInfo = {
+type PendingOp = {
   readonly op: BinaryOp | LogicalOp
-  readonly prec: number
-  readonly logical: boolean
+  readonly left: ParsedExpr
+  readonly offset: number
 }
-
-type PendingOp = BinaryInfo & { readonly offset: number }
 
 type TypeFrame = {
   readonly angle: boolean
@@ -219,12 +229,7 @@ type CollectElement = (
 ) => ElementObserver
 
 class Parser {
-  private readonly src: string
-  private readonly toks: readonly Token[]
-  private readonly match: Int32Array
-  private readonly limits: ResolvedLimits
   private readonly eofTok: Token
-  private readonly depthOf = new WeakMap<object, number>()
   protected pos = 0
   private depth = 0
   private nodes = 0
@@ -237,22 +242,14 @@ class Parser {
   private readonly exportAliases: ParsedExportAlias[] = []
 
   constructor(
-    source: string,
-    scanned: ScanResult,
-    limits: ResolvedLimits,
+    private readonly src: string,
+    private readonly toks: readonly Token[],
+    private readonly limits: ResolvedLimits,
     private readonly jsx: boolean,
     private readonly collectElement?: CollectElement
   ) {
-    this.src = source
-    this.toks = scanned.tokens
-    this.match = scanned.matchParen
-    this.limits = limits
-    const last = scanned.tokens[scanned.tokens.length - 1]
-    if (
-      last === undefined ||
-      last.kind !== "eof" ||
-      scanned.matchParen.length !== scanned.tokens.length
-    ) {
+    const last = toks.at(-1)
+    if (last?.kind !== "eof") {
       throw makeError("INTERNAL_ERROR", "Malformed scan result.")
     }
     this.eofTok = last
@@ -325,8 +322,8 @@ class Parser {
 
   /** Index of the `)` matching the `(` at `index`. */
   protected closeOf(index: number): number {
-    const close = this.match[index] ?? -1
-    if (close < 0) {
+    const close = this.at(index).close
+    if (close === undefined) {
       this.fail("SYNTAX_ERROR", 'Unmatched "(".', this.at(index))
     }
     return close
@@ -357,15 +354,8 @@ class Parser {
     }
   }
 
-  protected d(e: ParsedExpr | undefined): number {
-    if (e === undefined) {
-      return 0
-    }
-    return this.depthOf.get(e) ?? 1
-  }
-
   /** Registers an expression node with depth `1 + childDepth`. */
-  protected expr<T extends ParsedExpr>(node: T, childDepth: number): T {
+  protected expr(node: ParsedExprNode, childDepth: number): ParsedExpr {
     this.count()
     const depth = childDepth + 1
     if (depth > MAX_AST_DEPTH) {
@@ -376,8 +366,7 @@ class Parser {
         node.offset
       )
     }
-    this.depthOf.set(node, depth)
-    return node
+    return Object.assign(node, { depth })
   }
 
   private withColonCtx<T>(value: number, fn: () => T): T {
@@ -1761,10 +1750,7 @@ class Parser {
         offset: tok.start,
       }
     }
-    const left = this.expr<ParsedExpr>(
-      { kind: "ident", name, offset: target.start },
-      0
-    )
+    const left = this.expr({ kind: "ident", name, offset: target.start }, 0)
     let value: ParsedExpr
     if (op.kind === "op=") {
       const right = this.parseAssign()
@@ -1779,18 +1765,15 @@ class Parser {
               right,
               offset: op.start,
             },
-        Math.max(this.d(left), this.d(right))
+        Math.max(left.depth, right.depth)
       )
     } else {
       // Like JS, `++` and `--` convert to a number before adding.
-      const number = this.expr<ParsedExpr>(
+      const number = this.expr(
         { kind: "unary", op: "+", arg: left, offset: op.start },
         1
       )
-      const one = this.expr<ParsedExpr>(
-        { kind: "lit", value: 1, offset: op.start },
-        0
-      )
+      const one = this.expr({ kind: "lit", value: 1, offset: op.start }, 0)
       value = this.expr(
         {
           kind: "binary",
@@ -2135,7 +2118,7 @@ class Parser {
     const body = this.parseAssign()
     return this.expr(
       { kind: "arrow", params, body, offset: startTok.start },
-      this.d(body)
+      body.depth
     )
   }
 
@@ -2186,23 +2169,14 @@ class Parser {
     const otherwise = this.parseAssign()
     return this.expr(
       { kind: "cond", test, then, else: otherwise, offset: q.start },
-      Math.max(this.d(test), this.d(then), this.d(otherwise))
+      Math.max(test.depth, then.depth, otherwise.depth)
     )
   }
 
-  private binaryInfo(tok: Token): BinaryInfo | null {
+  private isBinaryOperator(
+    tok: Token
+  ): tok is Token & { kind: BinaryOp | LogicalOp } {
     switch (tok.kind) {
-      case "??":
-        return { op: "??", prec: PREC_COALESCE, logical: true }
-      case "||":
-        return { op: "||", prec: PREC_OR, logical: true }
-      case "&&":
-        return { op: "&&", prec: PREC_AND, logical: true }
-      case "===":
-      case "!==":
-      case "==":
-      case "!=":
-        return { op: tok.kind, prec: PREC_EQUALITY, logical: false }
       case "<": {
         const prev = this.at(this.pos - 1)
         if (
@@ -2217,7 +2191,7 @@ class Parser {
             tok
           )
         }
-        return { op: "<", prec: PREC_RELATIONAL, logical: false }
+        break
       }
       case ">": {
         const next = this.peek(1)
@@ -2231,20 +2205,8 @@ class Parser {
             tok
           )
         }
-        return { op: ">", prec: PREC_RELATIONAL, logical: false }
+        break
       }
-      case "<=":
-      case ">=":
-        return { op: tok.kind, prec: PREC_RELATIONAL, logical: false }
-      case "+":
-      case "-":
-        return { op: tok.kind, prec: PREC_ADDITIVE, logical: false }
-      case "*":
-      case "/":
-      case "%":
-        return { op: tok.kind, prec: PREC_MULTIPLICATIVE, logical: false }
-      case "**":
-        return { op: "**", prec: PREC_EXPONENT, logical: false }
       case "op=":
         return this.fail(
           "DISALLOWED_SYNTAX",
@@ -2268,40 +2230,31 @@ class Parser {
             tok
           )
         }
-        return null
-      default:
-        return null
+        return false
     }
+    return Object.hasOwn(PRECEDENCE, tok.kind)
   }
 
-  /** Iterative precedence climbing (shunting-yard) producing left-deep trees. */
+  /** Each pending operator holds its left operand. The current value is its right. */
   private parseBinary(): ParsedExpr {
-    const operands: ParsedExpr[] = [this.parseUnary()]
+    let value = this.parseUnary()
     const ops: PendingOp[] = []
     let sawCoalesce = false
     let sawAndOr = false
     const reduce = (minPrec: number): void => {
-      while (ops.length > 0 && ops[ops.length - 1]!.prec >= minPrec) {
-        const op = ops.pop()!
-        const right = operands.pop()!
-        const left = operands.pop()!
-        const depth = Math.max(this.d(left), this.d(right))
-        const node: ParsedExpr = op.logical
-          ? {
-              kind: "logical",
-              op: op.op as LogicalOp,
-              left,
-              right,
-              offset: op.offset,
-            }
-          : {
-              kind: "binary",
-              op: op.op as BinaryOp,
-              left,
-              right,
-              offset: op.offset,
-            }
-        operands.push(this.expr(node, depth))
+      while (ops.length > 0) {
+        const { op, left, offset } = ops[ops.length - 1]!
+        if (PRECEDENCE[op] < minPrec) {
+          break
+        }
+        ops.pop()
+        const right = value
+        value = this.expr(
+          op === "??" || op === "||" || op === "&&"
+            ? { kind: "logical", op, left, right, offset }
+            : { kind: "binary", op, left, right, offset },
+          Math.max(left.depth, right.depth)
+        )
       }
     }
     for (;;) {
@@ -2319,13 +2272,13 @@ class Parser {
         }
         continue
       }
-      const info = this.binaryInfo(tok)
-      if (info === null) {
+      if (!this.isBinaryOperator(tok)) {
         break
       }
-      if (info.op === "??") {
+      const op = tok.kind
+      if (op === "??") {
         sawCoalesce = true
-      } else if (info.op === "||" || info.op === "&&") {
+      } else if (op === "||" || op === "&&") {
         sawAndOr = true
       }
       if (sawCoalesce && sawAndOr) {
@@ -2336,13 +2289,14 @@ class Parser {
         )
       }
       // `**` is right-associative, so an earlier `**` stays on the stack.
-      reduce(info.op === "**" ? info.prec + 1 : info.prec)
-      ops.push({ ...info, offset: tok.start })
+      const prec = PRECEDENCE[op]
+      reduce(op === "**" ? prec + 1 : prec)
+      ops.push({ op, left: value, offset: tok.start })
       this.pos += 1
-      operands.push(this.parseUnary())
+      value = this.parseUnary()
     }
     reduce(0)
-    return operands[0]!
+    return value
   }
 
   private parseUnary(): ParsedExpr {
@@ -2388,7 +2342,7 @@ class Parser {
       const p = prefix[i]!
       value = this.expr(
         { kind: "unary", op: p.op, arg: value, offset: p.offset },
-        this.d(value)
+        value.depth
       )
     }
     return value
@@ -2428,7 +2382,7 @@ class Parser {
           this.pos += 1
           const arg = this.parseAssign()
           args.push(
-            this.expr({ kind: "spread", arg, offset: tok.start }, this.d(arg))
+            this.expr({ kind: "spread", arg, offset: tok.start }, arg.depth)
           )
         } else {
           args.push(this.parseAssign())
@@ -2460,7 +2414,7 @@ class Parser {
     const startTok = this.cur()
     const base = this.parsePrimary()
     const links: ParsedChainLink[] = []
-    let depth = this.d(base)
+    let depth = base.depth
     for (;;) {
       const tok = this.cur()
       if (
@@ -2473,64 +2427,39 @@ class Parser {
         this.skipTypeParams()
         continue
       }
-      if (tok.kind === ".") {
+      const optional = tok.kind === "?."
+      if (optional || tok.kind === ".") {
         this.pos += 1
-        const prop = this.memberName()
-        this.count(tok)
-        links.push({ kind: "member", prop, optional: false, offset: tok.start })
-        continue
-      }
-      if (tok.kind === "?.") {
-        this.pos += 1
-        const next = this.cur()
-        if (next.kind === "(") {
-          const args = this.parseArgs()
-          for (const a of args) {
-            depth = Math.max(depth, this.d(a))
-          }
-          this.count(tok)
-          links.push({ kind: "call", args, optional: true, offset: tok.start })
-        } else if (next.kind === "[") {
-          this.pos += 1
-          const key = this.withColonCtx(0, () => this.parseExpression())
-          this.expect("]")
-          depth = Math.max(depth, this.d(key))
-          this.count(tok)
-          links.push({ kind: "index", key, optional: true, offset: tok.start })
-        } else {
+        const next = this.cur().kind
+        if (!optional || (next !== "[" && next !== "(")) {
           const prop = this.memberName()
           this.count(tok)
-          links.push({
-            kind: "member",
-            prop,
-            optional: true,
-            offset: tok.start,
-          })
+          links.push({ kind: "member", prop, optional, offset: tok.start })
+          continue
         }
-        continue
       }
-      if (tok.kind === "[" || tok.kind === "(") {
-        if (tok.newlineBefore) {
+      if (optional || tok.kind === "[" || tok.kind === "(") {
+        if (!optional && tok.newlineBefore) {
           this.fail(
             "ASI_HAZARD",
             `A line starting with "${tok.kind}" continues the previous expression; add a semicolon or join the lines.`,
             tok
           )
         }
-        if (tok.kind === "[") {
+        if (this.cur().kind === "[") {
           this.pos += 1
           const key = this.withColonCtx(0, () => this.parseExpression())
           this.expect("]")
-          depth = Math.max(depth, this.d(key))
+          depth = Math.max(depth, key.depth)
           this.count(tok)
-          links.push({ kind: "index", key, optional: false, offset: tok.start })
+          links.push({ kind: "index", key, optional, offset: tok.start })
         } else {
           const args = this.parseArgs()
           for (const a of args) {
-            depth = Math.max(depth, this.d(a))
+            depth = Math.max(depth, a.depth)
           }
           this.count(tok)
-          links.push({ kind: "call", args, optional: false, offset: tok.start })
+          links.push({ kind: "call", args, optional, offset: tok.start })
         }
         continue
       }
@@ -2640,7 +2569,7 @@ class Parser {
     for (const prop of props) {
       depth = Math.max(
         depth,
-        this.d(prop.kind === "spread" ? prop.arg : prop.value)
+        (prop.kind === "spread" ? prop.arg : prop.value).depth
       )
     }
     return this.expr({ kind: "object", props, offset: tok.start, jsx }, depth)
@@ -2656,7 +2585,7 @@ class Parser {
     }
     return this.expr(
       { kind: "jsxChild", value: child, offset: child.offset },
-      this.d(child)
+      child.depth
     )
   }
 
@@ -2664,7 +2593,7 @@ class Parser {
     let depth = 0
     const elems: ParsedArrElem[] = children.map((value) => {
       this.count(tok)
-      depth = Math.max(depth, this.d(value))
+      depth = Math.max(depth, value.depth)
       return { kind: "elem", value, offset: value.offset }
     })
     return this.expr({ kind: "array", elems, offset: tok.start }, depth)
@@ -2877,7 +2806,7 @@ class Parser {
         })
         return this.expr(
           { kind: "chain", base, links, offset: open.start },
-          this.d(obj)
+          obj.depth
         )
       }
       if (
@@ -2993,7 +2922,7 @@ class Parser {
     let depth = 0
     for (;;) {
       const e = this.withColonCtx(0, () => this.parseExpression())
-      depth = Math.max(depth, this.d(e))
+      depth = Math.max(depth, e.depth)
       exprs.push(e)
       const part = this.cur()
       if (part.kind === "tplMid") {
@@ -3027,12 +2956,12 @@ class Parser {
         if (tok.kind === "...") {
           this.pos += 1
           const arg = this.parseAssign()
-          depth = Math.max(depth, this.d(arg))
+          depth = Math.max(depth, arg.depth)
           this.count(tok)
           elems.push({ kind: "spread", arg, offset: tok.start })
         } else {
           const value = this.parseAssign()
-          depth = Math.max(depth, this.d(value))
+          depth = Math.max(depth, value.depth)
           this.count(tok)
           elems.push({ kind: "elem", value, offset: tok.start })
         }
@@ -3056,7 +2985,7 @@ class Parser {
         if (tok.kind === "...") {
           this.pos += 1
           const arg = this.parseAssign()
-          depth = Math.max(depth, this.d(arg))
+          depth = Math.max(depth, arg.depth)
           this.count(tok)
           props.push({ kind: "spread", arg, offset: tok.start })
         } else {
@@ -3065,8 +2994,8 @@ class Parser {
           if (last.kind === "prop") {
             depth = Math.max(
               depth,
-              this.d(last.value),
-              typeof last.key === "string" ? 0 : this.d(last.key)
+              last.value.depth,
+              typeof last.key === "string" ? 0 : last.key.depth
             )
           }
         }
@@ -3166,12 +3095,12 @@ class Parser {
 /** Parses scanned ts0 tokens into a `ParsedModule`, erasing TS types. */
 function parse(
   source: string,
-  scanned: ScanResult,
+  tokens: readonly Token[],
   limits: ResolvedLimits,
   jsx = false,
   collectElement?: CollectElement
 ): ParsedModule {
-  return new Parser(source, scanned, limits, jsx, collectElement).parseModule()
+  return new Parser(source, tokens, limits, jsx, collectElement).parseModule()
 }
 
 /**
@@ -3184,12 +3113,12 @@ class PrefixParser extends Parser {
 
   constructor(
     source: string,
-    scanned: ScanResult,
+    tokens: readonly Token[],
     limits: ResolvedLimits,
     jsx: boolean,
     private readonly firm: number
   ) {
-    super(source, scanned, limits, jsx)
+    super(source, tokens, limits, jsx)
   }
 
   private note(index: number): void {
@@ -3252,12 +3181,12 @@ class PrefixParser extends Parser {
  */
 function parsePrefix(
   source: string,
-  scanned: ScanResult,
+  tokens: readonly Token[],
   limits: ResolvedLimits,
   jsx: boolean,
   firm: number
 ): number {
-  return new PrefixParser(source, scanned, limits, jsx, firm).parsePrefix()
+  return new PrefixParser(source, tokens, limits, jsx, firm).parsePrefix()
 }
 
 export { parse, parsePrefix, Parser }

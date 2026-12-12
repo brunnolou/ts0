@@ -10,6 +10,7 @@ import {
   createRecordBuilder,
   describe,
   finalizeRecord,
+  forEachOwnEntry,
   isArrayIndexKey,
   isVMArray,
   isVMClosure,
@@ -18,12 +19,10 @@ import {
   vmCompareStrings,
   vmHasProp,
   vmJoin,
-  vmOwnEntries,
   vmStrictEquals,
   vmToNumber,
   vmToPropertyKey,
   vmToString,
-  vmTruthy,
   type VMArray,
   type VMClosure,
   type VMValue,
@@ -152,8 +151,19 @@ function methodHint(receiver: VMValue, name: string): string {
     : ""
 }
 
-function hasBuiltin(name: string): boolean {
-  return BUILTIN_NAMES.has(name)
+function assertBuiltin(
+  name: string,
+  source: DiagnosticSource,
+  offset: number
+): void {
+  if (!BUILTIN_NAMES.has(name)) {
+    throw makeError(
+      "DISALLOWED_CALL",
+      `"${escapeErrorIdent(name)}" is not an allowed builtin.`,
+      source,
+      offset
+    )
+  }
 }
 
 /** Whether `name` is an allowlisted method of the primitive or array `receiver`. */
@@ -295,7 +305,7 @@ function trimChecked(
   )
 }
 
-function arr(c: Call, elements: readonly VMValue[]): VMArray {
+function arr(c: Call, elements: VMValue[]): VMArray {
   return makeArray(elements, c.budget, c.source, c.offset)
 }
 
@@ -342,7 +352,7 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
         : alloc(c, text)
     }
     case "Boolean":
-      return vmTruthy(arg(c, 0))
+      return Boolean(arg(c, 0))
     case "isFinite":
       return Number.isFinite(num(c, arg(c, 0)))
     case "isNaN":
@@ -422,42 +432,27 @@ function callBuiltinImpl(name: string, c: Call): VMValue {
       return isVMArray(arg(c, 0))
     case "Array.from":
       return arrayFrom(c)
-    case "Object.keys": {
-      const entries = vmOwnEntries(
-        objectArg(c, name),
-        c.budget,
-        c.source,
-        c.offset
-      )
-      return arr(
-        c,
-        entries.map(([k]) => k)
-      )
-    }
-    case "Object.values": {
-      const entries = vmOwnEntries(
-        objectArg(c, name),
-        c.budget,
-        c.source,
-        c.offset
-      )
-      return arr(
-        c,
-        entries.map(([, v]) => v)
-      )
-    }
+    case "Object.keys":
+    case "Object.values":
     case "Object.entries": {
-      const entries = vmOwnEntries(
+      const out: VMValue[] = []
+      forEachOwnEntry(
         objectArg(c, name),
         c.budget,
+        (key, value) => {
+          if (name === "Object.entries") {
+            out.push(arr(c, [key, value]))
+          } else {
+            out.push(name === "Object.keys" ? key : value)
+          }
+        },
         c.source,
-        c.offset
+        c.offset,
+        // Each pair needs three units plus its slot in the outer array.
+        (count) =>
+          ensureMemory(c, name === "Object.entries" ? count * 4 + 1 : count)
       )
-      ensureMemory(c, entries.length * 4 + 1)
-      return arr(
-        c,
-        entries.map(([k, v]) => arr(c, [k, v]))
-      )
+      return arr(c, out)
     }
     case "Object.fromEntries":
       return fromEntries(c)
@@ -581,38 +576,14 @@ function callStringMethod(s: string, name: string, c: Call): VMValue {
       ensureMemory(c, Math.max(1, to - from))
       return alloc(c, s.substring(from, to))
     }
-    case "startsWith": {
-      const search = str(c, arg(c, 0))
-      work(c, search.length)
-      return s.startsWith(search, optNum(c, arg(c, 1)))
-    }
+    case "startsWith":
     case "endsWith": {
       const search = str(c, arg(c, 0))
       work(c, search.length)
-      return s.endsWith(search, optNum(c, arg(c, 1)))
+      return s[name](search, optNum(c, arg(c, 1)))
     }
-    case "includes": {
-      const search = str(c, arg(c, 0))
-      work(
-        c,
-        Math.max(
-          s.length + search.length,
-          searchComparisons(s.length, search.length)
-        )
-      )
-      return s.includes(search, optNum(c, arg(c, 1)))
-    }
-    case "indexOf": {
-      const search = str(c, arg(c, 0))
-      work(
-        c,
-        Math.max(
-          s.length + search.length,
-          searchComparisons(s.length, search.length)
-        )
-      )
-      return s.indexOf(search, optNum(c, arg(c, 1)))
-    }
+    case "includes":
+    case "indexOf":
     case "lastIndexOf": {
       const search = str(c, arg(c, 0))
       work(
@@ -622,7 +593,7 @@ function callStringMethod(s: string, name: string, c: Call): VMValue {
           searchComparisons(s.length, search.length)
         )
       )
-      return s.lastIndexOf(search, optNum(c, arg(c, 1)))
+      return s[name](search, optNum(c, arg(c, 1)))
     }
     case "split":
       return split(s, c)
@@ -803,52 +774,31 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
   const els = a.elements
   const { budget, invoke } = c
   switch (name) {
-    case "map": {
-      const fn = callback(c, name)
-      budget.chargeMemory(1, c.source, c.offset)
-      let reserved = 1
-      const out: VMValue[] = []
-      for (let i = 0; i < els.length; i++) {
-        budget.chargeFuel(1, c.source, c.offset)
-        const item = invoke(fn, [els[i], i, a], c.offset)
-        budget.chargeMemory(1, c.source, c.offset)
-        reserved += 1
-        out.push(item)
-      }
-      return makeArray(out, budget, c.source, c.offset, reserved)
-    }
-    case "filter": {
-      const fn = callback(c, name)
-      budget.chargeMemory(1, c.source, c.offset)
-      let reserved = 1
-      const out: VMValue[] = []
-      for (let i = 0; i < els.length; i++) {
-        budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
-          budget.chargeMemory(1, c.source, c.offset)
-          reserved += 1
-          out.push(els[i])
-        }
-      }
-      return makeArray(out, budget, c.source, c.offset, reserved)
-    }
+    case "map":
+    case "filter":
     case "flatMap": {
       const fn = callback(c, name)
       budget.chargeMemory(1, c.source, c.offset)
-      let reserved = 1
       const out: VMValue[] = []
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
         const item = invoke(fn, [els[i], i, a], c.offset)
-        const items = isVMArray(item) ? item.elements : [item]
-        budget.chargeFuel(items.length, c.source, c.offset)
-        budget.chargeMemory(items.length, c.source, c.offset)
-        reserved += items.length
-        for (const x of items) {
-          out.push(x)
+        if (name === "flatMap") {
+          const items = isVMArray(item) ? item.elements : [item]
+          budget.chargeFuel(items.length, c.source, c.offset)
+          budget.chargeMemory(items.length, c.source, c.offset)
+          for (const x of items) {
+            out.push(x)
+          }
+          continue
         }
+        if (name === "filter" && !item) {
+          continue
+        }
+        budget.chargeMemory(1, c.source, c.offset)
+        out.push(name === "filter" ? els[i] : item)
       }
-      return makeArray(out, budget, c.source, c.offset, reserved)
+      return makeArray(out, budget, c.source, c.offset, out.length + 1)
     }
     case "find":
     case "findIndex":
@@ -859,7 +809,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       for (let n = 0; n < els.length; n++) {
         const i = last ? els.length - 1 - n : n
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset))) {
+        if (invoke(fn, [els[i], i, a], c.offset)) {
           return name.endsWith("Index") ? i : els[i]
         }
       }
@@ -871,18 +821,18 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
       const want = name === "some"
       for (let i = 0; i < els.length; i++) {
         budget.chargeFuel(1, c.source, c.offset)
-        if (vmTruthy(invoke(fn, [els[i], i, a], c.offset)) === want) {
+        if (Boolean(invoke(fn, [els[i], i, a], c.offset)) === want) {
           return want
         }
       }
       return !want
     }
     case "includes":
-      return arrayIncludes(els, c)
     case "indexOf":
-      return arrayIndexOf(els, c)
-    case "lastIndexOf":
-      return arrayLastIndexOf(els, c)
+    case "lastIndexOf": {
+      const index = arraySearch(els, name, c)
+      return name === "includes" ? index !== -1 : index
+    }
     case "slice": {
       const [from, to] = sliceRange(c, els.length, arg(c, 0), arg(c, 1))
       const len = to - from
@@ -897,14 +847,7 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
         totalLen += isVMArray(extra) ? extra.length : 1
       }
       budget.chargeFuel(1 + totalLen, c.source, c.offset)
-      if (totalLen + 1 > budget.memoryLeft) {
-        throw makeError(
-          "MEMORY_LIMIT",
-          "Memory limit exceeded.",
-          c.source,
-          c.offset
-        )
-      }
+      ensureMemory(c, totalLen + 1)
       const out: VMValue[] = els.slice()
       for (let i = 0; i < c.args.length; i++) {
         const extra = c.args[i]
@@ -982,65 +925,30 @@ function callArrayMethod(a: VMArray, name: string, c: Call): VMValue {
   }
 }
 
-function arrayIncludes(els: readonly VMValue[], c: Call): boolean {
+function arraySearch(
+  els: readonly VMValue[],
+  name: "includes" | "indexOf" | "lastIndexOf",
+  c: Call
+): number {
   c.budget.chargeFuel(1, c.source, c.offset)
   const len = els.length
   if (len === 0) {
-    return false
+    return -1
   }
   const target = arg(c, 0)
-  const n = toInt(c, arg(c, 1))
-  if (n >= len) {
-    return false
-  }
-  const start = n >= 0 ? n : Math.max(len + n, 0)
-  const targetNaN = Number.isNaN(target)
-  for (let i = start; i < len; i++) {
+  const last = name === "lastIndexOf"
+  const n = last && c.args.length < 2 ? len - 1 : toInt(c, arg(c, 1))
+  const from = n < 0 ? len + n : n
+  const start = last ? Math.min(from, len - 1) : Math.max(from, 0)
+  // Only includes uses SameValueZero, which considers NaN equal to itself.
+  const matchNaN = name === "includes" && Number.isNaN(target)
+  for (let i = start; i >= 0 && i < len; i += last ? -1 : 1) {
     c.budget.chargeFuel(1, c.source, c.offset)
-    const el = els[i]
     if (
-      (targetNaN && Number.isNaN(el)) ||
-      vmStrictEquals(el, target, c.budget, c.source, c.offset)
+      matchNaN
+        ? Number.isNaN(els[i])
+        : vmStrictEquals(els[i], target, c.budget, c.source, c.offset)
     ) {
-      return true
-    }
-  }
-  return false
-}
-
-function arrayIndexOf(els: readonly VMValue[], c: Call): number {
-  c.budget.chargeFuel(1, c.source, c.offset)
-  const len = els.length
-  if (len === 0) {
-    return -1
-  }
-  const target = arg(c, 0)
-  const n = toInt(c, arg(c, 1))
-  if (n >= len) {
-    return -1
-  }
-  const start = n >= 0 ? n : Math.max(len + n, 0)
-  for (let i = start; i < len; i++) {
-    c.budget.chargeFuel(1, c.source, c.offset)
-    if (vmStrictEquals(els[i], target, c.budget, c.source, c.offset)) {
-      return i
-    }
-  }
-  return -1
-}
-
-function arrayLastIndexOf(els: readonly VMValue[], c: Call): number {
-  c.budget.chargeFuel(1, c.source, c.offset)
-  const len = els.length
-  if (len === 0) {
-    return -1
-  }
-  const target = arg(c, 0)
-  const n = c.args.length < 2 ? len - 1 : toInt(c, arg(c, 1))
-  const start = n >= 0 ? Math.min(n, len - 1) : len + n
-  for (let i = start; i >= 0; i--) {
-    c.budget.chargeFuel(1, c.source, c.offset)
-    if (vmStrictEquals(els[i], target, c.budget, c.source, c.offset)) {
       return i
     }
   }
@@ -1223,10 +1131,10 @@ function callMethod(
 
 export {
   ARRAY_METHOD_NAMES,
+  assertBuiltin,
   BUILTIN_NAMES,
   callBuiltin,
   callMethod,
-  hasBuiltin,
   hasMethod,
   methodHint,
   STRING_METHOD_NAMES,

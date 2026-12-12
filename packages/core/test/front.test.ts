@@ -59,16 +59,16 @@ function codeOf(src: string, granted: Granted = {}): Ts0ErrorCode | "OK" {
   }
 }
 
-/** Removes offsets so ASTs from different sources can be compared. */
-function stripOffsets(value: unknown): unknown {
+/** Compares AST structure independently of source offsets and parser depth. */
+function stripMetadata(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(stripOffsets)
+    return value.map(stripMetadata)
   }
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value)) {
-      if (k !== "offset") {
-        out[k] = stripOffsets(v)
+      if (k !== "offset" && k !== "depth") {
+        out[k] = stripMetadata(v)
       }
     }
     return out
@@ -95,7 +95,7 @@ function firstReturn(mod: BoundModule): BoundExpr {
 
 describe("scan", () => {
   it("tokenizes punctuators, numbers and strings with values", () => {
-    const { tokens } = scan(
+    const tokens = scan(
       `a?.b ?? 0x1F + 1_000 + .5e1 + 'x\\n\\u{41}\\x42'`,
       limits
     )
@@ -120,30 +120,39 @@ describe("scan", () => {
   })
 
   it("treats `?.` followed by a digit as a conditional", () => {
-    const kinds = scan("a?.5:1", limits).tokens.map((t) => t.kind)
+    const kinds = scan("a?.5:1", limits).map((t) => t.kind)
     expect(kinds).toEqual(["ident", "?", "num", ":", "num", "eof"])
   })
 
   it("tracks newlineBefore across whitespace and comments", () => {
     const src = "a // c\nb /* x\n */ c /* y */ d e"
-    const nl = scan(src, limits).tokens.map((t) => t.newlineBefore)
+    const nl = scan(src, limits).map((t) => t.newlineBefore)
     expect(nl).toEqual([false, true, true, false, true, false])
   })
 
-  it("builds matchParen for nested parens only", () => {
-    const { tokens, matchParen } = scan("f((a), [b], {c})", limits)
-    expect(matchParen.length).toBe(tokens.length)
-    expect(matchParen[1]).toBe(tokens.length - 2)
-    expect(matchParen[2]).toBe(4)
-    for (let i = 0; i < tokens.length; i++) {
-      if (tokens[i]!.kind !== "(") {
-        expect(matchParen[i]).toBe(-1)
-      }
-    }
+  it("links each opening parenthesis to its own closing token", () => {
+    const tokens = scan("f((a), [b], {c})", limits)
+    expect(tokens[1]!.close).toBe(tokens.length - 2)
+    expect(tokens[2]!.close).toBe(4)
+    expect(tokens.filter((t) => t.close !== undefined)).toHaveLength(2)
+  })
+
+  it("keeps precise offsets across adjacent operators and compound assignments", () => {
+    const source = "a+=b**2; c??=a!==b&&d; e**=3"
+    const tokens = scan(source, limits)
+    const parts = tokens.slice(0, -1).map((t) => source.slice(t.start, t.end))
+    expect(parts).toEqual(
+      "a += b ** 2 ; c ??= a !== b && d ; e **= 3".split(" ")
+    )
+    expect(tokens.filter((t) => t.kind === "op=").map((t) => t.value)).toEqual([
+      "+",
+      "??",
+      "**",
+    ])
   })
 
   it("scans nested template literals with braces in substitutions", () => {
-    const { tokens } = scan("`a${ {x: `b${c}d`}.x }e`", limits)
+    const tokens = scan("`a${ {x: `b${c}d`}.x }e`", limits)
     expect(tokens.map((t) => t.kind)).toEqual([
       "tplHead",
       "{",
@@ -163,7 +172,7 @@ describe("scan", () => {
   })
 
   it("normalizes CRLF in templates", () => {
-    expect(scan("`a\r\nb`", limits).tokens[0]!.value).toBe("a\nb")
+    expect(scan("`a\r\nb`", limits)[0]!.value).toBe("a\nb")
   })
 
   it.each([
@@ -232,7 +241,7 @@ describe("scan", () => {
       "export function f(of: number) { for (const x of (of / 2)) { return x } }",
     ]
     for (const src of validDivisions) {
-      expect(scan(src, limits).tokens.some((t) => t.kind === "/")).toBe(true)
+      expect(scan(src, limits).some((t) => t.kind === "/")).toBe(true)
       expect(codeOf(src)).toBe("OK")
     }
 
@@ -342,7 +351,7 @@ describe("parse", () => {
       )
     )
     const [obj, arr] = mod.functions[0]!.body
-    expect(stripOffsets(obj)).toMatchObject({
+    expect(stripMetadata(obj)).toMatchObject({
       kind: "decl",
       param: {
         kind: "obj",
@@ -361,7 +370,7 @@ describe("parse", () => {
         rest: { name: "rest" },
       },
     })
-    expect(stripOffsets(arr)).toMatchObject({
+    expect(stripMetadata(arr)).toMatchObject({
       param: {
         kind: "arr",
         elems: [{ name: "p" }, null, { name: "q" }],
@@ -401,7 +410,7 @@ describe("parse", () => {
   it("builds left-deep binary trees with correct precedence", () => {
     const mod = parseSrc(fn("return a + b * 2 - 1 === 3 && !b"))
     const ret = mod.functions[0]!.body[0]!
-    expect(stripOffsets(ret)).toEqual({
+    expect(stripMetadata(ret)).toEqual({
       kind: "return",
       value: {
         kind: "logical",
@@ -723,7 +732,7 @@ describe("TypeScript erasure parity with ts.transpileModule", () => {
         verbatimModuleSyntax: true,
       },
     }).outputText
-    expect(stripOffsets(parseSrc(src))).toEqual(stripOffsets(parseSrc(js)))
+    expect(stripMetadata(parseSrc(src))).toEqual(stripMetadata(parseSrc(js)))
   })
 })
 
@@ -881,9 +890,9 @@ describe("bind", () => {
     expect(run.params).toEqual([
       { kind: "id", slot: 0, offset: expect.any(Number) },
     ])
-    expect(stripOffsets(firstReturn(mod))).toBeDefined()
+    expect(stripMetadata(firstReturn(mod))).toBeDefined()
     const ret = run.body[1]!
-    expect(stripOffsets(ret)).toEqual({
+    expect(stripMetadata(ret)).toEqual({
       kind: "return",
       value: {
         kind: "callFn",
@@ -900,16 +909,16 @@ describe("bind", () => {
       )
     )
     const body = mod.functions[0]!.body
-    expect(stripOffsets(body[0])).toMatchObject({
+    expect(stripMetadata(body[0])).toMatchObject({
       init: { kind: "callBuiltin", name: "Math.round" },
     })
-    expect(stripOffsets(body[1])).toMatchObject({
+    expect(stripMetadata(body[1])).toMatchObject({
       init: { kind: "callBuiltin", name: "Number" },
     })
-    expect(stripOffsets(body[2])).toMatchObject({
+    expect(stripMetadata(body[2])).toMatchObject({
       init: { kind: "callBuiltin", name: "Object.keys" },
     })
-    expect(stripOffsets(body[3])).toMatchObject({
+    expect(stripMetadata(body[3])).toMatchObject({
       init: { kind: "builtin", name: "Math.max" },
     })
 
@@ -956,7 +965,7 @@ describe("bind", () => {
       { module: "b", name: "zeta" },
     ])
     const ret = firstReturn(mod)
-    expect(stripOffsets(ret)).toMatchObject({
+    expect(stripMetadata(ret)).toMatchObject({
       kind: "array",
       elems: [
         { value: { kind: "callImport", importIndex: 2 } },
@@ -1200,7 +1209,7 @@ describe("bind", () => {
       { from: "local", slot: 0 },
       { from: "capture", slot: 0 },
     ])
-    expect(stripOffsets(inner.body[0])).toEqual({
+    expect(stripMetadata(inner.body[0])).toEqual({
       kind: "return",
       value: {
         kind: "binary",
@@ -1249,7 +1258,7 @@ describe("bind", () => {
     }
     visit(f.body)
     expect(new Set(slots).size).toBe(slots.length)
-    expect(stripOffsets(f.body[f.body.length - 1])).toEqual({
+    expect(stripMetadata(f.body[f.body.length - 1])).toEqual({
       kind: "return",
       value: { kind: "slot", loc: { kind: "local", slot: 2 } },
     })
@@ -1260,7 +1269,7 @@ describe("bind", () => {
       fn("const g = (x: number) => x\nreturn [g(1), a.map(g), g?.(2)]")
     )
     const ret = firstReturn(mod)
-    expect(stripOffsets(ret)).toMatchObject({
+    expect(stripMetadata(ret)).toMatchObject({
       kind: "array",
       elems: [
         { value: { kind: "callExpr", callee: { kind: "slot" } } },

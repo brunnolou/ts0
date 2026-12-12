@@ -51,12 +51,32 @@ function measure(linesPerProgram, programCount) {
       ? { limits: { maxSourceLength: 262_144 } }
       : undefined
   const expected = programs.map((program) => program.expected)
+  const compileAndRun = sample(
+    () =>
+      programs.map(({ source, args }) =>
+        compile(source, options).call("run", args)
+      ),
+    expected
+  )
+  const compiled = programs.map(({ source }) => compile(source, options))
+  const call = sample(
+    () => programs.map(({ args }, i) => compiled[i].call("run", args)),
+    expected
+  )
+  return {
+    lines: linesPerProgram * programCount,
+    programs: programCount,
+    ...compileAndRun,
+    callP50Ms: call.p50Ms,
+    callP95Ms: call.p95Ms,
+  }
+}
+
+function sample(run, expected) {
   const durations = []
   for (let i = -warmups; i < samples; i++) {
     const start = performance.now()
-    const values = programs.map(({ source, args }) =>
-      compile(source, options).call("run", args)
-    )
+    const values = run()
     const duration = performance.now() - start
     assert.deepEqual(values, expected)
     if (i >= 0) {
@@ -66,8 +86,6 @@ function measure(linesPerProgram, programCount) {
   durations.sort((a, b) => a - b)
   const percentile = (p) => durations[Math.ceil(p * durations.length) - 1]
   return {
-    lines: linesPerProgram * programCount,
-    programs: programCount,
     p50Ms: percentile(0.5),
     p95Ms: percentile(0.95),
   }

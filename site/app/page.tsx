@@ -237,14 +237,14 @@ export default function Home() {
                   },
                   {
                     value: (
-                      <AnimatedNumber value={0.6} decimals={1} suffix=" ms" />
+                      <AnimatedNumber value={0.5} decimals={1} suffix=" ms" />
                     ),
                     unit: "median",
                     title: "Compile and run",
                     description: (
                       <>
                         Compiles and executes a 1,000-line TypeScript program in
-                        Node.js 24 on an Apple M4 Pro. Under 4% of a 60 fps
+                        Node.js 24 on an Apple M4 Pro. About 3% of a 60 fps
                         frame budget.{" "}
                         <Popover openOnHover>
                           <PopoverTrigger

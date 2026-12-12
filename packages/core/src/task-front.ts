@@ -127,7 +127,7 @@ class TaskParser extends Parser {
         start
       )
     }
-    return this.expr({ ...operand, awaitOffset: start.start }, this.d(operand))
+    return this.expr({ ...operand, awaitOffset: start.start }, operand.depth)
   }
 }
 

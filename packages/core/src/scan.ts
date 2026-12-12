@@ -1,15 +1,10 @@
-import {
-  escapeErrorIdent,
-  isTrojanSource,
-  makeError,
-  Ts0Error,
-} from "./errors.js"
+import { escapeErrorIdent, makeError, Ts0Error } from "./errors.js"
 import type { ResolvedLimits, Ts0ErrorCode } from "./errors.js"
-import type { ScanResult, Token, TokenKind } from "./ast.js"
+import type { Token, TokenKind } from "./ast.js"
 
 // Linear, single-pass lexical scanner for the ts0 subset. Every character
 // is visited a bounded number of times, brackets are matched with one stack,
-// and `matchParen` gives the parser O(1) arrow-head detection.
+// and each opening parenthesis points to its close for O(1) arrow-head detection.
 
 type TypeContext = {
   typeMode?:
@@ -250,7 +245,6 @@ const SCAN_LOOKAHEAD = 2
 /** Scanner output, kept by the caller even when the scan fails. */
 type ScanBuffers = {
   readonly tokens: Token[]
-  readonly match: number[]
   /** Index of the token being scanned when a read first passed the end. */
   endToken: number
   /** Start of the first `<` whose lookahead read near the end of the source. */
@@ -395,16 +389,18 @@ function assertionTypeArgumentsAhead(
   return false
 }
 
-/** Scans ts0 source into tokens plus an O(1) paren match table. */
-function scan(source: string, limits: ResolvedLimits, jsx = false): ScanResult {
-  const tokens: Token[] = []
-  const match: number[] = []
-  scanInto(source, limits, jsx, newBuffers(tokens, match))
-  return { tokens, matchParen: Int32Array.from(match) }
+function scan(
+  source: string,
+  limits: ResolvedLimits,
+  jsx = false
+): readonly Token[] {
+  const out = newBuffers()
+  scanInto(source, limits, jsx, out)
+  return out.tokens
 }
 
-function newBuffers(tokens: Token[], match: number[]): ScanBuffers {
-  return { tokens, match, endToken: Infinity, lookaheadFrom: Infinity }
+function newBuffers(): ScanBuffers {
+  return { tokens: [], endToken: Infinity, lookaheadFrom: Infinity }
 }
 
 /**
@@ -417,10 +413,9 @@ function scanPrefix(
   source: string,
   limits: ResolvedLimits,
   jsx: boolean
-): { readonly scanned: ScanResult; readonly firm: number } {
-  const tokens: Token[] = []
-  const match: number[] = []
-  const out = newBuffers(tokens, match)
+): { readonly tokens: readonly Token[]; readonly firm: number } {
+  const out = newBuffers()
+  const { tokens } = out
   try {
     scanInto(source, limits, jsx, out)
   } catch (error) {
@@ -432,7 +427,6 @@ function scanPrefix(
     }
     const end = source.length
     tokens.push({ kind: "eof", start: end, end, newlineBefore: false })
-    match.push(-1)
   }
   let firm = 0
   while (
@@ -442,7 +436,7 @@ function scanPrefix(
   ) {
     firm += 1
   }
-  return { scanned: { tokens, matchParen: Int32Array.from(match) }, firm }
+  return { tokens, firm }
 }
 
 // Writes into the caller's buffers, so a failed scan keeps its earlier tokens.
@@ -452,7 +446,7 @@ function scanInto(
   jsx: boolean,
   out: ScanBuffers
 ): void {
-  const { tokens, match } = out
+  const { tokens } = out
   if (typeof source !== "string") {
     throw makeError("INVALID_INPUT", "source must be a string.")
   }
@@ -464,15 +458,14 @@ function scanInto(
   }
   let assertionDecisions: Map<number, number> | undefined
   const n = source.length
-  for (let i = 0; i < n; i++) {
-    if (isTrojanSource(source.charCodeAt(i))) {
-      throw makeError(
-        "TROJAN_SOURCE",
-        "Bidirectional control characters are not allowed in source.",
-        source,
-        i
-      )
-    }
+  const bidi = source.search(/\p{Bidi_Control}/u)
+  if (bidi !== -1) {
+    throw makeError(
+      "TROJAN_SOURCE",
+      "Bidirectional control characters are not allowed in source.",
+      source,
+      bidi
+    )
   }
 
   const stack: Bracket[] = []
@@ -608,13 +601,14 @@ function scanInto(
     }
   }
 
-  const push = (
+  // Emit the token at pos and advance past it. Punctuation spells its own kind.
+  const emit = (
     kind: TokenKind,
-    start: number,
-    end: number,
+    end = pos + kind.length,
     value?: string | number,
     comparison = false
   ): number => {
+    const start = pos
     if (tokens.length >= limits.maxTokens) {
       fail(
         "TOKEN_LIMIT",
@@ -625,13 +619,8 @@ function scanInto(
     if (jsx) {
       trackTypeContext(kind, value)
     }
-    const tok: Token = comparison
-      ? { kind, start, end, newlineBefore: newline, comparison: true }
-      : value === undefined
-        ? { kind, start, end, newlineBefore: newline }
-        : { kind, start, end, newlineBefore: newline, value }
-    tokens.push(tok)
-    match.push(-1)
+    tokens.push({ kind, start, end, newlineBefore: newline, value, comparison })
+    pos = end
     newline = false
     afterStatement = false
     closedFunctionHead = undefined
@@ -664,7 +653,7 @@ function scanInto(
       }
       const name = tokens[i + 1]
       const open = name?.kind === "ident" ? i + 2 : i + 1
-      const close = tokens[open]?.kind === "(" ? match[open]! : -1
+      const close = tokens[open]?.close ?? -1
       // No next token means the stray "}" itself follows the parameters.
       const next = tokens[close + 1]?.kind
       if (close > open && next !== "{" && next !== ":") {
@@ -791,8 +780,7 @@ function scanInto(
       }
       if (c === quote) {
         out += source.slice(chunk, i)
-        push("str", start, i + 1, out)
-        pos = i + 1
+        emit("str", i + 1, out)
         return
       }
       if (c === 92) {
@@ -925,8 +913,7 @@ function scanInto(
     if (Number.isNaN(value)) {
       fail("SYNTAX_ERROR", "Invalid numeric literal.", start)
     }
-    push("num", start, i, value)
-    pos = i
+    emit("num", i, value)
   }
 
   const isMemberPrev = (idx: number): boolean => {
@@ -968,15 +955,20 @@ function scanInto(
   const disallowed = (what: string, at: number): never =>
     fail("DISALLOWED_SYNTAX", `${what} is not supported.`, at)
 
-  // Pushes `op=` and returns the position after it.
-  const assignOp = (op: string, at: number): number => {
-    push("op=", at, at + op.length + 1, op)
-    return at + op.length + 1
+  // These operators can also be followed by "=" for compound assignment.
+  const operator = (
+    op: "+" | "-" | "*" | "**" | "/" | "%" | "??" | "&&" | "||"
+  ): void => {
+    const end = pos + op.length
+    if (charAt(end) === 61) {
+      emit("op=", end + 1, op)
+    } else {
+      emit(op, end)
+    }
   }
 
-  const openJsx = (kind: "jsxOpen" | "jsxClose", start: number): void => {
-    pos += kind === "jsxOpen" ? 1 : 2
-    const index = push(kind, start, pos)
+  const openJsx = (kind: "jsxOpen" | "jsxClose"): void => {
+    const index = emit(kind, pos + (kind === "jsxOpen" ? 1 : 2))
     if (kind === "jsxClose") {
       top()!.kind = kind
       top()!.jsxCloseIndex = index
@@ -999,17 +991,16 @@ function scanInto(
     return parts.join(".")
   }
 
-  const openJsxExpr = (start: number): void => {
-    const index = push("{", start, start + 1)
+  const openJsxExpr = (): void => {
+    const index = emit("{")
     stack.push({ kind: "jsxExpr", index })
-    pos += 1
   }
 
   const scanJsxChild = (start: number, c: number): void => {
     if (c === 60) {
-      openJsx(charAt(start + 1) === 47 ? "jsxClose" : "jsxOpen", start)
+      openJsx(charAt(start + 1) === 47 ? "jsxClose" : "jsxOpen")
     } else if (c === 123) {
-      openJsxExpr(start)
+      openJsxExpr()
     } else {
       let end = start
       while (end < n) {
@@ -1031,9 +1022,10 @@ function scanInto(
       }
       const text = cookJsxText(source.slice(start, end))
       if (text) {
-        push("jsxText", start, end, text)
+        emit("jsxText", end, text)
+      } else {
+        pos = end
       }
-      pos = end
     }
   }
 
@@ -1041,7 +1033,6 @@ function scanInto(
     if (isWhitespace(c) || isLineTerminator(c)) {
       pos += 1
     } else if (c === 62) {
-      pos += 1
       if (frame.kind === "jsxClose") {
         const close = frame.jsxCloseIndex!
         if (jsxTagName(frame.index) !== jsxTagName(close)) {
@@ -1052,10 +1043,10 @@ function scanInto(
           )
         }
         stack.pop()
-        push("jsxEnd", start, pos)
+        emit("jsxEnd", start + 1)
       } else {
         frame.kind = "jsxChild"
-        push("jsxTagEnd", start, pos)
+        emit("jsxTagEnd", start + 1)
       }
     } else if (
       frame.kind === "jsxOpen" &&
@@ -1063,37 +1054,33 @@ function scanInto(
       charAt(start + 1) === 62
     ) {
       stack.pop()
-      pos += 2
-      push("jsxEnd", start, pos)
+      emit("jsxEnd", start + 2)
     } else if (isIdentStart(c)) {
-      pos += 1
-      while (isJsxNamePart(charAt(pos))) {
-        pos += 1
+      let end = start + 1
+      while (isJsxNamePart(charAt(end))) {
+        end += 1
       }
-      push("jsxName", start, pos, source.slice(start, pos))
+      emit("jsxName", end, source.slice(start, end))
     } else if (c === 46) {
-      pos += 1
-      push(".", start, pos)
+      emit(".")
     } else if (frame.kind === "jsxOpen") {
       if (c === 123) {
-        openJsxExpr(start)
+        openJsxExpr()
       } else if (c === 60 && tokens.at(-1)?.kind === "=") {
-        openJsx("jsxOpen", start)
+        openJsx("jsxOpen")
       } else if (c === 61) {
-        pos += 1
-        push("=", start, pos)
+        emit("=")
       } else if (c === 34 || c === 39) {
-        pos += 1
-        while (pos < n && charAt(pos) !== c) {
-          pos += 1
+        let end = start + 1
+        while (end < n && charAt(end) !== c) {
+          end += 1
         }
-        if (pos === n) {
+        if (end === n) {
           reachEnd()
           fail("SYNTAX_ERROR", "Unterminated JSX attribute.", start)
         }
-        const value = decodeJsxEntities(source.slice(start + 1, pos))
-        pos += 1
-        push("str", start, pos, value)
+        const value = decodeJsxEntities(source.slice(start + 1, end))
+        emit("str", end + 1, value)
       } else if (c === 44 && frame.index === tokens.length - 2) {
         // `<T,>(x: T) => x`: TSX's generic arrow form.
         fail(
@@ -1178,7 +1165,7 @@ function scanInto(
         fail("DISALLOWED_SYNTAX", "Only ASCII identifiers are supported.", i)
       }
       const word = source.slice(start, i)
-      const idx = push("ident", start, i, word)
+      const idx = emit("ident", i, word)
       if (word === "of") {
         const top = stack[stack.length - 1]
         if (
@@ -1201,7 +1188,6 @@ function scanInto(
           }
         }
       }
-      pos = i
       continue
     }
 
@@ -1218,12 +1204,11 @@ function scanInto(
       case 96: {
         const chunk = scanTemplateChunk(pos + 1, start)
         if (chunk.tail) {
-          push("tplNoSub", start, chunk.end, chunk.cooked)
+          emit("tplNoSub", chunk.end, chunk.cooked)
         } else {
-          const index = push("tplHead", start, chunk.end, chunk.cooked)
+          const index = emit("tplHead", chunk.end, chunk.cooked)
           stack.push({ kind: "tpl", index })
         }
-        pos = chunk.end
         continue
       }
       case 123: {
@@ -1255,13 +1240,12 @@ function scanInto(
           // A function body follows its completed return-type annotation.
           context().typeMode = undefined
         }
-        const index = push("{", start, start + 1)
+        const index = emit("{")
         stack.push({ ...openJsBracket("{", index), statement })
         if (inInterface) {
           const parent = stack[stack.length - 2] ?? rootContext
           parent.typeMode = undefined
         }
-        pos += 1
         continue
       }
       case 125: {
@@ -1270,28 +1254,25 @@ function scanInto(
           const chunk = scanTemplateChunk(pos + 1, start)
           if (chunk.tail) {
             stack.pop()
-            push("tplTail", start, chunk.end, chunk.cooked)
+            emit("tplTail", chunk.end, chunk.cooked)
           } else {
-            push("tplMid", start, chunk.end, chunk.cooked)
+            emit("tplMid", chunk.end, chunk.cooked)
           }
-          pos = chunk.end
           continue
         }
         const open =
           top?.kind === "jsxExpr" ? stack.pop()! : closeBracket("{", start)
-        const index = push("}", start, start + 1)
+        emit("}")
         if (jsx) {
-          match[open.index] = index
           afterStatement = open.statement === true
         }
-        pos += 1
         continue
       }
       case 40: {
         const functionHead =
           jsx &&
           (closedFunctionHead === "<" || isTypeDeclarationHead("function"))
-        const index = push("(", start, start + 1)
+        const index = emit("(")
         const prev = tokens[index - 1]
         const isForParen =
           prev !== undefined &&
@@ -1313,13 +1294,11 @@ function scanInto(
           statement,
           functionHead,
         })
-        pos += 1
         continue
       }
       case 41: {
         const open = closeBracket("(", start)
-        const index = push(")", start, start + 1)
-        match[open.index] = index
+        tokens[open.index]!.close = emit(")")
         afterStatement = open.statement === true
         const before = tokens[open.index - 1]
         if (open.functionHead) {
@@ -1327,19 +1306,16 @@ function scanInto(
         } else if (before?.kind === "ident" && before.value === "case") {
           closedFunctionHead = "case"
         }
-        pos += 1
         continue
       }
       case 91: {
-        const index = push("[", start, start + 1)
+        const index = emit("[")
         stack.push(openJsBracket("[", index))
-        pos += 1
         continue
       }
       case 93:
         closeBracket("[", start)
-        push("]", start, start + 1)
-        pos += 1
+        emit("]")
         continue
       case 46: {
         const d = charAt(pos + 1)
@@ -1348,85 +1324,54 @@ function scanInto(
           continue
         }
         if (d === 46 && charAt(pos + 2) === 46) {
-          push("...", start, start + 3)
-          pos += 3
+          emit("...")
           continue
         }
-        push(".", start, start + 1)
-        pos += 1
+        emit(".")
         continue
       }
       case 44:
-        push(",", start, start + 1)
-        pos += 1
+        emit(",")
         continue
       case 59: {
         const top = stack[stack.length - 1]
         if (top !== undefined && top.isForParen) {
           top.forHasSemi = true
         }
-        push(";", start, start + 1)
-        pos += 1
+        emit(";")
         continue
       }
       case 58:
-        push(":", start, start + 1)
-        pos += 1
+        emit(":")
         continue
       case 63: {
         const d = charAt(pos + 1)
         if (d === 46 && !isDigit(charAt(pos + 2))) {
-          push("?.", start, start + 2)
-          pos += 2
+          emit("?.")
           continue
         }
         if (d === 63) {
-          if (charAt(pos + 2) === 61) {
-            pos = assignOp("??", start)
-            continue
-          }
-          push("??", start, start + 2)
-          pos += 2
-          continue
+          operator("??")
+        } else {
+          emit("?")
         }
-        push("?", start, start + 1)
-        pos += 1
         continue
       }
       case 61: {
         const d = charAt(pos + 1)
         if (d === 61) {
-          if (charAt(pos + 2) === 61) {
-            push("===", start, start + 3)
-            pos += 3
-            continue
-          }
-          push("==", start, start + 2)
-          pos += 2
-          continue
+          emit(charAt(pos + 2) === 61 ? "===" : "==")
+        } else {
+          emit(d === 62 ? "=>" : "=")
         }
-        if (d === 62) {
-          push("=>", start, start + 2)
-          pos += 2
-          continue
-        }
-        push("=", start, start + 1)
-        pos += 1
         continue
       }
       case 33: {
         if (charAt(pos + 1) === 61) {
-          if (charAt(pos + 2) === 61) {
-            push("!==", start, start + 3)
-            pos += 3
-            continue
-          }
-          push("!=", start, start + 2)
-          pos += 2
-          continue
+          emit(charAt(pos + 2) === 61 ? "!==" : "!=")
+        } else {
+          emit("!")
         }
-        push("!", start, start + 1)
-        pos += 1
         continue
       }
       case 60: {
@@ -1435,8 +1380,7 @@ function scanInto(
           disallowed("Bitwise shift (<<)", start)
         }
         if (d === 61) {
-          push("<=", start, start + 2)
-          pos += 2
+          emit("<=")
           continue
         }
         if (jsx) {
@@ -1457,8 +1401,7 @@ function scanInto(
               )
             ) {
               ctx.typeMode = undefined
-              push("<", start, start + 1, undefined, true)
-              pos += 1
+              emit("<", start + 1, undefined, true)
               continue
             }
           }
@@ -1471,14 +1414,13 @@ function scanInto(
             functionHead ||
             isTypeDeclarationHead("interface")
           ) {
-            const index = push("<", start, start + 1)
+            const index = emit("<")
             stack.push({
               kind: "typeAngle",
               index,
               typeMode: "nested",
               functionHead,
             })
-            pos += 1
             continue
           }
           if (
@@ -1488,20 +1430,18 @@ function scanInto(
               isLineTerminator(d)) &&
             canOpenJsx()
           ) {
-            openJsx("jsxOpen", start)
+            openJsx("jsxOpen")
             continue
           }
         }
-        push("<", start, start + 1)
-        pos += 1
+        emit("<")
         continue
       }
       case 62: {
         // `>>` is emitted as two `>` tokens so nested generics close cleanly;
         // the parser refuses adjacent `>` `>` in expressions as a shift.
         if (charAt(pos + 1) === 61) {
-          push(">=", start, start + 2)
-          pos += 2
+          emit(">=")
           continue
         }
         const frame = top()
@@ -1510,48 +1450,23 @@ function scanInto(
         } else if (jsx && context().typeMode === "assertion") {
           context().typeMode = undefined
         }
-        push(">", start, start + 1)
+        emit(">")
         if (jsx && frame?.kind === "typeAngle" && frame.functionHead) {
           closedFunctionHead = "<"
         }
-        pos += 1
         continue
       }
       case 43:
-      case 45: {
-        const d = charAt(pos + 1)
-        if (d === c) {
-          push(c === 43 ? "++" : "--", start, start + 2)
-          pos += 2
-          continue
+      case 45:
+        if (charAt(pos + 1) === c) {
+          emit(c === 43 ? "++" : "--")
+        } else {
+          operator(c === 43 ? "+" : "-")
         }
-        if (d === 61) {
-          pos = assignOp(c === 43 ? "+" : "-", start)
-          continue
-        }
-        push(c === 43 ? "+" : "-", start, start + 1)
-        pos += 1
         continue
-      }
-      case 42: {
-        const d = charAt(pos + 1)
-        if (d === 42) {
-          if (charAt(pos + 2) === 61) {
-            pos = assignOp("**", start)
-          } else {
-            push("**", start, start + 2)
-            pos += 2
-          }
-          continue
-        }
-        if (d === 61) {
-          pos = assignOp("*", start)
-          continue
-        }
-        push("*", start, start + 1)
-        pos += 1
+      case 42:
+        operator(charAt(pos + 1) === 42 ? "**" : "*")
         continue
-      }
       case 47: {
         const d = charAt(pos + 1)
         if (d === 47) {
@@ -1592,39 +1507,22 @@ function scanInto(
             start
           )
         }
-        if (d === 61) {
-          pos = assignOp("/", start)
-          continue
-        }
-        push("/", start, start + 1)
-        pos += 1
+        operator("/")
         continue
       }
       case 37:
-        if (charAt(pos + 1) === 61) {
-          pos = assignOp("%", start)
-          continue
-        }
-        push("%", start, start + 1)
-        pos += 1
+        operator("%")
         continue
       case 38:
       case 124: {
         const d = charAt(pos + 1)
         if (d === c) {
-          if (charAt(pos + 2) === 61) {
-            pos = assignOp(c === 38 ? "&&" : "||", start)
-            continue
-          }
-          push(c === 38 ? "&&" : "||", start, start + 2)
-          pos += 2
-          continue
-        }
-        if (d === 61) {
+          operator(c === 38 ? "&&" : "||")
+        } else if (d === 61) {
           disallowed("Compound assignment", start)
+        } else {
+          emit(c === 38 ? "&" : "|")
         }
-        push(c === 38 ? "&" : "|", start, start + 1)
-        pos += 1
         continue
       }
       case 94:
@@ -1672,7 +1570,7 @@ function scanInto(
       at
     )
   }
-  push("eof", n, n)
+  emit("eof", n)
 }
 
 export { cookJsxText, isJsxName, scan, scanPrefix }

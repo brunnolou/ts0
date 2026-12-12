@@ -149,7 +149,7 @@ type FnCtx = {
   readonly scopes: Map<string, LocalBinding>[]
   slotCount: number
   readonly captures: CaptureSource[]
-  readonly captureIndex: Map<string, number>
+  captureIndex?: Map<string, number>
   loopDepth: number
   switchDepth: number
 }
@@ -461,18 +461,6 @@ class Binder {
   // Functions & scopes
   // -------------------------------------------------------------------------
 
-  private newCtx(parent: FnCtx | null): FnCtx {
-    return {
-      parent,
-      scopes: [],
-      slotCount: 0,
-      captures: [],
-      captureIndex: new Map(),
-      loopDepth: 0,
-      switchDepth: 0,
-    }
-  }
-
   private bindArrow(
     e: Extract<ParsedExpr, { kind: "arrow" }>,
     parent: FnCtx | null,
@@ -492,8 +480,14 @@ class Binder {
     offset: number,
     id: number
   ): void {
-    const ctx = this.newCtx(parent)
-    ctx.scopes.push(new Map())
+    const ctx: FnCtx = {
+      parent,
+      scopes: [new Map()],
+      slotCount: 0,
+      captures: [],
+      loopDepth: 0,
+      switchDepth: 0,
+    }
     for (const p of params) {
       this.declarePattern(p, ctx, false)
     }
@@ -505,13 +499,9 @@ class Binder {
       const value = this.bindExpr(body, ctx)
       boundBody = [{ kind: "return", value, offset: body.offset }]
     }
-    ctx.scopes.pop()
-    let depth = 0
+    let depth = stmtListDepth(boundBody)
     for (const p of boundParams) {
       depth = Math.max(depth, paramDepth(p))
-    }
-    for (const s of boundBody) {
-      depth = Math.max(depth, stmtDepth(s))
     }
     this.state.functions[id] = {
       source: this.src,
@@ -555,6 +545,7 @@ class Binder {
 
   private addCapture(ctx: FnCtx, src: CaptureSource): number {
     const key = `${src.from}:${src.slot}`
+    ctx.captureIndex ??= new Map()
     const existing = ctx.captureIndex.get(key)
     if (existing !== undefined) {
       return existing
@@ -753,9 +744,7 @@ class Binder {
     switch (p.kind) {
       case "id": {
         const slot = this.finishName(p.name, ctx)
-        return def === undefined
-          ? { kind: "id", slot, offset: p.offset }
-          : { kind: "id", slot, default: def, offset: p.offset }
+        return { kind: "id", slot, default: def, offset: p.offset }
       }
       case "obj": {
         const props: BoundParamProp[] = p.props.map((prop) => {
@@ -772,11 +761,7 @@ class Binder {
         })
         const restSlot =
           p.rest === undefined ? undefined : this.finishName(p.rest.name, ctx)
-        return withOptional(
-          { kind: "obj", props, offset: p.offset },
-          restSlot,
-          def
-        )
+        return { kind: "obj", props, restSlot, default: def, offset: p.offset }
       }
       case "arr": {
         const elems = p.elems.map((el) =>
@@ -784,11 +769,7 @@ class Binder {
         )
         const restSlot =
           p.rest === undefined ? undefined : this.finishName(p.rest.name, ctx)
-        return withOptional(
-          { kind: "arr", elems, offset: p.offset },
-          restSlot,
-          def
-        )
+        return { kind: "arr", elems, restSlot, default: def, offset: p.offset }
       }
     }
   }
@@ -862,11 +843,7 @@ class Binder {
               : this.bindExpr(s.init, ctx)
         }
         const param = this.buildParam(s.param, ctx)
-        out.push(
-          init === undefined
-            ? { kind: "bindParam", param, offset: s.offset }
-            : { kind: "bindParam", param, init, offset: s.offset }
-        )
+        out.push({ kind: "bindParam", param, init, offset: s.offset })
         return
       }
       case "assign": {
@@ -1087,7 +1064,11 @@ class Binder {
       case "lit":
         return e
       case "ident":
-        return this.bindIdent(e.name, e.offset, ctx)
+        return this.bindIdent(
+          e.name,
+          e.offset,
+          this.resolve(e.name, e.offset, ctx)
+        )
       case "array":
         return {
           kind: "array",
@@ -1182,12 +1163,7 @@ class Binder {
     }
   }
 
-  private bindIdent(
-    name: string,
-    offset: number,
-    ctx: FnCtx | null
-  ): BoundExpr {
-    const r = this.resolve(name, offset, ctx)
+  private bindIdent(name: string, offset: number, r: Resolved): BoundExpr {
     switch (r.kind) {
       case "local":
       case "capture":
@@ -1418,8 +1394,8 @@ class Binder {
           }
           start = links.length
           break
-        case "fn":
-          if (first.kind === "call" && !first.optional) {
+        default:
+          if (r.kind === "fn" && first.kind === "call" && !first.optional) {
             this.requireCallAllowed(ctx, first.offset)
             head = {
               kind: "callFn",
@@ -1428,13 +1404,9 @@ class Binder {
               offset: base.offset,
             }
           } else {
-            head = this.bindIdent(base.name, base.offset, ctx)
+            head = this.bindIdent(base.name, base.offset, r)
             start = 0
           }
-          break
-        default:
-          head = this.bindIdent(base.name, base.offset, ctx)
-          start = 0
           break
       }
     } else {
@@ -1522,21 +1494,6 @@ function forEachName(
       }
       return
   }
-}
-
-function withOptional<T extends BoundParam>(
-  base: T,
-  restSlot: number | undefined,
-  def: BoundExpr | undefined
-): BoundParam {
-  let out: BoundParam = base
-  if (restSlot !== undefined) {
-    out = { ...out, restSlot } as BoundParam
-  }
-  if (def !== undefined) {
-    out = { ...out, default: def }
-  }
-  return out
 }
 
 function exprDepth(e: BoundExpr): number {

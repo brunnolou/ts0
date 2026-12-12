@@ -356,16 +356,6 @@ function computeSpan(origin: DiagnosticSource, offset: number): SourceSpan {
   }
 }
 
-function isTrojanSource(c: number): boolean {
-  return (
-    (c >= 0x202a && c <= 0x202e) ||
-    (c >= 0x2066 && c <= 0x2069) ||
-    c === 0x200e ||
-    c === 0x200f ||
-    c === 0x061c
-  )
-}
-
 /** Sanitizes an untrusted identifier for error messages and cuts it at 40 characters. */
 function escapeErrorIdent(name: string): string {
   const escaped = name
@@ -444,7 +434,6 @@ export {
   errorCategory,
   escapeErrorIdent,
   HARD_LIMITS,
-  isTrojanSource,
   makeError,
   MAX_AST_DEPTH,
   MAX_SLOTS,

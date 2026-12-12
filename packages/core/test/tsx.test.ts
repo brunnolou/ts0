@@ -98,7 +98,7 @@ describe("guest JSX provenance", () => {
 describe("bounded assertion lookahead", () => {
   it("rejects every list still open at an earlier probe's window", () => {
     const body = "a as A<" + " ".repeat(4085) + "a as B<Long>, a"
-    const { tokens } = scan(
+    const tokens = scan(
       `export function f(a,b){return [${body}]}`,
       resolveLimits(),
       true
@@ -113,7 +113,7 @@ describe("bounded assertion lookahead", () => {
   it("checks a cached function-type close using its own lookahead window", () => {
     const body =
       "a as A<" + " ".repeat(4080) + "a as <T>" + " ".repeat(10) + "() && b"
-    const { tokens } = scan(
+    const tokens = scan(
       `export function f(a,b){return [${body}]}`,
       resolveLimits(),
       true
@@ -173,7 +173,7 @@ describe("bounded assertion lookahead", () => {
     ["x as A<x as <T>() && b", [true, false]],
     ["x as A<{a: x as B<C; D>} && b", [true, true]],
   ] as const)("keeps independent decisions for %s", (body, comparisons) => {
-    const { tokens } = scan(
+    const tokens = scan(
       `export function f(x,b){return ${body}}`,
       resolveLimits(),
       true
@@ -186,7 +186,7 @@ describe("bounded assertion lookahead", () => {
   })
 
   it("recognizes quoted literal types and leaves backticks to expression scanning", () => {
-    const { tokens } = scan(
+    const tokens = scan(
       'x as Box<"note">; x as Text < `note ${label}` > 0',
       resolveLimits(),
       true
@@ -694,7 +694,7 @@ export function View() {
     "lexes JSX after an arrow return annotation with body %s",
     (body) => {
       const source = `export const View = (data: Props): Foo => ${body}`
-      expect(scan(source, resolveLimits(), true).tokens).toContainEqual(
+      expect(scan(source, resolveLimits(), true)).toContainEqual(
         expect.objectContaining({ kind: "jsxOpen" })
       )
       expect(compile(source, { jsx: true }).call("View", [{}])).toEqual({
