@@ -194,7 +194,9 @@ function trimHistory(revisions: Revision[], at: number): History {
   return { revisions, at }
 }
 
-const limits = { maxSourceLength: 65_536 }
+// The returned view tree counts twice at its peak: live in the VM and as
+// its host copy. 96 KiB gives the seed the headroom it had before that.
+const limits = { maxSourceLength: 65_536, maxMemory: 98_304 }
 
 function compileStory(source: string, modules: StoryModules) {
   const compiled = compileUiSdkView(source, {

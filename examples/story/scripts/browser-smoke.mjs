@@ -53,7 +53,7 @@ async function open(page) {
   await page.getByText("Add OPENAI_API_KEY", { exact: false }).waitFor({
     state: "attached",
   })
-  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  await page.getByText(/^\d[\d,]*\/98,304 memory$/).waitFor()
   assert.equal(await page.locator(".recharts-surface").count(), 3)
   assert.equal(await page.locator("head link[data-story-font]").count(), 0)
 }
@@ -1511,7 +1511,7 @@ async function exerciseStreaming(page) {
   await page.getByText("Done.", { exact: true }).waitFor()
   assert.equal(await page.locator(".story-pending").count(), 0)
   assert.equal(await page.locator(".recharts-surface").count(), 3)
-  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  await page.getByText(/^\d[\d,]*\/98,304 memory$/).waitFor()
   // The accepted write kept the zone filter.
   await rows(8).waitFor()
 
