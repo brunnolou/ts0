@@ -281,7 +281,7 @@ describe("Story view script definitions", () => {
     expect(storyAuthor().tools).not.toHaveProperty("run_view_script")
     expect(storyAuthor().instructions).not.toContain("run_view_script")
     const narrow =
-      "On a narrow viewport, let wide content scroll or stack; never shrink text to make it fit."
+      "On a narrow viewport, let wide content scroll inside an overflow-x-auto box or stack, and keep a requested table a table; never shrink text to make it fit."
     for (const instructions of [
       author.instructions,
       storyAuthor().instructions,

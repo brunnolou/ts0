@@ -89,8 +89,8 @@ describe("guest utilities", () => {
 
   it("names the arbitrary-property form for an unknown utility", async () => {
     const validate = await createGuestCss()
-    await expect(validate(node("table-fixed"))).rejects.toThrow(
-      '"table-fixed": use a supported utility or an arbitrary property in the form [property:value]'
+    await expect(validate(node("divide-y"))).rejects.toThrow(
+      '"divide-y": use a supported utility or an arbitrary property in the form [property:value]'
     )
   })
 
@@ -331,6 +331,22 @@ describe("guest utilities", () => {
       "list-inside": "list-style-position:inside",
       "list-outside": "list-style-position:outside",
       "break-inside-avoid": "break-inside:avoid",
+      table: "display:table",
+      "inline-table": "display:inline-table",
+      "table-caption": "display:table-caption",
+      "table-cell": "display:table-cell",
+      "table-column": "display:table-column",
+      "table-column-group": "display:table-column-group",
+      "table-footer-group": "display:table-footer-group",
+      "table-header-group": "display:table-header-group",
+      "table-row-group": "display:table-row-group",
+      "table-row": "display:table-row",
+      "table-auto": "table-layout:auto",
+      "table-fixed": "table-layout:fixed",
+      "border-collapse": "border-collapse:collapse",
+      "border-separate": "border-collapse:separate",
+      "caption-top": "caption-side:top",
+      "caption-bottom": "caption-side:bottom",
       ...Object.fromEntries(
         Array.from({ length: 6 }, (_, index) => [
           `line-clamp-${index + 1}`,
@@ -350,9 +366,9 @@ describe("guest utilities", () => {
         `.story-preview .guest\\:${token}{${declaration};}`
       )
     }
-    await expect(validate(node("line-clamp-7 columns-4"))).rejects.toThrow(
-      "Unknown utility"
-    )
+    await expect(
+      validate(node("line-clamp-7 columns-4 table-header"))
+    ).rejects.toThrow("Unknown utility")
   })
 
   it("generates one scoped font-family declaration for each curated font", async () => {
