@@ -304,6 +304,23 @@ export async function run(snippets) {
     ).toMatchObject({ ok: true, value: {} })
   })
 
+  it("names the snippets parameter when a script reads it undeclared", async () => {
+    const { run } = setup()
+    expect(
+      await run(`export async function run() { return snippets.row }`)
+    ).toMatchObject({
+      ok: false,
+      committed: false,
+      error: {
+        code: "UNKNOWN_IDENTIFIER",
+        message:
+          'Unknown identifier "snippets". The host calls run(snippets); declare the parameter: export async function run(snippets).',
+        line: 1,
+        column: 38,
+      },
+    })
+  })
+
   it("names expected and unknown keys for scripts and their effects", async () => {
     const { run } = setup()
     expect(
