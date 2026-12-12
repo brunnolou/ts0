@@ -304,21 +304,34 @@ export async function run(snippets) {
     ).toMatchObject({ ok: true, value: {} })
   })
 
-  it("names the snippets parameter when a script reads it undeclared", async () => {
+  const snippetsHint =
+    'Unknown identifier "snippets". The host passes snippets as the exported task\'s first argument: declare that parameter, and pass snippets to any helper that reads it.'
+
+  it.each([
+    [
+      "a task without the parameter",
+      "export async function run() { return snippets.row }",
+      {},
+    ],
+    [
+      "a helper of a task that declares it",
+      "function row() { return snippets.row }\nexport async function run(snippets) { return row() }",
+      {},
+    ],
+    [
+      "a task exported under another name",
+      "export async function main() { return snippets.row }",
+      { exportName: "main" },
+    ],
+  ])("names the snippets repair for %s", async (_, script, extra) => {
     const { run } = setup()
-    expect(
-      await run(`export async function run() { return snippets.row }`)
-    ).toMatchObject({
+    const result = await run(script, extra)
+    expect(result).toMatchObject({
       ok: false,
       committed: false,
-      error: {
-        code: "UNKNOWN_IDENTIFIER",
-        message:
-          'Unknown identifier "snippets". The host calls run(snippets); declare the parameter: export async function run(snippets).',
-        line: 1,
-        column: 38,
-      },
+      error: { code: "UNKNOWN_IDENTIFIER", message: snippetsHint },
     })
+    expect(JSON.stringify(result)).not.toContain("run(snippets)")
   })
 
   it("names expected and unknown keys for scripts and their effects", async () => {
