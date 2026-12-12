@@ -922,11 +922,16 @@ async function verifyGuestEditing(page) {
     .getByText("42", { exact: true })
     .waitFor()
 
-  const picker = page.locator("#picker")
-  await run(picker, (source) =>
-    source.replace("Choose a region", "Pick a region")
+  const uiSdk = page.locator("#ui-sdk")
+  await run(uiSdk, (source) =>
+    source.replace(
+      'state: () => ({ value: "1" })',
+      'state: () => ({ value: "3" })'
+    )
   )
-  await picker.getByRole("combobox").getByText("Pick a region").waitFor()
+  const rating = uiSdk.getByRole("radiogroup", { name: "Rating" })
+  await rating.getByRole("radio", { name: "3 stars", checked: true }).waitFor()
+  assert.equal(await rating.locator("[data-filled]").count(), 3)
 
   const dom = page.locator("#dom")
   const nextFailure = dom.getByRole("button", { name: "Next failure" })
@@ -1066,6 +1071,7 @@ try {
   })
   await page.route("https://ts0.test/**", serveAsset)
   await page.addInitScript(() => {
+    globalThis.__UI_SDK_STRICT__ = true
     Object.defineProperty(navigator, "clipboard", { value: undefined })
   })
   const start = Date.now()
@@ -1479,18 +1485,55 @@ try {
   await page.setViewportSize(desktopViewport)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await visit("picker")
-  const picker = page.getByRole("combobox", { name: "Serving region" })
-  await picker.press("e")
-  await picker.getByText("Europe", { exact: true }).waitFor()
-  assert.equal(await picker.getAttribute("aria-expanded"), "false")
-  await picker.press("Enter")
-  await page.getByRole("option", { name: "Europe", selected: true }).waitFor()
-  await page.keyboard.press("Escape")
-  await page.getByRole("listbox").waitFor({ state: "hidden" })
-  assert(await picker.evaluate((element) => element === document.activeElement))
-  await restart("picker")
-  await picker.getByText("Choose a region", { exact: true }).waitFor()
+  const uiWarnings = []
+  const captureWarning = (message) => {
+    if (message.type() === "warning") {
+      uiWarnings.push(message.text())
+    }
+  }
+  page.on("console", captureWarning)
+  await visit("ui-sdk")
+  const uiSdk = page.locator("#ui-sdk")
+  assert.equal(
+    await uiSdk
+      .getByRole("link", { name: "Explore @ts0/ui-sdk" })
+      .getAttribute("href"),
+    "/ui-sdk/"
+  )
+  const ratingEditor = uiSdk.getByRole("textbox", { name: /^Guest source/ })
+  const editorFits = () =>
+    ratingEditor.evaluate(
+      (el) => el.clientHeight <= 320 && el.scrollHeight > el.clientHeight
+    )
+  assert(await editorFits(), "star rating editor has internal scrolling")
+  const rating = uiSdk.getByRole("radiogroup", { name: "Rating" })
+  const star = (name) => rating.getByRole("radio", { name, exact: true })
+  const selected = rating.getByRole("radio", { checked: true })
+  const filled = rating.locator("[role=radio][data-filled]")
+  await star("1 star").and(selected).waitFor()
+  await star("4 stars").click()
+  await star("4 stars").and(selected).waitFor()
+  assert.equal(await selected.count(), 1)
+  assert.equal(await filled.count(), 4)
+  await star("4 stars").press("ArrowLeft")
+  await star("3 stars")
+    .and(selected)
+    .and(page.locator(":focus-visible"))
+    .waitFor()
+  assert.equal(await filled.count(), 3)
+
+  await page.setViewportSize({ width: 375, height: desktopViewport.height })
+  await rating.scrollIntoViewIfNeeded()
+  assert(await editorFits(), "star rating editor stays capped at 375px")
+  assert(await uiSdk.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await star("5 stars").click()
+  assert.equal(await filled.count(), 5)
+  await page.setViewportSize(desktopViewport)
+  await restart("ui-sdk")
+  await star("1 star").and(selected).waitFor()
+  assert.equal(await filled.count(), 1)
+  page.off("console", captureWarning)
+  assert.deepEqual(uiWarnings, [])
 
   await visit("dom")
   const results = page.getByRole("list", { name: "Test results" })
@@ -1535,7 +1578,7 @@ try {
       "react",
       ["Orders today", "Order volume", "Capacity used", "Serving region"],
     ],
-    ["picker", ["Compile"]],
+    ["ui-sdk", ["Compile"]],
     ["dom", ["Compile", "Last guest call"]],
   ]) {
     assert.deepEqual(await timings(id).locator("dt").allTextContents(), labels)
@@ -1721,6 +1764,12 @@ try {
     .getByRole("textbox", { name: "Ask for a story edit", disabled: false })
     .waitFor()
   await page.goto("https://ts0.test/docs/")
+  assert.equal(
+    await page
+      .getByRole("link", { name: "custom UI behavior demo" })
+      .getAttribute("href"),
+    "/#ui-sdk"
+  )
   assert.equal(await page.locator(lastSnippet).first().textContent(), "import")
   await verifyHostCode(page.locator("#react-controls pre"))
   assert.equal(

@@ -26,7 +26,7 @@
   }
 
   .ui-sdk-preview [role="radio"] {
-    @apply grid size-8 cursor-pointer place-items-center border border-rule bg-face text-muted hover:border-accent;
+    @apply grid size-8 cursor-pointer place-items-center border border-rule bg-face text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     font-size: var(--star-size, 20px);
     line-height: 1;
   }

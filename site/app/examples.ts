@@ -134,37 +134,46 @@ export const View = () => (
   </Article>
 )`
 
-const pickerSource = `export const initialState = () =>
-  ({ region: null, open: false })
+const ratingSource = `import {
+  createParts, createRovingFocus, definePrimitive,
+} from "@ts0/ui-sdk/guest"
 
-export function reducer(state, action) {
-  if (action.type === "select") {
-    return { ...state, region: action.value }
-  }
-  if (action.type === "open") {
-    return { ...state, open: action.value }
-  }
-  return state
-}
+const stars = ["1", "2", "3", "4", "5"]
 
-export function View(data, state) {
-  return (
-    <Select value={state.region} open={state.open}
-      onValueChange={{ type: "select" }}
-      onOpenChange={{ type: "open" }}>
-      <SelectLabel>Serving region</SelectLabel>
-      <SelectTrigger>
-        <SelectValue placeholder="Choose a region" />
-      </SelectTrigger>
-      <SelectContent keepMounted={true}>
-        {data.regions.map(region =>
-          <SelectItem key={region} value={region}>
-            {region}
-          </SelectItem>
-        )}
-      </SelectContent>
-    </Select>
-  )
+export const rating = () => definePrimitive({
+  name: "star-rating",
+  state: () => ({ value: "1" }),
+  api: context => ({
+    roving: createRovingFocus(context, {
+      slot: "star", orientation: "both", loop: true, remember: false,
+      preferred: item => item.key === context.store.get().value,
+      claims: (state, item) => item.key === state.value,
+    }),
+    rate: key => context.store.set({ value: key }),
+  }),
+  slots: slot => ({
+    root: slot({ attrs: () => ({
+      role: "radiogroup", "aria-label": "Rating",
+    }) }),
+    star: slot({
+      props: { value: "string" },
+      attrs: (state, { key }) => ({
+        role: "radio",
+        "aria-label": key === "1" ? "1 star" : key + " stars",
+        "aria-checked": String(state.value === key),
+        "data-filled": Number(key) <= Number(state.value) ? "" : undefined,
+      }),
+      press: ({ key, api }) => api.rate(key),
+      navigate: (moved, { api }) => api.rate(moved.key),
+    }),
+  }),
+})
+
+export function View() {
+  const Rating = createParts(rating, { root: "div", star: "button" })
+  return <Rating.Root>
+    {stars.map(key => <Rating.Star key={key} value={key}>★</Rating.Star>)}
+  </Rating.Root>
 }`
 
 const domSource = `import { scrollIntoView } from "@ts0/dom/guest"
@@ -205,16 +214,22 @@ const exampleData = [
     source: hybridEditSource,
   },
   {
-    id: "picker",
-    title: "A stateful region picker",
-    api: "Ts0View",
+    id: "ui-sdk",
+    title: "Custom UI behaviors in guest code",
+    api: "compileUiSdkView() · definePrimitive()",
     description:
-      "Focus the picker and type a region’s initial. UI SDK handles keyboard matching. The guest reducer owns the selected region and whether the list is open.",
+      "Run UI behavior an agent writes in guest code with `@ts0/ui-sdk`. In this example, the guest decides how a click or an arrow key changes the rating and which stars to fill. UI SDK handles focus.",
     side: "Frontend",
-    file: "picker.ts0.tsx",
-    prompt: "Find the region that starts with the letter I type.",
-    source: pickerSource,
-    host: "const view = compileTsxView(source, { catalog })\nconst components = {\n  Select, SelectLabel, SelectTrigger,\n  SelectValue, SelectContent, SelectItem\n}\nconst picker = (\n  <Ts0View view={view} data={{ regions }}\n    components={components} />\n)",
+    file: "rating.ts0.tsx",
+    prompt:
+      "Build a five-star rating. Fill every star up to the selected rating, and let the arrow keys change it.",
+    link: { href: "/ui-sdk/", label: "Explore @ts0/ui-sdk" },
+    source: ratingSource,
+    host: `import { compileUiSdkView } from "@ts0/ui-sdk"
+import { Ts0View } from "@ts0/react"
+
+const { view, components } = compileUiSdkView(source, { allow: [] })
+const preview = <Ts0View view={view} components={components} />`,
   },
   {
     id: "react",

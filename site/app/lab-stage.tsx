@@ -331,9 +331,11 @@ function Stage({
                 : undefined
             }
             viewportClassName={
-              settled === undefined
-                ? undefined
-                : "max-h-[28rem] @min-[46rem]/example:max-h-[38rem]"
+              example.id === "ui-sdk"
+                ? "max-h-80"
+                : settled !== undefined
+                  ? "max-h-[28rem] @min-[46rem]/example:max-h-[38rem]"
+                  : undefined
             }
             onRun={(next) => {
               setSource(next)
