@@ -335,8 +335,9 @@ ${syntax.join("\n")}
   globals, clock or randomness. Synchronous programs can also import named
   guest functions from libraries the host supplies as source. Specifiers match
   the host's keys exactly. Libraries can import other libraries in acyclic order.
-- **React** — export \`View(data)\` by default. Import catalog names from
-  \`@ui\` or the host's configured module. Uppercase names can be implicit.
+- **React** — write \`export function View(data)\`. Default exports are not
+  supported. Import catalog names from \`@ui\` or the host's configured
+  module. Uppercase names can be implicit.
   For a stateful view, export \`initialState(data)\` and
   \`reducer(state, action)\` together and use \`View(data, state)\`.
   Return bounded JSON state. All host imports referenced by a stateful view or its libraries must be catalog elements. Sections
