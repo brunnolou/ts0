@@ -22,11 +22,11 @@
     },
     "@ts0/ui-sdk": {
       "incremental": 23327,
-      "assembled": 74787
+      "assembled": 75424
     },
     "@ts0/react": {
-      "incremental": 16537,
-      "assembled": 61988
+      "incremental": 17197,
+      "assembled": 62688
     },
     "@ts0/dom": {
       "incremental": 8511,
@@ -50,11 +50,11 @@
     },
     "@ts0/ai/view-script": {
       "incremental": 17937,
-      "assembled": 67355
+      "assembled": 67356
     },
     "@ts0/ai/preview": {
       "incremental": 8926,
-      "assembled": 15299
+      "assembled": 15350
     }
   }
 }
