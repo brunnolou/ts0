@@ -70,11 +70,11 @@ describe("Story Studio", () => {
     expect(metrics.fuelUsed).toBeGreaterThan(0)
     expect(metrics.fuelUsed).toBeLessThan(metrics.maxFuel)
     expect(metrics.peakMemory).toBeGreaterThan(0)
-    expect(metrics.maxMemory).toBe(65_536)
+    expect(metrics.maxMemory).toBe(98_304)
     // The full returned tree is part of the call's peak memory.
     expect(
       Math.round((100 * metrics.peakMemory) / metrics.maxMemory)
-    ).toBeLessThanOrEqual(79)
+    ).toBeLessThanOrEqual(53)
   })
 
   it("renders additional UI SDK families alongside the seed report", async () => {
@@ -476,7 +476,7 @@ function CoolingSites({ latest }) {
       message: "Accepted. Interaction state was reset.",
     })
     const { metrics, tree: editedTree } = story.read()
-    expect(metrics.maxMemory).toBe(65_536)
+    expect(metrics.maxMemory).toBe(98_304)
     expect(metrics.peakMemory).toBeLessThan(metrics.maxMemory)
     const tree = find(editedTree, "article")
     const cooling = tree?.children.at(-2)
@@ -495,7 +495,7 @@ function CoolingSites({ latest }) {
   })
 
   it.each([
-    ["MEMORY_LIMIT", 'export const View = () => "x".repeat(65_537)'],
+    ["MEMORY_LIMIT", 'export const View = () => "x".repeat(98_305)'],
     [
       "FUEL_EXCEEDED",
       `export function View({ datasets }) {

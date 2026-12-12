@@ -2,7 +2,7 @@ import { createOpenAI } from "@ai-sdk/openai"
 import { hostedChatBodyBytes } from "../src/chat-request.ts"
 import { validateConversation } from "../src/tool-definitions.ts"
 import { hasChatQuotaStorage, reserveChatRequest } from "./chat-quota.ts"
-import { defaultModel, storyPrompt, streamStory } from "./story-model.ts"
+import { defaultModel, storyAuthor, streamStory } from "./story-model.ts"
 
 const responseHeaders = { "Cache-Control": "no-store" }
 
@@ -89,7 +89,7 @@ async function hostedChat(request: Request) {
     const result = await streamStory(
       model,
       messages,
-      storyPrompt(),
+      storyAuthor({ script: true, preview: true }),
       request.signal,
       {
         maxOutputTokens: 8192,

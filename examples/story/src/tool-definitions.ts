@@ -1,13 +1,16 @@
 import {
-  getStaticToolName,
+  getToolName,
   isStaticToolUIPart,
+  isToolUIPart,
   safeValidateUIMessages,
 } from "ai"
 import type { ToolSet, UIMessage } from "ai"
 import { z } from "zod"
 // Vercel rewrites relative TypeScript imports when emitting the Node function.
+import { viewScriptSchema } from "../../../packages/ai/src/view-script-schema.ts"
 import { viewToolSchemas } from "../../../packages/ai/src/view-tool-schemas.ts"
 import { isChatImage } from "./chat-images.ts"
+import { classRules } from "./guest-class-rules.ts"
 import { svgTags } from "./intrinsic-tags.ts"
 
 const guestComponentGuidance = [
@@ -41,6 +44,38 @@ const guestStateGuidance = [
   "Bind Button through onClick. It dispatches the action without a value.",
   "An accepted write or edit keeps each key of the new initialState whose previous value has the same JSON type. Other keys take the new initial value. Rename a key or change its type to reset it.",
 ]
+
+// The notes beside the catalog in list_components and in a view script's
+// listComponents().
+const componentNotes = [
+  ...guestComponentGuidance,
+  "A ? suffix marks an optional prop. Use JSX key for mapped children.",
+  "Keep existing JSX keys when editing report blocks so the preview can highlight changes.",
+  ...guestStateGuidance,
+  ...classRules,
+  ...svgGuidance,
+  "Charts take flat rows. Set x and y to field names. For multiple series pass y field names in series. highlight compares against String(row[x]).",
+  "Put one figure and Step children inside Scrolly. Set value to the active Step id.",
+  "DataTable expects already sorted rows. Set sort to a field:asc or field:desc string and choose the direction in the reducer.",
+]
+
+// Captures stay small enough to send back within the hosted request limit.
+// Each saved write is audited at phone and desktop widths, where stories
+// render.
+const viewScriptOptions = {
+  maxCaptures: 2,
+  maxCaptureBytes: 96 * 1024,
+  viewports: [
+    { width: 375, height: 800 },
+    { width: 1280, height: 800 },
+  ],
+} as const
+
+// The browser runs run_view_script with a live preview. A runner without a
+// DOM offers it without one. "@ui" is the catalog's guest import module.
+function viewScriptDefinitions(hasPreview: boolean) {
+  return viewScriptSchema({ module: "@ui", hasPreview, ...viewScriptOptions })
+}
 
 const storyToolNames = {
   read_view: "read_story",
@@ -87,8 +122,14 @@ const toolDefinitions = {
   },
 } satisfies ToolSet
 
-const conversationTools = {
+// The tools a browser conversation can hold.
+const authorToolDefinitions = {
   ...toolDefinitions,
+  run_view_script: viewScriptDefinitions(true).tools.run_view_script,
+} satisfies ToolSet
+
+const conversationTools = {
+  ...authorToolDefinitions,
   web_search: { inputSchema: z.strictObject({}) },
 } satisfies ToolSet
 
@@ -122,12 +163,17 @@ async function validateConversation(raw: unknown): Promise<UIMessage[] | null> {
               part.type === "reasoning" ||
               part.type === "step-start" ||
               part.type === "source-url" ||
-              (isStaticToolUIPart(part) &&
+              (isToolUIPart(part) &&
+                // safeValidateUIMessages turns an errored call whose input
+                // fails the tool's schema into a dynamic-tool part, so a
+                // dynamic-tool part is admitted only in output-error.
+                (isStaticToolUIPart(part)
+                  ? part.state === "output-available" ||
+                    part.state === "output-error"
+                  : part.state === "output-error") &&
                 (part.providerExecuted
-                  ? getStaticToolName(part) === "web_search"
-                  : Object.hasOwn(toolDefinitions, getStaticToolName(part))) &&
-                (part.state === "output-available" ||
-                  part.state === "output-error"))
+                  ? getToolName(part) === "web_search"
+                  : Object.hasOwn(authorToolDefinitions, getToolName(part))))
           )
     )
   if (!valid) {
@@ -149,6 +195,8 @@ async function validateConversation(raw: unknown): Promise<UIMessage[] | null> {
 }
 
 export {
+  authorToolDefinitions,
+  componentNotes,
   guestComponentGuidance,
   guestStateGuidance,
   storyToolNames,
@@ -156,4 +204,6 @@ export {
   svgGuidance,
   toolDefinitions,
   validateConversation,
+  viewScriptDefinitions,
+  viewScriptOptions,
 }

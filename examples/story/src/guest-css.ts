@@ -231,7 +231,7 @@ type Issue = { reason: string; hint: string }
 
 const unknown: Issue = {
   reason: "Unknown utility",
-  hint: "use a supported utility",
+  hint: "use a supported utility or an arbitrary property in the form [property:value]",
 }
 const resources: Issue = {
   reason: "Forbidden function",

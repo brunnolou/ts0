@@ -1,7 +1,6 @@
 import type { z } from "zod"
 import { describeComponents, listComponents } from "./catalog"
 import { describeDataset, listDatasets } from "./datasets"
-import { classRules } from "./guest-class-rules"
 import { sourceAt, storyFailure, unknownStoryModule } from "./story"
 import type { Story, StoryChange, StoryResult } from "./story"
 import {
@@ -11,12 +10,8 @@ import {
   rejectedWrite,
   sourceLines,
 } from "@ts0/ai/react"
-import {
-  guestComponentGuidance,
-  guestStateGuidance,
-  svgGuidance,
-  toolDefinitions,
-} from "./tool-definitions"
+import { declinedChange, runViewScript } from "./story-script"
+import { componentNotes, toolDefinitions } from "./tool-definitions"
 
 function reportEdit(outcome: StoryResult) {
   if (!outcome.ok) {
@@ -31,12 +26,25 @@ function reportEdit(outcome: StoryResult) {
   }
 }
 
+// A declined change keeps the output shape the model knows.
+function reportReview(outcome: StoryResult) {
+  return !outcome.ok && outcome.error.code === declinedChange.error.code
+    ? { declined: true, error: outcome.error.message }
+    : reportEdit(outcome)
+}
+
 type WriteTool = "edit_story" | "edit_element" | "write_story"
+// The tools that change the story, and so wait for the chat to be ready.
+type ChangeTool = WriteTool | "run_view_script"
 
 function isWriteTool(name: string): name is WriteTool {
   return (
     name === "edit_story" || name === "edit_element" || name === "write_story"
   )
+}
+
+function isChangeTool(name: string): name is ChangeTool {
+  return isWriteTool(name) || name === "run_view_script"
 }
 
 async function runWrite<T>(
@@ -129,6 +137,8 @@ function executeTool(
             ? story.editElement(data.element, message, data.module)
             : story.edit(data, message)
       ).then(reportEdit)
+    case "run_view_script":
+      return runViewScript(story, input, message)
     case "list_datasets":
       return run(toolDefinitions[name].inputSchema, listDatasets)
     case "describe_dataset":
@@ -139,25 +149,19 @@ function executeTool(
       return run(toolDefinitions[name].inputSchema, ({ prefix }) =>
         prefix
           ? { components: describeComponents(prefix) }
-          : {
-              components: listComponents(),
-              notes: [
-                ...guestComponentGuidance,
-                "A ? suffix marks an optional prop. Use JSX key for mapped children.",
-                "Keep existing JSX keys when editing report blocks so the preview can highlight changes.",
-                ...guestStateGuidance,
-                ...classRules,
-                ...svgGuidance,
-                "Charts take flat rows. Set x and y to field names. For multiple series pass y field names in series. highlight compares against String(row[x]).",
-                "Put one figure and Step children inside Scrolly. Set value to the active Step id.",
-                "DataTable expects already sorted rows. Set sort to a field:asc or field:desc string and choose the direction in the reducer.",
-              ],
-            }
+          : { components: listComponents(), notes: componentNotes }
       )
     default:
       return storyFailure("UNKNOWN_TOOL", "This tool is unavailable.")
   }
 }
 
-export { executeTool, isWriteTool, proposeToolWrite, reportEdit }
-export type { WriteTool }
+export {
+  executeTool,
+  isChangeTool,
+  isWriteTool,
+  proposeToolWrite,
+  reportEdit,
+  reportReview,
+}
+export type { ChangeTool, WriteTool }

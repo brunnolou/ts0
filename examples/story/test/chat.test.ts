@@ -6,11 +6,12 @@ import {
 } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
 import { expect, it, vi } from "vitest"
-import { defaultModel, streamStory } from "../server/chat"
+import { defaultModel, storyAuthor, streamStory } from "../server/chat"
 import { createStory, seedSource } from "../src/story"
 import { createStoryPreview, streamedWrite } from "../src/story-preview"
 import { executeTool } from "../src/story-tools"
 
+const author = { ...storyAuthor(), instructions: "Edit this story." }
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 5, text: 5, reasoning: 0 },
@@ -69,7 +70,7 @@ it("streams a model tool call, edits the browser story, and sends the result bac
   })
   const fetch = vi.fn<typeof globalThis.fetch>(async (_, init) => {
     const { messages } = JSON.parse(String(init?.body))
-    const result = await streamStory(model, messages, "Edit this story.")
+    const result = await streamStory(model, messages, author)
     return result.toUIMessageStreamResponse({ originalMessages: messages })
   })
   const chat = new Chat({
@@ -152,7 +153,7 @@ it("streams write_story input to the browser and previews it before the write", 
     transport: new DefaultChatTransport({
       fetch: async (_, init) => {
         const { messages } = JSON.parse(String(init?.body))
-        const result = await streamStory(model, messages, "Edit this story.")
+        const result = await streamStory(model, messages, author)
         return result.toUIMessageStreamResponse({ originalMessages: messages })
       },
     }),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer, preview } from "vite"
@@ -53,7 +53,7 @@ async function open(page) {
   await page.getByText("Add OPENAI_API_KEY", { exact: false }).waitFor({
     state: "attached",
   })
-  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  await page.getByText(/^\d[\d,]*\/98,304 memory$/).waitFor()
   assert.equal(await page.locator(".recharts-surface").count(), 3)
   assert.equal(await page.locator("head link[data-story-font]").count(), 0)
 }
@@ -1099,6 +1099,29 @@ async function exerciseChat(page) {
   assert.match(await savedSource(page), /Cooling the city/)
 }
 
+// A saved write's layout audit covers phone and desktop widths. The seed
+// story sets no text below the audit's minimum font size.
+function checkLayout(layout, label) {
+  assert.deepEqual(
+    layout.map(({ viewport }) => [viewport.width, viewport.height]),
+    [
+      [375, 800],
+      [1280, 800],
+    ],
+    JSON.stringify(layout)
+  )
+  for (const entry of layout) {
+    assert.ok(Array.isArray(entry.issues), JSON.stringify(entry))
+    assert.deepEqual(
+      entry.issues.filter(({ kind }) => kind === "small-text"),
+      []
+    )
+  }
+  console.log(
+    `${label} layout issues: ${layout.map(({ viewport, issues }) => `${issues.length} at ${viewport.width}px`).join(", ")}`
+  )
+}
+
 async function exerciseStaleReview(page) {
   await mockChat(page)
   await page.addInitScript(() => {
@@ -1173,6 +1196,14 @@ async function exerciseStaleReview(page) {
   await prompt.fill("Retitle the story.")
   await prompt.press("Enter")
   await page.getByText("Done.", { exact: true }).waitFor()
+  const retitled = await page.evaluate(
+    () =>
+      window.chatRequests[1].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "retitle").output
+  )
+  assert.equal(retitled.ok, true, JSON.stringify(retitled))
+  checkLayout(retitled.layout, "Direct write")
 
   await page.getByRole("button", { name: "Inspect" }).click()
   await prompt.fill("Retitle the chart with web research.")
@@ -1216,6 +1247,142 @@ async function exerciseStaleReview(page) {
       "Average hot nights per district",
       "District night temperatures"
     )
+  )
+}
+
+// A view script mounts, audits, queries, edits and captures the draft in the
+// preview under the production CSP, then waits for review because the turn
+// used web sources. The capture fetches the guest fonts to embed them.
+async function exerciseViewScript(page) {
+  await mockChat(page)
+  const script = `import { commit, editElement, listElements } from "ts0:view"
+import { auditLayout, capture, mount, query } from "ts0:preview"
+export async function run() {
+  const mounted = await mount({ viewport: { width: 1280, height: 800 } })
+  if (!mounted.ok) {
+    return mounted
+  }
+  const audit = await auditLayout({ maxIssues: 5 })
+  if (!audit.ok) {
+    return audit
+  }
+  const headings = await listElements({ tag: "h1" })
+  if (!headings.ok) {
+    return headings
+  }
+  const edit = await editElement({ elementId: headings.elements[0].elementId, action: "set_text", text: "Scripted headline" })
+  if (!edit.ok) {
+    return edit
+  }
+  const heading = await query("h1", { limit: 1 })
+  if (!heading.ok) {
+    return heading
+  }
+  const shot = await capture({ label: "after", dpr: 0.25, quality: 0.5 })
+  if (!shot.ok) {
+    return shot
+  }
+  const saved = await commit()
+  if (!saved.ok) {
+    return saved
+  }
+  return { issues: audit.issues.length, heading: heading.matches[0], capture: shot }
+}`
+  await page.addInitScript((source) => {
+    window.cspViolations = []
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.cspViolations.push(event.effectiveDirective)
+    })
+    window.respondToChat = (send, finish, request) => {
+      send({ type: "start-step" })
+      if (request === 1) {
+        send({
+          type: "source-url",
+          sourceId: "source",
+          url: "https://example.com/",
+          title: "Example source",
+        })
+        send({
+          type: "tool-input-available",
+          toolCallId: "script",
+          toolName: "run_view_script",
+          input: { source },
+        })
+      } else {
+        send({ type: "text-start", id: "done" })
+        send({ type: "text-delta", id: "done", delta: "Done." })
+        send({ type: "text-end", id: "done" })
+      }
+      send({ type: "finish-step" })
+      finish()
+    }
+  }, script)
+  const fonts = []
+  await page.route("https://fonts.googleapis.com/**", (route) => {
+    fonts.push(route.request().resourceType())
+    return route.fulfill({ contentType: "text/css", body: "" })
+  })
+  await page.goto(productionUrl)
+  const prompt = page.getByRole("textbox", { name: "Ask for a story edit" })
+  await prompt.fill("Check the layout and retitle the story.")
+  await prompt.press("Enter")
+  const apply = page.getByRole("button", { name: "Apply change" })
+  await apply.waitFor()
+  // The commit waits for review, so the preview frame is still mounted.
+  const frame = await page.evaluate(() => {
+    const doc = document.querySelector("iframe[aria-hidden]").contentDocument
+    const heading = doc.querySelector("h1")
+    return {
+      bodyClass: doc.body.className,
+      fonts: doc.head.querySelectorAll('link[href^="https://fonts.googleapis"]')
+        .length,
+      sheets: doc.styleSheets.length,
+      text: heading.textContent,
+      width: heading.getBoundingClientRect().width,
+      family: getComputedStyle(heading).fontFamily,
+    }
+  })
+  assert.equal(frame.bodyClass, "story-preview")
+  assert.ok(frame.fonts > 0 && fonts.length > 0)
+  assert.ok(frame.sheets > frame.fonts)
+  assert.equal(frame.text, "Scripted headline")
+  // Guest CSS applies: max-w-[740px] bounds the headline.
+  assert.ok(frame.width > 0 && frame.width <= 740, String(frame.width))
+  await page
+    .locator(".story-preview[data-draft]")
+    .getByText("Scripted headline")
+    .waitFor()
+  assert.equal(await savedSource(page), seedSource)
+  await apply.click()
+  await page.getByText("Done.", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "run_view_script Done" }).waitFor()
+  assert.equal(
+    await savedSource(page),
+    seedSource.replace("When the city can’t cool down", "Scripted headline")
+  )
+  const result = await page.evaluate(
+    () =>
+      window.chatRequests[1].messages
+        .at(-1)
+        .parts.find(({ toolCallId }) => toolCallId === "script").output
+  )
+  assert.equal(result.ok, true, JSON.stringify(result.error ?? result.value))
+  assert.equal(result.committed, true)
+  assert.equal(typeof result.value.issues, "number")
+  assert.equal(result.value.heading.tag, "h1")
+  assert.equal(result.captures.length, 1)
+  checkLayout(result.layout, "View script commit")
+  const [image] = result.captures
+  assert.match(image.mediaType, /^image\/(webp|jpeg)$/)
+  assert.ok(image.width > 0 && image.height > 0)
+  assert.deepEqual(await page.evaluate(() => window.cspViolations), [])
+  assert.ok(fonts.includes("fetch"), fonts.join())
+  await writeFile(
+    fileURLToPath(new URL("view-script-capture.webp", output)),
+    Buffer.from(image.data, "base64")
+  )
+  console.log(
+    `View script: ${result.value.issues} layout issues, capture ${image.width} x ${image.height}, ${image.data.length} base64 bytes`
   )
 }
 
@@ -1344,7 +1511,7 @@ async function exerciseStreaming(page) {
   await page.getByText("Done.", { exact: true }).waitFor()
   assert.equal(await page.locator(".story-pending").count(), 0)
   assert.equal(await page.locator(".recharts-surface").count(), 3)
-  await page.getByText(/^\d[\d,]*\/65,536 memory$/).waitFor()
+  await page.getByText(/^\d[\d,]*\/98,304 memory$/).waitFor()
   // The accepted write kept the zone filter.
   await rows(8).waitFor()
 
@@ -2036,6 +2203,10 @@ try {
           chat.setDefaultTimeout(7_500)
           await exerciseChat(chat)
           await chat.close()
+          const viewScript = await browser.newPage()
+          viewScript.setDefaultTimeout(7_500)
+          await exerciseViewScript(viewScript)
+          await viewScript.close()
           const staleReview = await browser.newPage()
           staleReview.setDefaultTimeout(7_500)
           await exerciseStaleReview(staleReview)

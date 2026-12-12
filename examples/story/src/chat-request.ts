@@ -1,7 +1,48 @@
 import type { UIMessage } from "ai"
 
+type Part = UIMessage["parts"][number]
+
 const hostedChatBodyBytes = 256 * 1024
 const encoder = new TextEncoder()
+
+// A view script result that holds screenshots.
+function hasCaptures(part: Part) {
+  return (
+    part.type === "tool-run_view_script" &&
+    part.state === "output-available" &&
+    typeof part.output === "object" &&
+    part.output !== null &&
+    Object.hasOwn(part.output, "captures")
+  )
+}
+
+function withoutCaptures(part: Part): Part {
+  if (!hasCaptures(part) || !("output" in part)) {
+    return part
+  }
+  const { captures: _captures, ...output } = part.output as {
+    captures: unknown
+  }
+  return { ...part, output } as Part
+}
+
+// Screenshots are the largest tool results. Like an attached image, only the
+// newest stays in the history.
+function latestCaptures(messages: UIMessage[]) {
+  const latest = messages
+    .flatMap(({ parts }) => parts.filter(hasCaptures))
+    .at(-1)
+  return messages.map((message) =>
+    message.parts.some((part) => part !== latest && hasCaptures(part))
+      ? {
+          ...message,
+          parts: message.parts.map((part) =>
+            part === latest ? part : withoutCaptures(part)
+          ),
+        }
+      : message
+  )
+}
 
 type ReadScope = {
   readonly fullAll: boolean
@@ -99,7 +140,9 @@ function chatRequest(messages: UIMessage[], maxBytes: number) {
   const lastUser = messages.findLastIndex(({ role }) => role === "user")
   const turn = messages.slice(Math.max(0, lastUser)).map((message) => ({
     ...message,
-    parts: message.parts.filter(({ type }) => type !== "file"),
+    parts: message.parts
+      .filter(({ type }) => type !== "file")
+      .map(withoutCaptures),
   }))
   const withoutImage = { messages: turn }
   if (encoder.encode(JSON.stringify(withoutImage)).length <= maxBytes) {
@@ -166,4 +209,4 @@ function chatRequest(messages: UIMessage[], maxBytes: number) {
   )
 }
 
-export { chatRequest, hostedChatBodyBytes }
+export { chatRequest, hostedChatBodyBytes, latestCaptures }

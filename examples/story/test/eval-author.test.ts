@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   formatTracesMarkdown,
   runAuthorEval,
+  runAuthorEvalCli,
 } from "../scripts/eval-author-runner.ts"
 import { defaultModel } from "../server/story-model.ts"
 import { seedSource } from "../src/story.ts"
@@ -158,6 +159,12 @@ describe("Story Studio author eval", () => {
     })
     const report = await runAuthorEval({ model })
     expect(report.results).toHaveLength(9)
+    expect(report.toolset).toBe("direct")
+    expect(Object.keys(report.tools)).not.toContain("run_view_script")
+    expect(report.system).not.toContain("run_view_script")
+    expect(model.doStreamCalls[0].tools?.map(({ name }) => name)).toEqual(
+      expect.not.arrayContaining(["run_view_script"])
+    )
     for (const result of report.results) {
       expect(
         result.checks.details.filter(({ passed }) => !passed),
@@ -461,5 +468,70 @@ describe("Story Studio author eval", () => {
       })
     }
     expect(formatTracesMarkdown(report)).toContain("(#selected-set-text-run-2)")
+  })
+
+  it("offers run_view_script without a preview with --tools script", async () => {
+    const script = `import { commit, editView } from "ts0:view"
+export async function run() {
+  const edit = await editView({ edits: [{ old_string: "When the city can’t cool down", new_string: "After sunset in the city" }] })
+  if (!edit.ok) {
+    return edit
+  }
+  const saved = await commit()
+  return saved.ok
+}`
+    const model = new MockLanguageModelV4({
+      doStream: [call("run_view_script", { source: script }), reply()],
+    })
+    const report = await runAuthorEval({
+      model,
+      tasks: ["selected-set-text"],
+      toolset: "script",
+    })
+    expect(report.toolset).toBe("script")
+    expect(report.tools.run_view_script).toMatchObject({
+      description: expect.not.stringContaining("ts0:preview"),
+      inputSchema: { required: ["source"] },
+    })
+    expect(report.system).toContain('Import from "ts0:view"')
+    expect(report.system).not.toContain('Import from "ts0:preview"')
+    expect(model.doStreamCalls[0].tools?.map(({ name }) => name)).toContain(
+      "run_view_script"
+    )
+    const [result] = report.results
+    expect(
+      result.checks.details.find(({ name }) => name === "Headline text")
+    ).toMatchObject({ passed: true })
+    expect(result.metrics).toMatchObject({
+      viewScriptCalls: 1,
+      otherToolCalls: 0,
+      rejectedCalls: 0,
+    })
+    expect(result.steps[0].toolCalls[0].outputSummary).toMatchObject({
+      ok: true,
+      committed: true,
+      value: true,
+    })
+    expect(model.doStreamCalls[1].prompt).toContainEqual({
+      role: "tool",
+      content: [
+        expect.objectContaining({
+          toolCallId: "run_view_script",
+          output: {
+            type: "json",
+            value: expect.objectContaining({ ok: true, committed: true }),
+          },
+        }),
+      ],
+    })
+    const markdown = formatTracesMarkdown(report)
+    expect(markdown).toContain("- Tools **script**")
+    expect(markdown).toContain("run_view_script **1**")
+  })
+
+  it("rejects an unknown --tools value before it needs an API key", async () => {
+    await expect(runAuthorEvalCli(["--tools", "preview"])).rejects.toThrow(
+      "--tools must be direct or script."
+    )
   })
 })

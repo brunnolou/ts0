@@ -70,6 +70,9 @@ importers:
       '@vercel/blob':
         specifier: 2.9.0
         version: 2.9.0
+      '@zumer/snapdom':
+        specifier: 3.10.0
+        version: 3.10.0
       ai:
         specifier: 7.0.188
         version: 7.0.188(zod@4.6.7)
@@ -1717,6 +1720,9 @@ packages:
 
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
+
+  '@zumer/snapdom@3.10.0':
+    resolution: {integrity: sha512-0KvIZnoZk0xvfEtsanAn4n+6eQ5IQmsWnh/LR6oxWyYSDSgx3SBQ1QM55YM5jU0IHkI+hahZnDYE6wziyNETYw==}
 
   acorn@8.19.0:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
@@ -3694,6 +3700,8 @@ snapshots:
       css-tree: 3.2.1
 
   '@workflow/serde@4.1.0': {}
+
+  '@zumer/snapdom@3.10.0': {}
 
   acorn@8.19.0: {}
 
