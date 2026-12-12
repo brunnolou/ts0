@@ -1,9 +1,10 @@
-import { readdir, readFile, realpath, stat } from "node:fs/promises"
+import { readFile, realpath } from "node:fs/promises"
 import { findPackageJSON } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { gzipSync } from "node:zlib"
 import { build } from "esbuild"
+import { logicalBytes, packedCoreBytes } from "../package-size.mjs"
 
 const root = fileURLToPath(new URL(".", import.meta.url))
 const core = await realpath(join(root, "node_modules/@ts0/core"))
@@ -52,20 +53,6 @@ function bundleSizes(assets, ids) {
   }
 }
 
-async function pathBytes(path) {
-  const info = await stat(path)
-  if (!info.isDirectory()) {
-    return info.size
-  }
-  const names = await readdir(path)
-  const sizes = await Promise.all(
-    names
-      .filter((name) => name !== "node_modules")
-      .map((name) => pathBytes(join(path, name)))
-  )
-  return sizes.reduce((total, bytes) => total + bytes, 0)
-}
-
 async function packageBytes(names) {
   const seen = new Set()
   async function visit(name, parent) {
@@ -75,7 +62,7 @@ async function packageBytes(names) {
     }
     seen.add(manifest)
     const pkg = JSON.parse(await readFile(manifest, "utf8"))
-    const bytes = await pathBytes(dirname(manifest))
+    const bytes = logicalBytes(dirname(manifest))
     const deps = Object.keys(pkg.dependencies ?? {})
     const nestedRequire = pathToFileURL(manifest)
     const sizes = await Promise.all(
@@ -90,19 +77,8 @@ async function packageBytes(names) {
 }
 
 async function installedSizes() {
-  const entries = await readdir(core)
-  const manifest = JSON.parse(
-    await readFile(join(core, "package.json"), "utf8")
-  )
-  const published = entries.filter(
-    (name) =>
-      manifest.files.includes(name) || /^(license|package.json)$/i.test(name)
-  )
-  const sizes = await Promise.all(
-    published.map((path) => pathBytes(join(core, path)))
-  )
   return {
-    ts0: sizes.reduce((total, bytes) => total + bytes, 0),
+    ts0: packedCoreBytes(),
     minimal: await packageBytes([
       "quickjs-emscripten-core",
       "@jitl/quickjs-wasmfile-release-sync",

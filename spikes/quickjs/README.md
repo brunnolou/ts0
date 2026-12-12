@@ -32,7 +32,7 @@ Chromium on localhost. esbuild and Playwright come from the root lockfile.
   counts the type-stripper ESM. Installed size sums logical package-file bytes and
   counts the production dependency graph once per setup. It excludes the
   type-stripper, dev dependencies, filesystem block padding, and pnpm store
-  deduplication. The ts0 install count uses the workspace build's published files.
+  deduplication. The ts0 install count uses the unpacked publish tarball.
 - **TypeScript preparation.** QuickJS takes JavaScript. We use Sucrase's
   TypeScript-only transform with ES transforms disabled. It is a browser-ready
   JavaScript bundle that handles TypeScript and provides an optional JSX

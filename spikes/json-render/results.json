@@ -34,7 +34,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 53580
+          "value": 53776
         },
         {
           "subject": "alternative",
@@ -58,7 +58,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 175434
+          "value": 173600
         },
         {
           "subject": "alternative",
@@ -106,15 +106,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 64.08,
-          "p95": 93.58,
+          "value": 65.17,
+          "p95": 96.46,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 7.46,
-          "p95": 10.25,
+          "value": 7.5,
+          "p95": 12.25,
           "samples": 2000
         }
       ]
@@ -129,15 +129,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 63.63,
-          "p95": 75.75,
+          "value": 63.96,
+          "p95": 84.17,
           "samples": 2000
         },
         {
           "subject": "alternative",
           "label": "json-render",
-          "value": 24.75,
-          "p95": 32.04,
+          "value": 26.17,
+          "p95": 35.04,
           "samples": 2000
         }
       ]
@@ -176,22 +176,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 80,
-          "p95": 130,
+          "value": 75,
+          "p95": 135,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "json-render",
           "value": 40,
-          "p95": 65,
+          "p95": 75,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "A2UI",
           "value": 160,
-          "p95": 265,
+          "p95": 255,
           "samples": 240
         }
       ]
@@ -206,8 +206,8 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 90,
-          "p95": 140,
+          "value": 80,
+          "p95": 125,
           "samples": 240
         },
         {
@@ -221,7 +221,7 @@
           "subject": "alternative",
           "label": "A2UI",
           "value": 105,
-          "p95": 165,
+          "p95": 155,
           "samples": 240
         }
       ]

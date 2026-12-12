@@ -1,15 +1,8 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { randomBytes, randomUUID } from "node:crypto"
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
-import { cpus, tmpdir, version } from "node:os"
+import { readFileSync, writeFileSync } from "node:fs"
+import { cpus, version } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
@@ -18,6 +11,7 @@ import { createRunner, getHostFunctionContext } from "run"
 import { compile } from "../../packages/core/dist/index.js"
 import { compileAsync } from "../../packages/core/dist/async.js"
 import { createRun, runDurable } from "../../packages/core/dist/durable.js"
+import { packedCoreBytes, standalonePackageBytes } from "../package-size.mjs"
 import { endlessLoop, runProbes } from "./probes.mjs"
 import {
   checkSummary,
@@ -311,52 +305,6 @@ async function runApproval() {
   }
 }
 
-function logicalBytes(path) {
-  const stat = statSync(path)
-  if (!stat.isDirectory()) {
-    return stat.size
-  }
-  return readdirSync(path).reduce(
-    (total, entry) => total + logicalBytes(join(path, entry)),
-    0
-  )
-}
-
-function installedBytes() {
-  const temporary = mkdtempSync(join(tmpdir(), "ts0-run-footprint-"))
-  try {
-    const { filename } = JSON.parse(
-      execFileSync(
-        "pnpm",
-        [
-          "--config.ignore-scripts=true",
-          "--filter",
-          "@ts0/core",
-          "pack",
-          "--json",
-          "--pack-destination",
-          temporary,
-        ],
-        { cwd: directory, encoding: "utf8" }
-      )
-    )
-    execFileSync("tar", ["-xzf", filename, "-C", temporary])
-    const ts0 = join(temporary, "package")
-    const runtime = fileURLToPath(new URL(".", runPackage))
-    for (const dir of [ts0, runtime]) {
-      const pkg = JSON.parse(readFileSync(join(dir, "package.json")))
-      assert.deepEqual(
-        pkg.dependencies ?? {},
-        {},
-        "Update the package tree count for new runtime dependencies"
-      )
-    }
-    return { ts0: logicalBytes(ts0), alternative: logicalBytes(runtime) }
-  } finally {
-    rmSync(temporary, { recursive: true, force: true })
-  }
-}
-
 async function browserBundle() {
   const settings = {
     absWorkingDir: directory,
@@ -403,7 +351,10 @@ assert.equal(
   "24",
   "Use Node 24 for the spike"
 )
-const installed = installedBytes()
+const installed = {
+  ts0: packedCoreBytes(),
+  alternative: standalonePackageBytes(fileURLToPath(new URL(".", runPackage))),
+}
 const bundle = await browserBundle()
 const coldSamples = await sample(
   { ts0: () => cold("ts0"), alternative: () => cold("alternative") },
@@ -551,9 +502,9 @@ const metrics = [
   ),
   metric(
     "loop-stop",
-    "Reject an infinite loop",
+    "Stop an infinite loop",
     "ms",
-    "Elapsed host time to reject the same while loop. ts0 rejects it during compilation. Run accepts it and reaches a configured 30 ms guest execution timeout.",
+    "Elapsed host time from source to a stop on the same while loop. ts0 compiles and runs it until the default fuel limit. Run reaches a configured 30 ms guest execution timeout.",
     loopSamples
   ),
 ]

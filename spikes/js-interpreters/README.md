@@ -22,7 +22,7 @@ and headless Chromium 159.0.8154.6. Timings vary with browser, machine, and load
 
 ## Packages and setup
 
-- **@ts0/core 0.3.0-beta.0** uses the built synchronous entry. The TSX fixture
+- **@ts0/core 0.3.0-beta.3** uses the built synchronous entry. The TSX fixture
   enables `jsx: true` and returns an element descriptor. It exercises compilation
   and evaluation without involving a React renderer.
 - **Sval 0.6.12** uses the published ESM entry, Acorn 8.19.0 from the workspace
@@ -116,7 +116,7 @@ fresh host `{}` or `[]`. The host removes the marker after each probe.
 
 `isolation-worker.mjs` runs two unbounded programs in a dedicated Web Worker
 per engine, with a 1,000 ms host deadline: `while (true) {}` (unbounded
-recursion for ts0, which has no `while`) and doubling a string to 64 MiB.
+recursion for the ts0 fixture) and doubling a string to 64 MiB.
 JS-Interpreter runs once with `run()` and once with a host cap of 1,000,000
 `step()` calls. Sval runs with its defaults and with explicit `sandBox: true`.
 ts0 runs with its default limits.

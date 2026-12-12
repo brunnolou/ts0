@@ -1,13 +1,13 @@
 {
   "slug": "vercel-run",
-  "measuredAt": "2026-12-07",
+  "measuredAt": "2026-12-12",
   "environment": {
     "os": "macOS 27.2.1",
     "cpu": "Apple M4 Pro",
     "node": "24.18.0"
   },
   "versions": {
-    "@ts0/core": "0.3.0-beta.0",
+    "@ts0/core": "0.3.0-beta.3",
     "run": "2.1.14",
     "esbuild": "0.28.2"
   },
@@ -22,12 +22,12 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 462320
+          "value": 567373
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 1521381
+          "value": 1519063
         }
       ]
     },
@@ -41,15 +41,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 31.515,
-          "p95": 33.245,
+          "value": 28.349,
+          "p95": 31.385,
           "samples": 24
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 123.23,
-          "p95": 131.69,
+          "value": 108.94,
+          "p95": 113.73,
           "samples": 24
         }
       ]
@@ -64,15 +64,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.030187,
-          "p95": 0.056,
+          "value": 0.022375,
+          "p95": 0.041458,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.7131,
-          "p95": 3.5472,
+          "value": 2.3473,
+          "p95": 3.2134,
           "samples": 240
         }
       ]
@@ -87,15 +87,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.090812,
-          "p95": 0.15075,
+          "value": 0.066875,
+          "p95": 0.106,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.7131,
-          "p95": 3.5472,
+          "value": 2.3473,
+          "p95": 3.2134,
           "samples": 240
         }
       ]
@@ -110,15 +110,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.016083,
-          "p95": 0.028584,
+          "value": 0.012542,
+          "p95": 0.019542,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.6426,
-          "p95": 3.2881,
+          "value": 2.2524,
+          "p95": 2.6168,
           "samples": 240
         }
       ]
@@ -133,15 +133,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.88314,
-          "p95": 1.139,
+          "value": 0.7487,
+          "p95": 0.97852,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 70.663,
-          "p95": 80.118,
+          "value": 66.094,
+          "p95": 75.22,
           "samples": 60
         }
       ]
@@ -156,15 +156,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 102580,
-          "p95": 109970,
+          "value": 114580,
+          "p95": 124030,
           "samples": 20
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 376.41,
-          "p95": 397.68,
+          "value": 445.98,
+          "p95": 454.22,
           "samples": 20
         }
       ]
@@ -179,15 +179,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 108260,
-          "p95": 117610,
+          "value": 111640,
+          "p95": 121110,
           "samples": 20
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 1945.8,
-          "p95": 2048.1,
+          "value": 2073.5,
+          "p95": 2203.4,
           "samples": 20
         }
       ]
@@ -202,15 +202,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.0785,
-          "p95": 0.12212,
+          "value": 0.065917,
+          "p95": 0.097667,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 12.436,
-          "p95": 13.84,
+          "value": 11,
+          "p95": 11.982,
           "samples": 60
         }
       ]
@@ -225,15 +225,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.055812,
-          "p95": 0.076542,
+          "value": 0.047458,
+          "p95": 0.06575,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 3.1637,
-          "p95": 4.0794,
+          "value": 2.5591,
+          "p95": 3.0365,
           "samples": 60
         }
       ]
@@ -259,23 +259,23 @@
     },
     {
       "id": "loop-stop",
-      "label": "Reject an infinite loop",
+      "label": "Stop an infinite loop",
       "unit": "ms",
       "better": "lower",
-      "method": "Elapsed host time to reject the same while loop. ts0 rejects it during compilation. Run accepts it and reaches a configured 30 ms guest execution timeout.",
+      "method": "Elapsed host time from source to a stop on the same while loop. ts0 compiles and runs it until the default fuel limit. Run reaches a configured 30 ms guest execution timeout.",
       "values": [
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.030604,
-          "p95": 0.054667,
+          "value": 0.569,
+          "p95": 0.68533,
           "samples": 24
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 86.224,
-          "p95": 91.483,
+          "value": 80.874,
+          "p95": 82.366,
           "samples": 24
         }
       ]
@@ -285,7 +285,7 @@
     {
       "id": "browser-bundle",
       "label": "Bundle for a browser",
-      "ts0": "esbuild produces 124436 bytes of minified ES2022 ESM and 36090 bytes at gzip-9. The bundle contains JavaScript only.",
+      "ts0": "esbuild produces 139871 bytes of minified ES2022 ESM and 42148 bytes at gzip-9. The bundle contains JavaScript only.",
       "alternative": "esbuild cannot resolve Node built-ins (node:async_hooks, node:buffer, node:crypto, node:events, node:module, node:os, node:worker_threads). Run requires Node worker APIs beyond the Web APIs in browsers and web-only edge runtimes."
     },
     {
@@ -297,7 +297,7 @@
     {
       "id": "runaway-loop",
       "label": "Stop an infinite loop",
-      "ts0": "Compile refuses while (true) with DISALLOWED_SYNTAX.",
+      "ts0": "FUEL_EXCEEDED at the default fuel limit.",
       "alternative": "RUN_CPU_TIMEOUT with a 30 ms guest execution limit and a 500 ms wall-clock limit."
     },
     {
