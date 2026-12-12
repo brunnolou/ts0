@@ -168,8 +168,12 @@ describe("Story Studio", () => {
     const heading = '<h3 className="text-[17px] [font-weight:650]">'
     expect(
       await executeTool(story, "edit_story", {
-        old_string: heading,
-        new_string: '<h3 className="text-[19px] [font-weight:650]">',
+        edits: [
+          {
+            old_string: heading,
+            new_string: '<h3 className="text-[19px] [font-weight:650]">',
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     const { source, tree, changes, sourceOf } = story.read()
@@ -195,9 +199,13 @@ describe("Story Studio", () => {
     expect(find(story.read().tree, "Button")).toBeDefined()
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "function Toggle(",
-        new_string:
-          'function Button({ children }) {\n  return <strong className="text-xs">{children}</strong>\n}\n\nfunction Toggle(',
+        edits: [
+          {
+            old_string: "function Toggle(",
+            new_string:
+              'function Button({ children }) {\n  return <strong className="text-xs">{children}</strong>\n}\n\nfunction Toggle(',
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     const { source, tree, sourceOf } = story.read()
@@ -229,16 +237,24 @@ describe("Story Studio", () => {
     })
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "An evening",
-        new_string: "A summer",
+        edits: [
+          {
+            old_string: "An evening",
+            new_string: "A summer",
+          },
+        ],
       })
     ).toEqual({ ok: true, message: "Accepted. Interaction state was reset." })
     const accepted = story.read()
     expect(accepted.source).toContain("A summer")
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "h1>An",
-        new_string: "",
+        edits: [
+          {
+            old_string: "h1>An",
+            new_string: "",
+          },
+        ],
       })
     ).toMatchObject({ ok: false, error: { code: "EDIT_MATCH" } })
     expect(
@@ -256,8 +272,12 @@ describe("Story Studio", () => {
     })
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "<h1>",
-        new_string: "<h1 className={42}>",
+        edits: [
+          {
+            old_string: "<h1>",
+            new_string: "<h1 className={42}>",
+          },
+        ],
       })
     ).toMatchObject({ ok: false })
     expect(
@@ -322,8 +342,12 @@ describe("Story Studio", () => {
       expect(await story.writeFromAssistant(source)).toEqual({ ok: true })
       expect(
         await executeTool(story, "edit_story", {
-          old_string: scatter + line,
-          new_string: line + scatter,
+          edits: [
+            {
+              old_string: scatter + line,
+              new_string: line + scatter,
+            },
+          ],
         })
       ).toMatchObject({ ok: true })
       const { tree, changes } = story.read()
@@ -353,8 +377,12 @@ describe("Story Studio", () => {
     ).toEqual({ ok: true })
     expect(
       await executeTool(story, "edit_story", {
-        old_string: stable + moved,
-        new_string: moved + stable,
+        edits: [
+          {
+            old_string: stable + moved,
+            new_string: moved + stable,
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     const { tree, changes } = story.read()
@@ -389,8 +417,12 @@ describe("Story Studio", () => {
     ).toEqual({ ok: true })
     expect(
       await executeTool(story, "edit_story", {
-        old_string: first + second,
-        new_string: second + first,
+        edits: [
+          {
+            old_string: first + second,
+            new_string: second + first,
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     const expected =
@@ -417,8 +449,10 @@ describe("Story Studio", () => {
     const story = await createStory()
     const end = "      <Method />\n    </article>\n  )\n}\n"
     const result = await executeTool(story, "edit_story", {
-      old_string: end,
-      new_string: `      <CoolingSites latest={latest} />
+      edits: [
+        {
+          old_string: end,
+          new_string: `      <CoolingSites latest={latest} />
 ${end}
 function CoolingSites({ latest }) {
   return (
@@ -434,6 +468,8 @@ function CoolingSites({ latest }) {
   )
 }
 `,
+        },
+      ],
     })
     expect(result).toEqual({
       ok: true,

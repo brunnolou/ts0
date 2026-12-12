@@ -68,7 +68,13 @@ function pack() {
       deepEqual(packed.dependencies, { "@ts0/core": packed.version })
     }
     if (name === "ai") {
-      deepEqual(Object.keys(packed.exports).sort(), [".", "./async", "./react"])
+      deepEqual(Object.keys(packed.exports).sort(), [
+        ".",
+        "./async",
+        "./preview",
+        "./react",
+        "./view-script",
+      ])
       equal(packed.peerDependenciesMeta["@ts0/react"].optional, true)
     }
     if (name === "ui-sdk") {
@@ -167,18 +173,42 @@ try {
     import { createTs0Tools } from "@ts0/ai"
     import { createTs0AsyncTools } from "@ts0/ai/async"
     import { createTs0ViewTools } from "@ts0/ai/react"
+    import {
+      createTs0ViewAuthoringTools,
+      viewScriptSchema,
+    } from "@ts0/ai/view-script"
+    import { createDomPreviewAdapter } from "@ts0/ai/preview"
     import { defineCatalog } from "@ts0/react"
 
     const sync = createTs0Tools()
     const async = createTs0AsyncTools()
-    const view = createTs0ViewTools({ catalog: defineCatalog({ components: {} }) })
+    const catalog = defineCatalog({ components: {} })
+    const view = createTs0ViewTools({ catalog })
+    const document = {
+      read: () => ({ revision: 1, source: "export const View = () => null" }),
+      commit: () => false,
+    }
+    // Creating the adapter reads no browser globals.
+    const authoring = createTs0ViewAuthoringTools({
+      catalog,
+      document,
+      preview: createDomPreviewAdapter({ components: {} }),
+    })
 
     // Check compatibility with the SDK without making a model request.
     export const stream = (model: Parameters<typeof streamText>[0]["model"]) =>
       streamText({
         model,
         prompt: "Read the view.",
-        tools: { ...sync.tools, ...async.tools, ...view.tools },
+        tools: { ...sync.tools, ...async.tools, ...authoring.tools },
+      })
+
+    // A server without the catalog offers the same script tool.
+    export const schemaOnly = (model: Parameters<typeof streamText>[0]["model"]) =>
+      streamText({
+        model,
+        prompt: "Edit the view.",
+        tools: viewScriptSchema({ module: catalog.module }).tools,
       })
 
     export async function checkAdapters() {
@@ -187,14 +217,15 @@ try {
       const error = await async.tools.run_ts_async.execute({
         source: "export async function run() { return missing }",
       }, options)
-      const outline = await view.execute("read_view", {}, {
-        read: () => ({ revision: 1, source: "export const View = () => null" }),
-        commit: () => false,
+      const outline = await view.execute("read_view", {}, document)
+      const script = await authoring.execute("run_view_script", {
+        source: 'import { search } from "ts0:view"; export async function run() { const found = await search({ query: "View" }); return found.ok }',
       })
       return [
         "ok" in value && value.ok && "value" in value && value.value,
         "ok" in error && !error.ok && error.error.code,
         outline.ok && "outline" in outline,
+        script.ok && "value" in script && script.value,
       ]
     }
     `
@@ -405,6 +436,7 @@ async function verifyRuntime(outDir) {
   deepEqual(await (await load("ai-tools")).checkAdapters(), [
     42,
     "UNKNOWN_IDENTIFIER",
+    true,
     true,
   ])
 }

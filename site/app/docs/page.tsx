@@ -141,7 +141,7 @@ const result = streamText({
   {
     name: "ai-react",
     title: "Let an agent read and edit a live view",
-    body: "`@ts0/ai/react` turns a catalog-backed view into coding-agent tools: `read_view` (declaration outline by default, ranged/declaration slices, or `full: true`), `edit_element` (the same `@ts0/core/source` JSX primitives as a host inspector, guarded by `expected_tag` and returning `lineDelta`), `edit_view` (`old_string` / `new_string` / `replace_all`), `write_view` (compatible with `streamTsxView` live previews), and `list_components`. Pass a host `document` for server execution, or omit it to share schema-only definitions with client-executed browser tools. Pair with `formatSelectionContext()` when a user clicks an element so the model edits directly without reading the full file.",
+    body: "`@ts0/ai/react` turns a catalog-backed view into coding-agent tools: `read_view` (declaration outline by default, ranged/declaration slices, or `full: true`), `edit_element` (the same `@ts0/core/source` JSX primitives as a host inspector, guarded by `expected_tag` and returning `lineDelta`), `edit_view` (an atomic `edits` list of `old_string` / `new_string` / `replace_all`), `write_view` (compatible with `streamTsxView` live previews), and `list_components`. Pass a host `document` for server execution, or omit it to share schema-only definitions with client-executed browser tools. Pair with `formatSelectionContext()` when a user clicks an element so the model edits directly without reading the full file.",
     code: `import { streamText } from "ai"
 import { createTs0ViewTools } from "@ts0/ai/react"
 

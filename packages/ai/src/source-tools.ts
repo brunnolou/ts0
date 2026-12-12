@@ -7,6 +7,10 @@ import {
   setLiteralProp,
 } from "@ts0/core/source"
 import type { JsxEdit, JsxElement } from "@ts0/core/source"
+import type { CallMetrics } from "@ts0/core"
+import type { Catalog } from "@ts0/react"
+import { admitRefusal, computeStyles } from "./view-refusal.js"
+import type { ViewRefusal, ViewStyles } from "./view-refusal.js"
 
 type ElementAction =
   | {
@@ -48,6 +52,25 @@ type ReadSliceInput = {
 
 type SourceDiagnostic = { ok: false; code: string; message: string }
 
+type ViewSnapshot = {
+  readonly revision: string | number
+  readonly source: string
+  readonly modules?: Readonly<Record<string, string>>
+}
+
+/** `true` saved, `false` stale (re-read and retry), or why the host refused. */
+type ViewCommitResult = boolean | ViewRefusal
+
+type ViewDocument = {
+  read(): ViewSnapshot | Promise<ViewSnapshot>
+  /** Atomically commit if the revision still matches. Every change must advance it. */
+  commit(
+    expectedRevision: ViewSnapshot["revision"],
+    next: Omit<ViewSnapshot, "revision">,
+    options?: { readonly signal?: AbortSignal }
+  ): ViewCommitResult | Promise<ViewCommitResult>
+}
+
 const topLevelDeclaration =
   /^(?:export\s+)?(?:(?:async\s+)?function(?:\s*\*\s*|\s+)|(?:const|let|var|type)\s+)([A-Za-z_$][\w$]*)/
 const defaultSliceLimit = 120
@@ -58,6 +81,14 @@ const maxExcerptChars = 2000
 // Match the core compiler's default and hard source limits.
 const defaultSourceLength = 65_536
 const hardSourceLength = 262_144
+const staleView: ViewRefusal = {
+  code: "STALE_VIEW",
+  message: "The view changed. Read the current source and retry.",
+}
+const commitRefused: ViewRefusal = {
+  code: "COMMIT_REFUSED",
+  message: "The host refused the change.",
+}
 
 function ownModule(
   modules: Readonly<Record<string, string>> | undefined,
@@ -68,6 +99,55 @@ function ownModule(
 
 function sourceLines(source: string) {
   return source.split(/\r\n|[\r\n\u2028\u2029]/)
+}
+
+type FileEdit = {
+  /** The edited module. Absent for the entry. */
+  readonly module?: string | undefined
+  readonly before: string
+  readonly after: string
+}
+
+type EditError = {
+  readonly code: string
+  readonly message: string
+  readonly line?: number | null | undefined
+  readonly module?: string | undefined
+}
+
+/**
+ * An edit's error message. An unknown name on a line the edit changed gets a
+ * hint to declare it in the same call's edits.
+ */
+function editErrorMessage(
+  { code, message, line, module }: EditError,
+  { module: edited, before, after }: FileEdit
+) {
+  return code === "UNKNOWN_IDENTIFIER" &&
+    typeof line === "number" &&
+    module === edited &&
+    editedLine(before, after, line)
+    ? `${message} Declare it in the same call's edits as its first use, or declare it first.`
+    : message
+}
+
+/** Whether a line of `after` is one the edit from `before` changed. */
+function editedLine(before: string, after: string, line: number) {
+  const old = sourceLines(before)
+  const next = sourceLines(after)
+  let head = 0
+  while (head < old.length && old[head] === next[head]) {
+    head++
+  }
+  let tail = 0
+  while (
+    tail < old.length - head &&
+    tail < next.length - head &&
+    old[old.length - 1 - tail] === next[next.length - 1 - tail]
+  ) {
+    tail++
+  }
+  return line > head && line <= next.length - tail
 }
 
 function declarationRanges(lines: readonly string[]) {
@@ -308,9 +388,22 @@ function applyElementEdit(
     const hint = enclosing
       ? ` Enclosing <${enclosing.name}> starts at line ${enclosing.line}, column ${enclosing.column}.`
       : ""
+    // The closest element start line at or before the line, and after it.
+    const nearest: number[] = []
+    for (const candidate of elements) {
+      if (candidate.line > line) {
+        nearest.push(candidate.line)
+        break
+      }
+      nearest[0] = candidate.line
+    }
+    const near =
+      nearest.length === 0
+        ? ""
+        : ` Elements start at line${nearest.length > 1 ? "s" : ""} ${nearest.join(" and ")}.`
     return diagnostic(
       "ELEMENT_NOT_FOUND",
-      `No JSX element starts at ${point}.${hint}`
+      `No JSX element starts at ${point}.${near}${hint}`
     )
   }
   if (element.name !== expected_tag) {
@@ -571,18 +664,171 @@ function replaceSourceSpan(
   }
 }
 
+type SourceEdit = {
+  readonly old_string: string
+  readonly new_string: string
+  readonly replace_all?: boolean | undefined
+}
+
+/**
+ * Applies `edits` in order, each to the text the earlier ones left. Fails at
+ * the first edit that does not apply, naming its index.
+ */
+function applySourceEdits(
+  source: string,
+  edits: readonly SourceEdit[],
+  maxSourceLength?: number
+): SpanReplacement {
+  let next = source
+  for (const [index, edit] of edits.entries()) {
+    const applied = replaceSourceSpan(
+      next,
+      edit.old_string,
+      edit.new_string,
+      edit.replace_all,
+      maxSourceLength
+    )
+    if (!applied.ok) {
+      return diagnostic(applied.code, `edits[${index}]: ${applied.message}`)
+    }
+    next = applied.source
+  }
+  return next === source
+    ? diagnostic("EDIT_NOOP", "The edits leave the source unchanged.")
+    : { ok: true, source: next }
+}
+
+/** Why a commit did not save, or undefined once it saved. */
+function commitFailure(result: unknown): ViewRefusal | undefined {
+  if (result === true) {
+    return undefined
+  }
+  return result === false ? staleView : admitRefusal(result, commitRefused)
+}
+
+function toolFailure(code: string, message: string) {
+  return { ok: false as const, error: { code, message } }
+}
+
+// Every catalog component, or those whose names start with `prefix`.
+function componentList(
+  catalog: Catalog,
+  notes: readonly string[],
+  prefix = ""
+) {
+  return {
+    ok: true as const,
+    module: catalog.module,
+    components: Object.fromEntries(
+      Object.keys(catalog.imports)
+        .filter((name) => name.startsWith(prefix))
+        .map((name) => [name, catalog.componentOf(name)])
+    ),
+    notes,
+  }
+}
+
+/**
+ * Settles as `work()` does, or rejects with the signal's reason once it
+ * aborts. The listener is in place before `work()` starts, so a synchronous
+ * abort inside it is seen.
+ */
+async function untilAborted<T>(
+  work: () => T | PromiseLike<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  if (!signal) {
+    return work()
+  }
+  signal.throwIfAborted()
+  let onAbort = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+  aborted.catch(() => {})
+  try {
+    const value = await Promise.race([work(), aborted])
+    signal.throwIfAborted()
+    return value
+  } finally {
+    signal.removeEventListener("abort", onAbort)
+  }
+}
+
+// Reads a slice of the entry or a module, with the render budget when it compiles.
+function readFiles(
+  { source, modules }: Omit<ViewSnapshot, "revision">,
+  input: ReadSliceInput,
+  budgetOf: () => CallMetrics
+) {
+  const { module, full } = input
+  const text = module === undefined ? source : ownModule(modules, module)
+  if (text === undefined) {
+    return toolFailure(
+      "UNKNOWN_MODULE",
+      "Read the entry outline for available modules."
+    )
+  }
+  const slice = readSourceSlice(text, input)
+  if (!slice.ok) {
+    return toolFailure(slice.code, slice.message)
+  }
+  const availableModules = Object.keys(modules ?? {})
+  // Invalid drafts can still be read and repaired.
+  let budget: CallMetrics | undefined
+  try {
+    budget = budgetOf()
+  } catch {
+    // The read itself requires only source.
+  }
+  const fullRead = full === true && module === undefined
+  return {
+    ...slice,
+    ...(budget && { budget }),
+    ...(availableModules.length > 0 && { availableModules }),
+    ...(fullRead &&
+      availableModules.length > 0 && {
+        modules: Object.fromEntries(
+          availableModules.map((name) => [
+            name,
+            numberLines(sourceLines(modules![name]!)),
+          ])
+        ),
+      }),
+  }
+}
+
 export {
   applyElementEdit,
+  applySourceEdits,
   canSetElementText,
+  commitFailure,
+  componentList,
+  computeStyles,
   declarationAtLine,
+  editErrorMessage,
   listDeclarations,
   literalText,
   numberLines,
   ownModule,
   parseElementEdit,
+  readFiles,
   readSourceSlice,
   rejectedWrite,
-  replaceSourceSpan,
   sourceLines,
+  toolFailure,
+  untilAborted,
 }
-export type { ElementEdit, SourceDiagnostic }
+export type {
+  EditError,
+  ElementEdit,
+  FileEdit,
+  SourceDiagnostic,
+  SourceEdit,
+  ViewCommitResult,
+  ViewDocument,
+  ViewRefusal,
+  ViewSnapshot,
+  ViewStyles,
+}

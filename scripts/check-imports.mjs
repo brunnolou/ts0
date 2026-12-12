@@ -155,27 +155,82 @@ const TS0_IMPORTS = {
 const ALLOWED_AI_IMPORTS = {
   "async.ts": new Set(["run-tool.ts"]),
   "index.ts": new Set(["run-tool.ts"]),
+  "layout-audit.ts": new Set([
+    "source-tools.ts",
+    "view-refusal.ts",
+    "view-script.ts",
+  ]),
+  "preview.ts": new Set(["view-refusal.ts", "view-script.ts"]),
   "react.ts": new Set([
+    "layout-audit.ts",
     "selection-context.ts",
     "source-tools.ts",
+    "view-script-schema.ts",
+    "view-script.ts",
     "view-tool-schemas.ts",
   ]),
-  "run-tool.ts": new Set(),
+  "run-tool.ts": new Set(["view-script-schema.ts"]),
   "selection-context.ts": new Set(["source-tools.ts", "view-tool-schemas.ts"]),
-  "source-tools.ts": new Set(),
+  "source-tools.ts": new Set(["view-refusal.ts"]),
+  "view-refusal.ts": new Set(),
+  "view-script.ts": new Set([
+    "layout-audit.ts",
+    "react.ts",
+    "run-tool.ts",
+    "source-tools.ts",
+    "view-script-schema.ts",
+    "view-tool-schemas.ts",
+  ]),
+  // Plain Node servers import these two by path, without a bundler.
+  "view-script-schema.ts": new Set(),
   "view-tool-schemas.ts": new Set(),
+}
+
+// Local imports a file may use only for types.
+const TYPE_ONLY_LAYER_IMPORTS = {
+  "@ts0/ai": {
+    "layout-audit.ts": new Set(["view-refusal.ts", "view-script.ts"]),
+    "preview.ts": new Set(["view-script.ts"]),
+    "react.ts": new Set(["view-script-schema.ts", "view-script.ts"]),
+  },
 }
 
 const AI_EXTERNALS = {
   "async.ts": { "@ts0/core/async": "runtime", ai: "runtime" },
   "index.ts": { "@ts0/core": "runtime", ai: "runtime" },
+  "layout-audit.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "type",
+  },
+  "preview.ts": {
+    "@ts0/core": "type",
+    "@ts0/react": "runtime",
+    react: "runtime",
+    "react-dom": "runtime",
+    "react-dom/client": "runtime",
+  },
   "react.ts": { "@ts0/core": "type", "@ts0/react": "runtime", ai: "type" },
-  "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "runtime" },
+  "run-tool.ts": { "@ts0/core": "runtime", ai: "type", zod: "type" },
   "selection-context.ts": {
     "@ts0/core/source": "runtime",
     "@ts0/react": "type",
   },
-  "source-tools.ts": { "@ts0/core/source": "runtime" },
+  "source-tools.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "type",
+  },
+  "view-script.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/async": "runtime",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "runtime",
+    ai: "type",
+    zod: "runtime",
+  },
+  "view-refusal.ts": { "@ts0/react": "type" },
+  "view-script-schema.ts": { ai: "type", zod: "runtime" },
   "view-tool-schemas.ts": { ai: "type", zod: "runtime" },
 }
 
@@ -540,6 +595,13 @@ function checkPackage({ pkgLabel, srcDir, allowedImports }) {
         if (!allowed.has(target)) {
           errors.push(
             `${pkgLabel}/${file}: disallowed layer import or re-export "${spec}" (resolved ${target})`
+          )
+        } else if (
+          !typeOnly &&
+          TYPE_ONLY_LAYER_IMPORTS[pkgLabel]?.[file]?.has(target)
+        ) {
+          errors.push(
+            `${pkgLabel}/${file}: "${spec}" may be imported only for types`
           )
         }
       }

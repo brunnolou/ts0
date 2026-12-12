@@ -4,6 +4,9 @@ import { z } from "zod"
 const sourceText = z.string().max(100_000)
 const sourceLine = z.number().int().positive()
 const moduleSpecifier = z.string().optional()
+// Enough for a declaration, its uses and a few text spans in one call; a
+// larger change is a rewrite.
+const maxEdits = 20
 const viewToolSchemas = {
   read_view: {
     description:
@@ -41,11 +44,18 @@ const viewToolSchemas = {
   },
   edit_view: {
     description:
-      "Replace an exact span in the entry view source or a shared guest module. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
+      "Replace exact spans in the entry view source or a shared guest module. Edits apply in order, each to the text the earlier ones left, and save together or not at all, so declare a component and use it in one call. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
     inputSchema: z.strictObject({
-      old_string: sourceText.min(1),
-      new_string: sourceText,
-      replace_all: z.boolean().optional(),
+      edits: z
+        .array(
+          z.strictObject({
+            old_string: sourceText.min(1),
+            new_string: sourceText,
+            replace_all: z.boolean().optional(),
+          })
+        )
+        .min(1)
+        .max(maxEdits),
       module: moduleSpecifier,
     }),
   },
@@ -76,12 +86,48 @@ const viewToolSchemas = {
   },
   list_components: {
     description:
-      "Read the host primitives with their props and required ancestors, how guest components compose them, and the guest state and action contract. The view's own components are in its source.",
-    inputSchema: z.strictObject({}),
+      "Read the host primitives with their props and required ancestors, how guest components compose them, and the guest state and action contract. Pass a case-sensitive prefix such as Tabs to read only the components whose names start with it. The view's own components are in its source.",
+    inputSchema: z.strictObject({
+      prefix: z.string().min(1).max(64).optional(),
+    }),
   },
 } satisfies ToolSet
 
 type ViewToolNames = Partial<Record<keyof typeof viewToolSchemas, string>>
 
-export { viewToolSchemas }
+/** One line: an object's expected keys, its unknown keys, then other issues. */
+function inputIssues(schema: z.ZodType, input: unknown, error: z.ZodError) {
+  const shape = schema instanceof z.ZodObject ? schema.shape : undefined
+  const given = typeof input === "object" && input !== null ? input : {}
+  const parts = error.issues.flatMap((issue) => {
+    const path = issue.path
+      .map((key, index) =>
+        typeof key === "number"
+          ? `[${key}]`
+          : `${index ? "." : ""}${String(key)}`
+      )
+      .join("")
+    if (issue.code === "unrecognized_keys") {
+      return [`unknown keys${path && ` at ${path}`} ${issue.keys.join(", ")}`]
+    }
+    // The expected keys already name a missing one.
+    if (
+      shape !== undefined &&
+      issue.path.length === 1 &&
+      !Object.hasOwn(given, issue.path[0]!)
+    ) {
+      return []
+    }
+    return [`${path || "input"}: ${issue.message}`]
+  })
+  if (shape !== undefined) {
+    const keys = Object.entries(shape).map(([key, field]) =>
+      (field as z.ZodType).safeParse(undefined).success ? `${key}?` : key
+    )
+    parts.unshift(`Expected { ${keys.join(", ")} }`)
+  }
+  return `${parts.join("; ")}.`
+}
+
+export { inputIssues, viewToolSchemas }
 export type { ViewToolNames }

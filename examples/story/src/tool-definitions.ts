@@ -58,7 +58,7 @@ const toolDefinitions = {
   edit_story: {
     ...viewToolSchemas.edit_view,
     description:
-      "Replace an exact span in View.ts0.tsx or a shared guest module. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
+      "Replace exact spans in View.ts0.tsx or a shared guest module. Edits apply in order, each to the text the earlier ones left, and save together or not at all, so declare a component and use it in one call. Pass the exact module specifier for a shared module. Use a unique old_string or set replace_all to replace every occurrence. Omit line-number prefixes.",
   },
   write_story: {
     ...viewToolSchemas.write_view,

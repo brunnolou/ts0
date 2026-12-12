@@ -17,8 +17,8 @@ import type { GuestFontId } from "./guest-fonts"
 import seedSource from "./seed-story.tsx?raw"
 import { storyChanges } from "./story-changes"
 import { carryInspections, fileElements } from "./story-elements"
-import { applyElementEdit, replaceSourceSpan, sourceLines } from "@ts0/ai/react"
-import type { ElementEdit } from "@ts0/ai/react"
+import { applyElementEdit, applySourceEdits, sourceLines } from "@ts0/ai/react"
+import type { ElementEdit, SourceEdit } from "@ts0/ai/react"
 import { replaceText } from "./text-edit"
 import type { TextEdit } from "./text-edit"
 
@@ -48,9 +48,7 @@ type StoryFiles = {
   readonly moduleSources: StoryModules
 }
 type StoryMatchEdit = {
-  old_string: string
-  new_string: string
-  replace_all?: boolean
+  edits: readonly SourceEdit[]
   module?: string
 }
 type StoryChange =
@@ -590,8 +588,7 @@ async function createStory(
         }
       }
     }
-    const { old_string, new_string, replace_all } = change
-    const next = replaceSourceSpan(source, old_string, new_string, replace_all)
+    const next = applySourceEdits(source, change.edits)
     return next.ok
       ? prepareFile(next.source, module, { assistant })
       : storyFailure(next.code, next.message)
