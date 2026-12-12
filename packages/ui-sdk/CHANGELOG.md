@@ -1,5 +1,30 @@
 # @ts0/ui-sdk
 
+## 0.3.0-beta.4
+
+### Minor Changes
+
+- 1ae5416: Add catalog options for UI SDK views and a snapshot adapter for streamed views.
+  Incomplete prefixes that are missing the view export or a state export no longer
+  emit preview errors.
+
+### Patch Changes
+
+- Updated dependencies [81afac4]
+- Updated dependencies [dc08c57]
+- Updated dependencies [1ae5416]
+- Updated dependencies [dac6aae]
+- Updated dependencies [b134969]
+- Updated dependencies [4ffe863]
+- Updated dependencies [186a548]
+- Updated dependencies [4470448]
+- Updated dependencies [be2990b]
+- Updated dependencies [acd7230]
+- Updated dependencies [f0a94d9]
+- Updated dependencies [fa74f6c]
+  - @ts0/core@0.3.0-beta.4
+  - @ts0/react@0.3.0-beta.4
+
 ## 0.3.0-beta.3
 
 ### Patch Changes

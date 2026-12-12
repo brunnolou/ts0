@@ -1,5 +1,47 @@
 # @ts0/core
 
+## 0.3.0-beta.4
+
+### Patch Changes
+
+- 81afac4: Reject direct calls to guest functions with the wrong number of arguments at
+  compile time (`ARITY_MISMATCH`). Name the path of non-finite numbers and
+  undefined array elements at the boundary, show the parent keys on nullish
+  reads, and suggest replacements for unsupported members and missing globals.
+  Views that reach for React hooks get a hint about the reducer model.
+- b134969: Add `toFixed` and `toString` on numbers, `toString` on booleans and strings,
+  string-search `replace` and `replaceAll`, and the array methods `flatMap`,
+  `findLast`, `findLastIndex`, `with` and `toSpliced`. `for...of` iterates
+  strings by code point. `Math` gains `sqrt`, `pow`, `exp`, `log`, `log2`,
+  `log10`, `sin`, `cos` and `atan2`, `Number.isSafeInteger` is available, and
+  `Math.PI`, `Math.E`, `Number.MAX_SAFE_INTEGER`, `Number.MIN_SAFE_INTEGER` and
+  `Number.EPSILON` bind as constants.
+- 4ffe863: A function whose header lost its `{` now fails at the header with
+  `Expected "{" after the parameters of function "Name".` instead of at the
+  stray `}` further down.
+- 186a548: The guest reference now tells authors to write `export function View(data)`
+  and states that default exports are not supported.
+- 4470448: Reduce the size of the core bundle and avoid temporary allocations when
+  compiling source, calling guest functions and building arrays and records.
+- be2990b: Charge each container result once for its expanded tree size while retaining
+  shared references in a live synchronous result. A call may return a smaller
+  result under the same memory limit. An async task result and an effect reply
+  cross by value, so a repeated reference arrives there as a separate copy.
+  Meter scalar `String()` conversions. A journal from revision 4 fails with
+  `JOURNAL_ENGINE` before any effect or append, so route outstanding runs to
+  their original deployment.
+- f0a94d9: `+`, template interpolation and arithmetic now accept only strings, numbers
+  and booleans. A record, array, function, `undefined` or `null` operand fails
+  with a `TYPE_ERROR` that names the fix, instead of silently producing
+  `[object Object]`, `undefined` text or `NaN`. Explicit `String()`, `Number()`,
+  `.join()`, `??`, comparisons and equality are unchanged.
+- fa74f6c: Accept `while` and `for (;;)` loops with per-iteration `let` bindings, compound
+  assignment (`+=`, `??=` and the rest) and `++`/`--` as statements on a local
+  variable, the `**` operator, spread arguments in calls and return types on
+  arrow functions. Host calls take at most 4,096 arguments. `import(...)` and
+  `import.meta` now fail at the `import` token, and a dynamic import names the
+  static named import as the fix.
+
 ## 0.3.0-beta.3
 
 ### Patch Changes

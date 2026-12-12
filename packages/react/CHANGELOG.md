@@ -1,5 +1,39 @@
 # @ts0/react
 
+## 0.3.0-beta.4
+
+### Minor Changes
+
+- dc08c57: Add host-only `catalog.describe()` with cached deeply immutable component and
+  command descriptions, recursive property shapes, action event value schemas,
+  admitted commands and listed binding sites. Add command `description` and
+  component `unlisted` documentation metadata. Reject command allowlists naming
+  unregistered commands at catalog creation. Existing lookups remain supported.
+- 1ae5416: Add catalog options for UI SDK views and a snapshot adapter for streamed views.
+  Incomplete prefixes that are missing the view export or a state export no longer
+  emit preview errors.
+
+### Patch Changes
+
+- 81afac4: Reject direct calls to guest functions with the wrong number of arguments at
+  compile time (`ARITY_MISMATCH`). Name the path of non-finite numbers and
+  undefined array elements at the boundary, show the parent keys on nullish
+  reads, and suggest replacements for unsupported members and missing globals.
+  Views that reach for React hooks get a hint about the reducer model.
+- dac6aae: List the closest catalog names first for an unknown component: a
+  case-insensitive match, then a shared prefix, then edit distance.
+- acd7230: Reject nullable and custom wrappers around handlers. Optional handler schemas
+  still admit an omitted prop.
+- Updated dependencies [81afac4]
+- Updated dependencies [b134969]
+- Updated dependencies [4ffe863]
+- Updated dependencies [186a548]
+- Updated dependencies [4470448]
+- Updated dependencies [be2990b]
+- Updated dependencies [f0a94d9]
+- Updated dependencies [fa74f6c]
+  - @ts0/core@0.3.0-beta.4
+
 ## 0.3.0-beta.3
 
 ### Patch Changes

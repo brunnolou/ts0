@@ -1,5 +1,12 @@
 # @ts0/style
 
+## 0.1.0-beta.2
+
+### Patch Changes
+
+- acd7230: Reserve document-scoped names from the Webref grammar, including pointer
+  timelines and event triggers.
+
 ## 0.1.0-beta.1
 
 ### Patch Changes
