@@ -202,36 +202,36 @@ it("completes a normal reply without aborting the model on response close", asyn
 it("sends the model's tool input error to the UI instead of the request failure text", async () => {
   const model = new MockLanguageModelV4({
     doStream: [
-    {
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start", warnings: [] },
-          {
-            type: "tool-call",
-            toolCallId: "call-1",
-            toolName: "edit_story",
-            input: "{}",
-          },
-          {
-            type: "finish",
-            finishReason: { unified: "tool-calls", raw: "tool_calls" },
-            usage,
-          },
-        ],
-      }),
-    },
-    {
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start", warnings: [] },
-          {
-            type: "finish",
-            finishReason: { unified: "stop", raw: "stop" },
-            usage,
-          },
-        ],
-      }),
-    },
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "tool-call",
+              toolCallId: "call-1",
+              toolName: "edit_story",
+              input: "{}",
+            },
+            {
+              type: "finish",
+              finishReason: { unified: "tool-calls", raw: "tool_calls" },
+              usage,
+            },
+          ],
+        }),
+      },
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: "stop" },
+              usage,
+            },
+          ],
+        }),
+      },
     ],
   })
   const route = await serve(model)

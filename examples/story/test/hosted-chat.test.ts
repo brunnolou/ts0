@@ -94,36 +94,36 @@ it("sends the model's tool input error to the UI instead of the reply failure te
   }
   const model = new MockLanguageModelV4({
     doStream: [
-    {
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start", warnings: [] },
-          {
-            type: "tool-call",
-            toolCallId: "call-1",
-            toolName: "edit_story",
-            input: "{}",
-          },
-          {
-            type: "finish",
-            finishReason: { unified: "tool-calls", raw: "tool_calls" },
-            usage,
-          },
-        ],
-      }),
-    },
-    {
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start", warnings: [] },
-          {
-            type: "finish",
-            finishReason: { unified: "stop", raw: "stop" },
-            usage,
-          },
-        ],
-      }),
-    },
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "tool-call",
+              toolCallId: "call-1",
+              toolName: "edit_story",
+              input: "{}",
+            },
+            {
+              type: "finish",
+              finishReason: { unified: "tool-calls", raw: "tool_calls" },
+              usage,
+            },
+          ],
+        }),
+      },
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: "stop" },
+              usage,
+            },
+          ],
+        }),
+      },
     ],
   })
   responses.mockReturnValue(model)
@@ -131,7 +131,9 @@ it("sends the model's tool input error to the UI instead of the reply failure te
   const response = await hostedChat(chatRequest({ messages: [message] }))
   const text = await response.text()
   expect(response.status).toBe(200)
-  expect(text).toMatch(/"type":"tool-input-error".*Invalid input for tool edit_story/)
+  expect(text).toMatch(
+    /"type":"tool-input-error".*Invalid input for tool edit_story/
+  )
   expect(text).not.toContain("The assistant couldn't reply")
 })
 
