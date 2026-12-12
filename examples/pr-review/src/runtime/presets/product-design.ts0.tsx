@@ -45,21 +45,18 @@ export function reducer(state, action) {
 export function View(data, state) {
   const pr = data.pr
   return (
-    <div className="flex min-h-screen flex-col bg-gh-canvas text-gh-fg">
-      <RepoBar pr={pr} />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-6 py-6">
-        <PrHeader pr={pr} />
-        <DesignSummary data={data} />
-        <div className="flex items-start gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-5">
-            <UiChanges pr={pr} state={state} />
-            <TestsSection pr={pr} open={state.testsOpen} />
-            <LogicReference pr={pr} open={state.logicOpen} />
-            <NoiseBar pr={pr} open={state.noiseOpen} />
-          </div>
-          <BriefSidebar pr={pr} state={state} />
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-6 py-6">
+      <PrHeader pr={pr} />
+      <DesignSummary data={data} />
+      <div className="flex items-start gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <UiChanges pr={pr} state={state} />
+          <TestsSection pr={pr} open={state.testsOpen} />
+          <LogicReference pr={pr} open={state.logicOpen} />
+          <NoiseBar pr={pr} open={state.noiseOpen} />
         </div>
-      </main>
+        <BriefSidebar pr={pr} state={state} />
+      </div>
     </div>
   )
 }
@@ -84,49 +81,6 @@ export function creditLabel(result) {
   return result.cached
     ? "cached · 0 credits"
     : `${plural(result.creditsCharged, "credit")} charged`
-}
-
-export function RepoBar({ pr }) {
-  const [owner, repo] = pr.repo.split("/")
-  return (
-    <header className="flex items-center gap-3 border-b border-gh-border bg-gh-inset px-6 py-3">
-      <Ts0Logo size={28} />
-      <Breadcrumb>
-        <BreadcrumbList className="text-sm">
-          <BreadcrumbItem>
-            <BreadcrumbLink className="text-gh-fg">{owner}</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-          <BreadcrumbItem>
-            <BreadcrumbPage className="font-semibold text-gh-fg">
-              {repo}
-            </BreadcrumbPage>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-          <BreadcrumbItem>
-            <BreadcrumbPage className="text-gh-fg-muted">
-              Pull requests
-            </BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-      <Badge variant="done" className="ml-2">
-        <Icon name="sparkles" size={12} />
-        Product & design view
-      </Badge>
-      <div className="ml-auto w-[260px]">
-        <InputGroup className="h-8 border-gh-border bg-gh-canvas">
-          <InputGroupAddon>
-            <Icon name="search" size={14} />
-          </InputGroupAddon>
-          <InputGroupInput readOnly placeholder="Search or jump to…" />
-          <InputGroupAddon align="inline-end">
-            <Kbd>/</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
-      </div>
-    </header>
-  )
 }
 
 export function PrHeader({ pr }) {

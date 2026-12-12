@@ -827,3 +827,67 @@ describe("function components in the registry", () => {
     ).toBe("<pre>a{}</pre>")
   })
 })
+
+describe("trusted document reference wrappers", () => {
+  const scopedCatalog = defineCatalog({
+    components: {
+      label: {
+        props: { htmlFor: prop.string() },
+        documentProps: ["htmlFor"],
+        children: true,
+      },
+    },
+  })
+  const raw = {
+    type: "label",
+    props: { htmlFor: "control" },
+    children: ["Name"],
+  }
+
+  it("admits opted-in references for a trusted wrapper but still refuses a raw tag", () => {
+    const tree = scopedCatalog.validateTree(raw)
+    const Label = ({
+      htmlFor,
+      children,
+    }: {
+      htmlFor: string
+      children?: ReactNode
+    }) => <label htmlFor={`view-${htmlFor}`}>{children}</label>
+    expect(renderToStaticMarkup(renderTree(tree, { label: Label }))).toBe(
+      '<label for="view-control">Name</label>'
+    )
+    // Reusing the tree after rendering a wrapper still checks the raw sink.
+    expect(() =>
+      renderToStaticMarkup(renderTree(tree, { label: "label" }))
+    ).toThrow("host document")
+  })
+
+  it("keeps references forbidden by default and preserves other intrinsic restrictions", () => {
+    const ordinary = defineCatalog({
+      components: {
+        label: { props: { htmlFor: prop.string() }, children: true },
+      },
+    })
+    expect(() => ordinary.validateTree(raw)).toThrow("host document")
+    const restricted = defineCatalog({
+      components: {
+        label: {
+          documentProps: ["htmlFor"],
+          props: { htmlFor: prop.string(), target: prop.string() },
+        },
+      },
+    })
+    expect(() =>
+      restricted.validateTree({
+        type: "label",
+        props: { htmlFor: "control", target: "host" },
+        children: [],
+      })
+    ).toThrow("host document")
+    expect(() =>
+      defineCatalog({
+        components: { label: { documentProps: ["target"] as never } },
+      })
+    ).toThrow("Document props")
+  })
+})

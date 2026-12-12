@@ -6,7 +6,7 @@ import {
   Checkbox as CheckboxPrimitive,
 } from "@ui-sdk/react/checkbox"
 import { cn } from "@/lib/utils"
-import { CheckIcon } from "lucide-react"
+import { Check } from "pixelarticons/react/Check.js"
 
 function Checkbox({
   className,
@@ -21,7 +21,7 @@ function Checkbox({
       {...props}
     >
       <CheckboxIndicator className="grid place-content-center text-current transition-none [&>svg]:size-3.5">
-        <CheckIcon />
+        <Check shapeRendering="crispEdges" />
       </CheckboxIndicator>
     </CheckboxPrimitive>
   )

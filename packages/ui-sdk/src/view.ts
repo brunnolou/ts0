@@ -1,3 +1,4 @@
+import { semanticHtmlVoidTags } from "./semantic-html.js"
 import { Ts0Error } from "@ts0/core"
 import {
   compileTsxView,
@@ -267,7 +268,7 @@ function compileView(
       components[component] = renderer
       schemas[component] = {
         props: schemasFor(bridge, slot),
-        children: tags[slot] !== "hr",
+        children: !semanticHtmlVoidTags.includes(tags[slot]!),
         ...(slot === "root" ? {} : { within: [`${alias}$Root`] }),
       }
       entries.push(

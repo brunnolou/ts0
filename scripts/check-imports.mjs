@@ -246,7 +246,8 @@ const UI_SDK_IMPORTS = {
   "catalog.ts": new Set(["types.ts", "catalog-generated.ts"]),
   "catalog-generated.ts": new Set(["catalog-part.ts"]),
   "catalog-part.ts": new Set(),
-  "safety.ts": new Set(),
+  "safety.ts": new Set(["semantic-html.ts"]),
+  "semantic-html.ts": new Set(),
   "guest-sdk.ts": new Set(),
   "bridge-validation.ts": new Set(["safety.ts"]),
   "bridge-behaviors.ts": new Set(["bridge-validation.ts", "types.ts"]),
@@ -292,6 +293,7 @@ const UI_SDK_IMPORTS = {
     ...behaviorAdapters,
   ]),
   "view.ts": new Set([
+    "semantic-html.ts",
     "types.ts",
     "catalog.ts",
     "bridge.ts",
@@ -299,7 +301,13 @@ const UI_SDK_IMPORTS = {
     "view-source.ts",
   ]),
   "view-source.ts": new Set(["safety.ts", "guest-sdk.ts"]),
-  "index.ts": new Set(["types.ts", "catalog.ts", "bridge.ts", "view.ts"]),
+  "index.ts": new Set([
+    "types.ts",
+    "catalog.ts",
+    "bridge.ts",
+    "view.ts",
+    "semantic-html.ts",
+  ]),
 }
 
 function uiSdkExternalPolicy(file, spec) {

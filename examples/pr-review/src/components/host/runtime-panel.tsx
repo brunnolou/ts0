@@ -17,6 +17,7 @@ import type { EscapeProbeResult } from "@/runtime/escape-test"
 import type { FrictionEvent, SelfAssessment } from "@/runtime/friction"
 import type { PrViewSnapshot } from "@/runtime/view-store"
 import type { HostRuntime } from "./host-runtime"
+import { IngredientReference } from "./ingredient-reference"
 
 type RuntimePanelProps = {
   readonly host: HostRuntime
@@ -56,10 +57,8 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <h3 className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">
-          {title}
-        </h3>
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold">{title}</h3>
         {action}
       </div>
       {children}
@@ -76,10 +75,12 @@ function Metric({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border bg-card px-2 py-1.5">
-      <span className="truncate text-[11px] text-muted-foreground">
+      <span className="text-xs leading-snug text-muted-foreground">
         {label}
       </span>
-      <span className="truncate font-mono text-xs tabular-nums">{value}</span>
+      <span className="font-mono text-xs tabular-nums [overflow-wrap:anywhere]">
+        {value}
+      </span>
     </div>
   )
 }
@@ -120,7 +121,7 @@ function Telemetry({ host, snapshot, llmTurnMs }: RuntimePanelProps) {
         <Metric label="VM round-trips" value={String(metrics.vmRoundTrips)} />
       </div>
       <div className="flex flex-col gap-1.5 rounded-md border bg-card px-2 py-1.5">
-        <div className="flex items-center justify-between font-mono text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <span className="text-muted-foreground">host.ai</span>
           <span className="tabular-nums">
             {boundary.creditsRemaining} / {boundary.initialCredits} cr ·{" "}
@@ -424,12 +425,20 @@ function Friction({ host }: { readonly host: HostRuntime }) {
 /** Host runtime and safety: telemetry, grants, escape probes and friction. */
 function RuntimePanel(props: RuntimePanelProps) {
   return (
-    <div className="flex flex-col gap-4 p-3">
-      <Telemetry {...props} />
-      <Separator />
-      <Sandbox />
-      <Separator />
-      <Friction host={props.host} />
+    <div className="flex min-w-0 flex-col gap-5 p-3">
+      <IngredientReference />
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer rounded-sm py-1 text-xs font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          Runtime diagnostics
+        </summary>
+        <div className="mt-4 flex flex-col gap-4">
+          <Telemetry {...props} />
+          <Separator />
+          <Sandbox />
+          <Separator />
+          <Friction host={props.host} />
+        </div>
+      </details>
     </div>
   )
 }

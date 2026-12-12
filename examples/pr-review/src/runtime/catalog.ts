@@ -1,10 +1,16 @@
 import { prop } from "@ts0/react"
 import type { ComponentSchema, PropInfo, PropShape } from "@ts0/react"
 import type { Limits } from "@ts0/core"
-import { compileUiSdkView, createUiSdkCatalog } from "@ts0/ui-sdk"
+import {
+  compileUiSdkView,
+  createUiSdkCatalog,
+  semanticHtmlTags,
+  semanticHtmlVoidTags,
+} from "@ts0/ui-sdk"
 import type { CompileUiSdkViewOptions, UiSdkComponentName } from "@ts0/ui-sdk"
 import { Textarea as TextareaPrimitive } from "@ui-sdk/react/textarea"
 import { createElement } from "react"
+import { scopedComponent } from "./semantic-scope"
 import type { ComponentProps, ComponentType, ReactNode } from "react"
 import { DiffView } from "@/components/github/diff-view"
 import { ICON_NAMES, Icon } from "@/components/github/icon"
@@ -162,6 +168,7 @@ function PrButton({
 }: ComponentProps<typeof Button> & { readonly onCommand?: () => unknown }) {
   return createElement(Button, {
     ...props,
+    type: "button",
     ...((onClick || onCommand) && {
       onClick: (...args: Parameters<NonNullable<typeof onClick>>) => {
         onClick?.(...args)
@@ -244,37 +251,16 @@ function Pending(attributes: Record<string, unknown>) {
   )
 }
 
-const htmlTags = [
-  "div",
-  "span",
-  "header",
-  "nav",
-  "main",
-  "aside",
-  "section",
-  "article",
-  "footer",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "p",
-  "ul",
-  "ol",
-  "li",
-  "code",
-  "pre",
-  "strong",
-  "em",
-  "small",
-  "time",
-  "hr",
-] as const
+const htmlTags = semanticHtmlTags
 
 /** An intrinsic tag that receives only admitted props and host `data-*` marks. */
 function tagComponent(tag: string): ComponentType<any> {
   function Tag({ children, ...props }: { readonly children?: ReactNode }) {
-    return createElement(tag, props, children)
+    return createElement(
+      tag,
+      { ...props, ...(tag === "button" && { type: "button" }) },
+      ...(semanticHtmlVoidTags.includes(tag) ? [] : [children])
+    )
   }
   Tag.displayName = tag
   return Tag
@@ -309,13 +295,75 @@ function box(
   }
 }
 
+const localId = prop.optional((value: unknown) => {
+  if (
+    typeof value !== "string" ||
+    !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)
+  ) {
+    throw new TypeError(
+      "Expected a local identifier (1–64 letters, digits, _ or -)."
+    )
+  }
+  return value
+})
+
+function semanticProps(tag: string): PropShape {
+  switch (tag) {
+    case "button":
+      return { type: variants(["button"]), disabled: flag }
+    case "bdo":
+      return { dir: variants(["ltr", "rtl"]) }
+    case "col":
+    case "colgroup":
+      return { span: number }
+    case "a":
+      return {
+        href: prop.optional((value: unknown) => {
+          if (
+            typeof value !== "string" ||
+            !/^#[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)
+          ) {
+            throw new TypeError("Only same-view fragments are supported.")
+          }
+          return value
+        }),
+      }
+    case "label":
+      return { htmlFor: localId }
+    case "time":
+      return { dateTime: text }
+    case "details":
+      return { open: flag }
+    case "fieldset":
+      return { disabled: flag }
+    case "td":
+      return { colSpan: number, rowSpan: number }
+    case "th":
+      return {
+        colSpan: number,
+        rowSpan: number,
+        scope: variants(["row", "col", "rowgroup", "colgroup"]),
+      }
+    case "ol":
+      return { start: number, reversed: flag }
+    case "li":
+      return { value: number }
+    default:
+      return {}
+  }
+}
+
 const tags: Extra = Object.fromEntries(
   htmlTags.map((tag) => [
     tag,
-    (tag === "hr" ? leaf : box)(
-      tagComponent(tag),
-      tag === "time" ? { ...styled, dateTime: text } : styled
-    ),
+    {
+      component: scopedComponent(tagComponent(tag)),
+      schema: {
+        props: { ...styled, id: localId, ...semanticProps(tag) },
+        children: !semanticHtmlVoidTags.includes(tag),
+        documentProps: tag === "label" ? ["id", "htmlFor"] : ["id"],
+      },
+    },
   ])
 )
 
@@ -426,7 +474,7 @@ const prUi = createUiSdkCatalog({
     AvatarFallback,
     AvatarImage,
     Button: PrButton,
-    Checkbox,
+    Checkbox: scopedComponent(Checkbox),
     Collapsible,
     CollapsibleTrigger,
     Dialog,
@@ -435,7 +483,7 @@ const prUi = createUiSdkCatalog({
     DialogDescription,
     DialogTitle,
     DialogTrigger,
-    Input,
+    Input: scopedComponent(Input),
     Menu: DropdownMenu,
     MenuContent: DropdownMenuContent,
     MenuGroup: DropdownMenuGroup,
@@ -461,10 +509,10 @@ const prUi = createUiSdkCatalog({
     SelectTrigger,
     SelectValue,
     Separator,
-    Switch,
+    Switch: scopedComponent(Switch),
     Tabs,
     TabsList,
-    Textarea: PrTextarea,
+    Textarea: scopedComponent(PrTextarea),
     Toggle,
     ToggleGroup,
     Tooltip,
@@ -472,6 +520,9 @@ const prUi = createUiSdkCatalog({
     TooltipTrigger,
   },
   extendProps: {
+    Input: { id: localId },
+    Checkbox: { id: localId },
+    Textarea: { id: localId },
     Avatar: { size: variants(["default", "sm", "lg"]) },
     Button: {
       variant: variants(buttonVariants),
@@ -481,7 +532,7 @@ const prUi = createUiSdkCatalog({
     DialogContent: { showCloseButton: flag },
     MenuItem: { variant: variants(["default", "destructive"]), inset: flag },
     SelectTrigger: { size: variants(["default", "sm"]) },
-    Switch: { size: variants(["default", "sm"]) },
+    Switch: { id: localId, size: variants(["default", "sm"]) },
     TabsList: { variant: variants(["default", "line"]) },
     Toggle: {
       variant: variants(["default", "outline"]),
@@ -722,7 +773,13 @@ function describeCatalogForModel(): string {
     lines.push(`- ${name}(${props.join(", ")})${children}${within}`)
   }
   lines.push(
-    `- HTML tags with className only: ${htmlTags.map((tag) => `<${tag}>`).join(" ")}. <time> also takes dateTime.`
+    ...htmlTags.map((tag) => {
+      const schema = prCatalog.componentOf(tag)!
+      return `- <${tag}>(${Object.entries(schema.props)
+        .map(([name, info]) => describeProp(name, info))
+        .join(", ")})${schema.children.max === 0 ? " void" : " children"}`
+    }),
+    "Local id/htmlFor values use 1–64 letters, digits, underscore or hyphen, starting with a letter. Links accept only same-view fragments (#local-id); targets and labels resolve inside this mounted view. Buttons never submit forms."
   )
   return lines.join("\n")
 }

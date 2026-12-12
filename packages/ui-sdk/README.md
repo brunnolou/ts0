@@ -124,3 +124,10 @@ export function View() {
 To mount a guest primitive directly in host React, pass source containing the
 `primitive` factory to `compileGuestPrimitive(source, { tags: { root: "span" } })`.
 The result exposes React components under `parts`, such as `parts.Root`.
+
+The frozen `semanticHtmlTags` inventory is shared by guest primitive tag
+validation and hosts that expose semantic JSX. `semanticHtmlVoidTags` identifies
+`br`, `col`, `hr` and `wbr`, which do not accept children. Admitting a tag does not
+admit arbitrary attributes: primitive attributes remain restricted, including
+refusal of IDs, label targets and link destinations. Hosts define their own bounded schemas
+and trusted wrappers for those capabilities.

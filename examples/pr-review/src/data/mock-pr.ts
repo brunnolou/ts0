@@ -10,7 +10,25 @@ const mockPr: PullRequest = {
   headBranch: "checkout/usage-credit-cap",
   createdAt: "2026-12-01T10:12:00Z",
   updatedAt: "2026-12-02T15:40:00Z",
-  description: "updates checkout drawer + deps",
+  description: `## Why
+
+The checkout drawer and pricing banner still describe a free trial. With the usage plan, each billable action spends credits against an account cap. Customers need to see their remaining balance and know when the cap will block activation. Billing needs to record the credits charged for each accepted usage event.
+
+## What changed
+
+- Checkout and pricing. Show the remaining credit balance in the drawer and explain usage-based pricing in the banner. The soft-cap warning leaves activation available. The hard-cap alert tells customers to raise the cap and disables activation. On narrow screens the drawer opens at the bottom with a full-width activation button.
+- Billing. Calculate the credit charge from the reported units and the account's rate. Update the account balance and record the charge on the usage event in one transaction. Reject charges that would exceed the hard cap before recording an event. Return the remaining balance and a warning once usage reaches the soft cap.
+- Database. Add per-account credit limits with defaults of 80 credits for the soft cap and 100 for the hard cap. Row-level policies let account members read their caps and billing admins update them.
+- Test coverage. Cover both warning states in the drawer, the pricing banner copy, and billing at the soft cap and above the hard cap. The mobile checkout scenario checks the starting balance, activates the plan, and expects a confirmation.
+- Dependencies and configuration. Update focus-trap to 7.6.5, Playwright to 1.58.0, and MSW to 2.8.0. Refresh the lockfile and enable verbatimModuleSyntax.
+
+## Verification
+
+- Typecheck passed in 32s. TypeScript reported zero diagnostics.
+- Unit tests passed in 1m 16s. All 84 tests passed, including checkout warnings and billing thresholds.
+- SQL migration lint passed in 19s. The migration applied to the CI database.
+- E2E checkout is still running after 1m 42s. Mobile Chromium is running the usage plan activation scenario.
+- Bundle budget failed in 49s. The checkout entry exceeded its 64 kB gzip budget by 1.2 kB.`,
   labels: [
     {
       name: "checkout",

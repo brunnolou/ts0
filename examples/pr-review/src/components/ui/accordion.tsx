@@ -7,7 +7,8 @@ import {
   AccordionTrigger as AccordionTriggerPrimitive,
 } from "@ui-sdk/react/accordion"
 import { cn } from "@/lib/utils"
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { ChevronDown } from "pixelarticons/react/ChevronDown.js"
+import { ChevronUp } from "pixelarticons/react/ChevronUp.js"
 
 function Accordion({
   className,
@@ -52,11 +53,13 @@ function AccordionTrigger({
         {...props}
       >
         {children}
-        <ChevronDownIcon
+        <ChevronDown
+          shapeRendering="crispEdges"
           data-slot="accordion-trigger-icon"
           className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden"
         />
-        <ChevronUpIcon
+        <ChevronUp
+          shapeRendering="crispEdges"
           data-slot="accordion-trigger-icon"
           className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline"
         />

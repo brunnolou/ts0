@@ -19,7 +19,7 @@ import type { PrViewStore } from "@/runtime/view-store"
 
 const MAX_STEPS = 10
 const PROMPT_TIMEOUT_MS = 600_000
-const modelId = process.env.OPENAI_MODEL || "gpt-5.4"
+const modelId = process.env.OPENAI_MODEL || "gpt-6-luna"
 
 type Store = PrViewStore
 type Element = ValidatedElementNode
@@ -362,6 +362,7 @@ async function runScenario(scenario: Scenario, instructions: string) {
   try {
     const result = await generateText({
       model: openai(modelId),
+      providerOptions: { openai: { reasoningEffort: "medium" } },
       instructions,
       messages: [{ role: "user", content } as ModelMessage],
       tools,
@@ -500,7 +501,7 @@ async function runPromptEval(): Promise<number> {
   let assessment: unknown
   try {
     const { output } = await generateText({
-      model: openai(modelId),
+      model: openai(process.env.OPENAI_MODEL || "gpt-5.4"),
       prompt: buildSelfAssessmentPrompt(frictionEvents),
       output: Output.object({
         schema: selfAssessmentSchema,

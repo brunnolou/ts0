@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@ui-sdk/react/dialog"
 import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { Close } from "pixelarticons/react/Close.js"
 
 function Dialog({
   ...props
@@ -73,7 +73,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon />
+            <Close shapeRendering="crispEdges" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.DialogClose>
         )}

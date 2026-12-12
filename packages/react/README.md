@@ -287,6 +287,15 @@ catalog name. A failed check throws a `CatalogError` while rendering, so
   renderer throws `INVALID_CATALOG_INPUT`. A component registered under one
   of those names is not affected.
 
+A lowercase catalog component may opt into `documentProps: ["id", "htmlFor"]`
+(or either prop alone) when its registry entry is a trusted React wrapper.
+The prop schemas still validate values. The wrapper must namespace IDs and
+label targets to its mounted guest view before passing them to React DOM;
+never forward guest identifiers unchanged. This declaration exempts only those
+exact props from the document-reference floor during admission. All other
+intrinsic checks remain. Mapping the same admitted tree to a string tag still
+refuses these props at render time. The catalog does not provide DOM scoping.
+
 The renderer does not apply these checks to a registered function component,
 which receives the admitted props and is responsible for what it renders.
 

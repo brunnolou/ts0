@@ -12,6 +12,7 @@ import {
   ArrowUpIcon,
   BookOpenIcon,
   CrosshairIcon,
+  CopyIcon,
   FilePenIcon,
   LayoutGridIcon,
   PencilIcon,
@@ -31,7 +32,6 @@ import {
   AttachmentAction,
   AttachmentActions,
   AttachmentContent,
-  AttachmentTitle,
 } from "@/components/ui/attachment"
 import { Badge } from "@/components/ui/badge"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -62,11 +62,12 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { DEFAULT_PRESET_ID, getPresetById, PRESETS } from "@/runtime/presets"
+import { ViewPicker } from "./view-picker"
 import { createPrViewTools } from "@/runtime/prompt"
 import type { PrViewSnapshot, SelectionChip } from "@/runtime/view-store"
 import type { HostRuntime } from "./host-runtime"
 import { RuntimePanel } from "./runtime-panel"
+import { ResetViewDialog } from "./reset-view-dialog"
 
 type ChatMessage = UIMessage<{ readonly selection?: SelectionChip }>
 type ToolPart = ToolUIPart | DynamicToolUIPart
@@ -244,6 +245,61 @@ function ToolTrace({ part }: { readonly part: ToolPart }) {
   )
 }
 
+/** Copy only the same human-readable details admitted to the chat UI. */
+function ToolTraceGroup({ parts }: { readonly parts: readonly ToolPart[] }) {
+  const [feedback, setFeedback] = useState({ text: "", message: "" })
+  const [copying, setCopying] = useState(false)
+  const text = parts
+    .map((part, index) => {
+      const name = getToolName(part)
+      const { description, lines } = toolDetails(part)
+      return [
+        `${index + 1}. ${toolLabels[name]?.label ?? name} (${name})`,
+        `Status: ${part.state}${description ? ` · ${description}` : ""}`,
+        ...lines,
+      ].join("\n")
+    })
+    .join("\n\n")
+
+  async function copy() {
+    setCopying(true)
+    setFeedback({ text, message: "" })
+    try {
+      await navigator.clipboard.writeText(text)
+      setFeedback({ text, message: "Trace copied." })
+    } catch {
+      setFeedback({ text, message: "Could not copy trace. Try again." })
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={copying}
+          onClick={copy}
+        >
+          <CopyIcon />
+          Copy trace
+        </Button>
+        <span role="status" className="text-xs text-muted-foreground">
+          {feedback.text === text ? feedback.message : ""}
+        </span>
+      </div>
+      <Trace>
+        {parts.map((part) => (
+          <ToolTrace key={part.toolCallId} part={part} />
+        ))}
+      </Trace>
+    </div>
+  )
+}
+
 function SelectionLabel({ chip }: { readonly chip: SelectionChip }) {
   return (
     <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
@@ -279,11 +335,7 @@ function AssistantMessage({ message }: { readonly message: ChatMessage }) {
     if (tools.length > 0) {
       const group = tools
       blocks.push(
-        <Trace key={`trace-${group[0]!.toolCallId}`}>
-          {group.map((part) => (
-            <ToolTrace key={part.toolCallId} part={part} />
-          ))}
-        </Trace>
+        <ToolTraceGroup key={`trace-${group[0]!.toolCallId}`} parts={group} />
       )
       tools = []
     }
@@ -338,7 +390,7 @@ function Conversation({
                       key={suggestion}
                       type="button"
                       onClick={() => onSuggest(suggestion)}
-                      className="rounded-lg border bg-card px-2.5 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                      className="rounded-lg border bg-card px-3 py-2.5 text-left text-xs leading-relaxed text-foreground/85 transition-colors hover:border-primary/50 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                       {suggestion}
                     </button>
@@ -397,6 +449,7 @@ function FloatingChatPanel({
   // Tool calls the browser has taken over; their preview must not restart.
   const settled = useRef(new Set<string>())
   const streamed = useRef("")
+  const turnEpoch = useRef(-1)
   const turn = useRef({ startedAt: 0, prompt: "", rejected: 0 })
 
   const {
@@ -411,12 +464,16 @@ function FloatingChatPanel({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     async onToolCall({ toolCall }) {
-      if (toolCall.dynamic) {
+      if (
+        toolCall.dynamic ||
+        turnEpoch.current !== store.getSnapshot().viewEpoch
+      ) {
         return
       }
       const { toolName, toolCallId, input: toolInput } = toolCall
       settled.current.add(toolCallId)
       const revision = store.getSnapshot().revision
+      const epoch = store.getSnapshot().viewEpoch
       if (toolName === "write_view") {
         const source = record(toolInput)?.source
         if (typeof source === "string") {
@@ -436,7 +493,10 @@ function FloatingChatPanel({
                 message: "The view changed. Read the current source and retry.",
               },
             }
-      if (toolName === "write_view") {
+      if (
+        toolName === "write_view" &&
+        epoch === store.getSnapshot().viewEpoch
+      ) {
         streamed.current = ""
         store.clearStream()
       }
@@ -461,6 +521,9 @@ function FloatingChatPanel({
 
   // Stream a growing write_view source into the live preview.
   useEffect(() => {
+    if (turnEpoch.current !== store.getSnapshot().viewEpoch) {
+      return
+    }
     const last = messages.at(-1)
     if (last?.role !== "assistant") {
       return
@@ -504,6 +567,7 @@ function FloatingChatPanel({
     if (trimmed === "" || busy) {
       return
     }
+    turnEpoch.current = store.getSnapshot().viewEpoch
     const selection = store.getSnapshot().selection
     turn.current = {
       startedAt: performance.now(),
@@ -534,8 +598,8 @@ function FloatingChatPanel({
     if (busy) {
       halt()
     }
-    const preset = getPresetById(DEFAULT_PRESET_ID)
-    store.setSource(preset.source, preset.id)
+    turnEpoch.current = -1
+    store.resetView()
     store.clearSelection()
     setMessages([])
     setLlmTurnMs(null)
@@ -563,21 +627,21 @@ function FloatingChatPanel({
     <aside
       hidden={!open}
       aria-label="ts0 host panel"
-      className="ts0-host-surface sticky top-0 flex h-screen w-[420px] shrink-0 flex-col border-l"
+      className="ts0-host-surface fixed inset-y-0 right-0 z-40 flex h-dvh w-full max-w-[420px] shrink-0 flex-col border-l md:sticky md:top-0 md:w-[420px]"
     >
-      <header className="flex items-center gap-2 border-b px-3 py-2">
+      <header className="flex shrink-0 items-center gap-1 border-b px-3 py-2">
         <Ts0Logo size={20} />
-        <Badge variant="outline" className="font-mono">
+        <Badge variant="outline" className="font-mono text-[11px]">
           ts0 Host
         </Badge>
-        <div className="flex items-center gap-0.5 rounded-full border bg-card py-0.5 pr-0.5 pl-2 font-mono text-[11px] tabular-nums">
+        <div className="flex items-center gap-0.5 shrink-0 rounded-full border bg-card py-0.5 pr-0.5 pl-2 font-mono text-[11px] tabular-nums">
           <span title={`${boundary.cacheSize} cached summaries`}>
             {boundary.creditsRemaining} / {boundary.initialCredits} cr
           </span>
           <Button
             size="icon-xs"
             variant="ghost"
-            className="size-5 rounded-full"
+            className="size-7 rounded-full"
             aria-label="Reset credits and summary cache"
             title="Reset credits and summary cache"
             onClick={() => host.ai.reset()}
@@ -585,7 +649,7 @@ function FloatingChatPanel({
             <RotateCcwIcon />
           </Button>
         </div>
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="ml-auto flex shrink-0 items-center">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -625,7 +689,7 @@ function FloatingChatPanel({
         className="min-h-0 flex-1 gap-0"
       >
         <div className="border-b px-3 py-2">
-          <TabsList className="w-full">
+          <TabsList aria-label="Host panel" className="h-9 w-full">
             <TabsTrigger value="chat">Chat</TabsTrigger>
             <TabsTrigger value="runtime">
               Runtime
@@ -639,37 +703,21 @@ function FloatingChatPanel({
         </div>
 
         <TabsContent value="chat" className="flex min-h-0 flex-col">
-          <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
-            {PRESETS.map((preset) => (
-              <Button
-                key={preset.id}
-                size="xs"
-                variant={
-                  snapshot.source === preset.source ? "secondary" : "ghost"
-                }
-                aria-pressed={snapshot.source === preset.source}
-                title={preset.description}
-                className="rounded-full"
-                onClick={() => store.setSource(preset.source, preset.id)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-            <Button
-              size="xs"
-              variant="ghost"
-              className="ml-auto rounded-full text-muted-foreground"
-              title="Default PR view and a new conversation"
-              onClick={reset}
-            >
-              <RotateCcwIcon />
-              Reset
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 border-b px-3 py-3">
+            <ViewPicker
+              store={store}
+              snapshot={snapshot}
+              onSelect={() => {
+                turnEpoch.current = -1
+                halt()
+              }}
+            />
+            <ResetViewDialog onReset={reset} />
           </div>
 
           <Conversation messages={messages} busy={busy} onSuggest={send} />
 
-          <div className="flex flex-col gap-2 border-t p-3">
+          <div className="flex shrink-0 flex-col gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {error ? (
               <Alert variant="destructive">
                 <AlertDescription>{chatErrorText(error)}</AlertDescription>
@@ -680,9 +728,30 @@ function FloatingChatPanel({
                 <InputGroupAddon align="block-start">
                   <Attachment size="xs" className="min-w-0">
                     <AttachmentContent>
-                      <AttachmentTitle className="font-mono text-[11px]">
-                        Inspecting: {selection.chip.label}
-                      </AttachmentTitle>
+                      <nav
+                        aria-label="Selected element"
+                        className="flex flex-wrap items-center gap-1 font-mono text-[11px]"
+                      >
+                        {selection.layers.map((layer, index) => (
+                          <span
+                            key={index}
+                            className="inline-flex items-center gap-1"
+                          >
+                            {index > 0 ? (
+                              <span aria-hidden="true">&gt;</span>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-pressed={selection.active === index}
+                              title={`Line ${layer.position.line}, column ${layer.position.column}`}
+                              className="rounded px-1 py-0.5 aria-pressed:bg-primary/15 aria-pressed:font-bold aria-pressed:text-primary focus-visible:outline-2"
+                              onClick={() => store.selectLayer(index)}
+                            >
+                              {layer.name}
+                            </button>
+                          </span>
+                        ))}
+                      </nav>
                     </AttachmentContent>
                     <AttachmentActions>
                       <AttachmentAction
@@ -696,6 +765,7 @@ function FloatingChatPanel({
                 </InputGroupAddon>
               ) : null}
               <InputGroupTextarea
+                aria-label="Describe a change to the PR view"
                 value={input}
                 placeholder={
                   selection
@@ -745,7 +815,10 @@ function FloatingChatPanel({
           </div>
         </TabsContent>
 
-        <TabsContent value="runtime" className="min-h-0 overflow-y-auto">
+        <TabsContent
+          value="runtime"
+          className="min-h-0 overflow-y-auto overscroll-contain"
+        >
           <RuntimePanel host={host} snapshot={snapshot} llmTurnMs={llmTurnMs} />
         </TabsContent>
       </Tabs>
@@ -753,5 +826,5 @@ function FloatingChatPanel({
   )
 }
 
-export { FloatingChatPanel }
+export { AssistantMessage, FloatingChatPanel }
 export type { FloatingChatPanelProps }

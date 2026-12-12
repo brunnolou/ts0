@@ -188,8 +188,8 @@ const streaming = `Your file streams to the user while you write it. The preview
 time a top-level declaration is complete, so order the file like this:
 1. If the view has state, write export function initialState(data) and
    export function reducer(state, action) first.
-2. Then write export function View(data, state). Keep it short: lay the page
-   out as named components, like <Header />, <Summary /> and <FileList />.
+2. Then write export function View(data, state). Lay out the pull request
+   content with named components, like <PrHeader />, <Summary /> and <FileList />.
 3. Then write any wrapper you use in several places, like a Section.
 4. Then write each component as its own top-level function, in page order.
    Split a large component into smaller named ones.
@@ -244,7 +244,7 @@ the rest of the file as it is.`
 function buildSystemPrompt(): string {
   const { instructions } = createPrViewTools()
   return [
-    `You edit a live GitHub Dark review page for pull request #${mockPr.number} in ${mockPr.repo}. The page is one TSX view that ts0 runs in the browser. You change it only with the view tools: read_view, edit_element, edit_view, write_view and list_components. Every change must compile, and the user sees it stream in.`,
+    `You edit a live GitHub Dark review page for pull request #${mockPr.number} in ${mockPr.repo}. The editable pull request content is one TSX view that ts0 runs in the browser. The host renders the repository header, search and repository navigation separately. Do not recreate them. You change the content only with the view tools: read_view, edit_element, edit_view, write_view and list_components. Every change must compile, and the user sees it stream in.`,
     `## Tools\n\n${instructions}`,
     `## Data\n\nView receives one argument, data:\n\n\`\`\`ts\n${dataShape}\n\`\`\`\n\nThe ${mockPr.files.length} files in this pull request:\n\n${fileListing()}`,
     `## AI summaries\n\n${summaries}`,

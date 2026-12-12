@@ -81,19 +81,16 @@ export const checklist = () => [
 export function View(data, state) {
   const pr = data.pr
   return (
-    <div className="flex min-h-screen flex-col bg-gh-canvas text-gh-fg">
-      <RepoBar pr={pr} />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-6 py-6">
-        <PrHeader pr={pr} />
-        <RiskSummary data={data} />
-        <div className="flex items-start gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <CriticalFiles pr={pr} closed={state.closed} />
-            <HiddenFiles pr={pr} state={state} />
-          </div>
-          <AuditSidebar pr={pr} state={state} />
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-6 py-6">
+      <PrHeader pr={pr} />
+      <RiskSummary data={data} />
+      <div className="flex items-start gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <CriticalFiles pr={pr} closed={state.closed} />
+          <HiddenFiles pr={pr} state={state} />
         </div>
-      </main>
+        <AuditSidebar pr={pr} state={state} />
+      </div>
     </div>
   )
 }
@@ -110,49 +107,6 @@ export function riskOf(file) {
   return file.path.endsWith(".sql")
     ? "Permissions · RLS"
     : "Billing · concurrency"
-}
-
-export function RepoBar({ pr }) {
-  const [owner, repo] = pr.repo.split("/")
-  return (
-    <header className="flex items-center gap-3 border-b border-gh-border bg-gh-inset px-6 py-3">
-      <Ts0Logo size={28} />
-      <Breadcrumb>
-        <BreadcrumbList className="text-sm">
-          <BreadcrumbItem>
-            <BreadcrumbLink className="text-gh-fg">{owner}</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-          <BreadcrumbItem>
-            <BreadcrumbPage className="font-semibold text-gh-fg">
-              {repo}
-            </BreadcrumbPage>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-          <BreadcrumbItem>
-            <BreadcrumbPage className="text-gh-fg-muted">
-              Security review
-            </BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-      <Badge variant="destructive" className="ml-2">
-        <Icon name="shield-alert" size={12} />
-        Logic & schema audit
-      </Badge>
-      <div className="ml-auto w-[260px]">
-        <InputGroup className="h-8 border-gh-border bg-gh-canvas">
-          <InputGroupAddon>
-            <Icon name="search" size={14} />
-          </InputGroupAddon>
-          <InputGroupInput readOnly placeholder="Search code, policies…" />
-          <InputGroupAddon align="inline-end">
-            <Kbd>/</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
-      </div>
-    </header>
-  )
 }
 
 export function PrHeader({ pr }) {

@@ -124,6 +124,8 @@ type InferInputShape<Shape extends PropShape> = Simplify<
 >
 
 type ComponentSchema = {
+  /** Trusted wrappers must scope these references before reaching the DOM. */
+  readonly documentProps?: readonly ("id" | "htmlFor")[]
   readonly unlisted?: boolean
   readonly props?: PropShape
   readonly within?: readonly string[]

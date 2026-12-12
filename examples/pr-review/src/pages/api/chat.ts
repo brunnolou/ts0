@@ -58,7 +58,8 @@ async function handler(request: NextApiRequest, response: NextApiResponse) {
     }
   })
   const result = streamText({
-    model: openai(process.env.OPENAI_MODEL || "gpt-5.4"),
+    model: openai(process.env.OPENAI_MODEL || "gpt-6-luna"),
+    providerOptions: { openai: { reasoningEffort: "medium" } },
     instructions,
     messages: await convertToModelMessages(validated.data, { tools }),
     tools,

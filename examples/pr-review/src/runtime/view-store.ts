@@ -1,3 +1,4 @@
+import { jsxElements } from "@ts0/core/source"
 import { formatSelectionContext } from "@ts0/ai/react"
 import type { ViewDocument } from "@ts0/ai/react"
 import type { Data, JsxElementSpan, SourceSpan } from "@ts0/core"
@@ -17,6 +18,7 @@ import type { CompiledUiSdkView } from "@ts0/ui-sdk"
 import type { SummaryRequestInput } from "@/components/github/summary-request"
 import { mockPr } from "../data/mock-pr.ts"
 import { compilePrView, PR_CORE_LIMITS, prCatalog } from "./catalog.ts"
+import { PRESETS } from "./presets/index.ts"
 import type { PrViewData } from "./prompt.ts"
 import { READS_MODULE_NAME, readsModuleSource } from "./reads-module.ts"
 import {
@@ -27,6 +29,7 @@ import { summaryKey } from "./summary-key.ts"
 import type { PullRequest, RuntimeMetrics, SummaryEntry } from "./types.ts"
 
 const maxHistory = 30
+type StoredView = { id: string; name: string; saved: string }
 
 type SelectionChip = {
   /** Such as "Card in FileList". Never shows source text. */
@@ -39,6 +42,11 @@ type SelectionChip = {
 
 type Selection = {
   readonly chip: SelectionChip
+  readonly layers: readonly {
+    readonly name: string
+    readonly position: JsxElementSpan
+  }[]
+  readonly active: number
   /** Source context for the model, attached to the user's next message. */
   readonly context: string
 }
@@ -50,6 +58,10 @@ type StreamPreview = {
 }
 
 type PrViewSnapshot = {
+  readonly activeViewId: string
+  readonly viewEpoch: number
+  readonly views: readonly { id: string; name: string; builtin: boolean }[]
+  readonly dirty: boolean
   readonly source: string
   /** Advances on every change, including undo and redo. */
   readonly revision: number
@@ -153,6 +165,12 @@ function createPrViewStore({
   let history: HistoryEntry[] = [
     { source: initialSource, presetId: initialPreset },
   ]
+  let activeViewId = initialPreset ?? "default"
+  let viewEpoch = 0
+  let savedViews: StoredView[] = []
+  const drafts = new Map<string, { history: HistoryEntry[]; index: number }>()
+  let storage: Pick<Storage, "getItem" | "setItem"> | undefined
+  const storageKey = `ts0:pr-views:1:${encodeURIComponent(pr.repo)}:${pr.number}`
   let index = 0
   let revision = 0
   let summaries: Record<string, SummaryEntry> = {}
@@ -244,6 +262,17 @@ function createPrViewStore({
   ): PrViewSnapshot {
     const measured = measure(entry.source)
     return {
+      activeViewId,
+      viewEpoch,
+      views: [
+        ...PRESETS.map((p) => ({ id: p.id, name: p.label, builtin: true })),
+        ...savedViews.map((v) => ({ id: v.id, name: v.name, builtin: false })),
+      ],
+      dirty:
+        entry.source !==
+        (savedViews.find((v) => v.id === activeViewId)?.saved ??
+          PRESETS.find((p) => p.id === activeViewId)?.source ??
+          initialSource),
       source: entry.source,
       revision,
       presetId: entry.presetId,
@@ -284,10 +313,147 @@ function createPrViewStore({
     )
     data = { pr, summaries }
     snapshot = state(entry, snapshot)
+    persist()
     emit()
   }
 
   snapshot = state(history[0]!, undefined)
+
+  function persist() {
+    drafts.set(activeViewId, { history, index })
+    try {
+      storage?.setItem(
+        storageKey,
+        JSON.stringify({
+          activeViewId,
+          savedViews,
+          drafts: Object.fromEntries(
+            [...drafts].map(([id, draft]) => [
+              id,
+              draft.history[draft.index]!.source,
+            ])
+          ),
+        })
+      )
+    } catch {
+      /* Storage can be unavailable or full. Keep the in-memory drafts. */
+    }
+  }
+
+  function selectView(id: string) {
+    if (id === activeViewId) {
+      return
+    }
+    const view = savedViews.find((v) => v.id === id)
+    const preset = PRESETS.find((p) => p.id === id)
+    if (!view && !preset) {
+      return
+    }
+    drafts.set(activeViewId, { history, index })
+    activeViewId = id
+    viewEpoch += 1
+    const draft = drafts.get(id)
+    history = draft?.history ?? [
+      { source: view?.saved ?? preset!.source, presetId: preset?.id },
+    ]
+    index = draft?.index ?? 0
+    show(history[index]!)
+  }
+
+  function saveAs(name: string) {
+    name = name.trim().slice(0, 100)
+    if (!name) {
+      return
+    }
+    const id = `saved:${globalThis.crypto.randomUUID()}`
+    savedViews = [...savedViews, { id, name, saved: snapshot.source }]
+    selectView(id)
+  }
+
+  function updateView() {
+    if (!savedViews.some((v) => v.id === activeViewId)) {
+      return
+    }
+    savedViews = savedViews.map((v) =>
+      v.id === activeViewId ? { ...v, saved: snapshot.source } : v
+    )
+    snapshot = { ...snapshot, dirty: false }
+    persist()
+    emit()
+  }
+
+  function restore(storageImpl: Pick<Storage, "getItem" | "setItem">) {
+    if (storage) {
+      return
+    }
+    storage = storageImpl
+    try {
+      const raw = storage.getItem(storageKey)
+      if (!raw || raw.length > 5_000_000) {
+        return
+      }
+      const value = JSON.parse(raw)
+      if (
+        !value ||
+        !Array.isArray(value.savedViews) ||
+        value.savedViews.length > 100 ||
+        !value.drafts ||
+        typeof value.drafts !== "object"
+      ) {
+        return
+      }
+      const ids = new Set(PRESETS.map((p) => String(p.id)))
+      for (const v of value.savedViews) {
+        if (
+          !v ||
+          typeof v.id !== "string" ||
+          !v.id.startsWith("saved:") ||
+          ids.has(v.id) ||
+          typeof v.name !== "string" ||
+          !v.name.trim() ||
+          v.name.length > 100 ||
+          typeof v.saved !== "string"
+        ) {
+          return
+        }
+        ids.add(v.id)
+      }
+      savedViews = value.savedViews
+      for (const id of ids) {
+        const source = value.drafts[id]
+        if (typeof source === "string") {
+          drafts.set(id, {
+            history: [
+              { source, presetId: PRESETS.find((p) => p.id === id)?.id },
+            ],
+            index: 0,
+          })
+        }
+      }
+      const id = ids.has(value.activeViewId) ? value.activeViewId : activeViewId
+      activeViewId = id
+      const draft = drafts.get(id)
+      history = draft?.history ?? [
+        {
+          source:
+            savedViews.find((v) => v.id === id)?.saved ??
+            PRESETS.find((p) => p.id === id)!.source,
+          presetId: PRESETS.find((p) => p.id === id)?.id,
+        },
+      ]
+      index = 0
+      viewEpoch += 1
+      show(history[0]!)
+    } catch {
+      /* Ignore malformed or inaccessible browser storage. */
+    }
+  }
+
+  function resetView() {
+    const preset = PRESETS[0]!
+    selectView(preset.id)
+    setSource(preset.source, preset.id)
+  }
 
   /** Commit a new source as the next revision. */
   function setSource(source: string, presetId = snapshot.presetId) {
@@ -397,31 +563,35 @@ function createPrViewStore({
       : { "data-ts0-node": encodeSpan(span), "data-ts0-tag": node.type }
   }
 
-  /** Select the guest element under a clicked DOM node, if any. */
-  function inspect(target: Element | null): Selection | undefined {
-    const element = target?.closest("[data-ts0-node]")
-    const span = decodeSpan(element?.getAttribute("data-ts0-node") ?? "")
-    const tag = element?.getAttribute("data-ts0-tag")
-    if (!span || !tag) {
-      update({ selection: undefined })
+  let pickedElement: Element | undefined
+
+  function selectLayer(
+    active: number,
+    layers = snapshot.selection?.layers
+  ): Selection | undefined {
+    const layer = layers?.[active]
+    if (!layer || snapshot.stream?.tree !== undefined) {
       return undefined
     }
     const described = formatSelectionContext({
       source: snapshot.source,
       modules: { [READS_MODULE_NAME]: readsModuleSource },
-      target: { position: span },
+      target: { position: layer.position },
+      related: null,
     })
     if (!described) {
-      update({ selection: undefined })
+      clearSelection()
       return undefined
     }
-    const { line, column, module } = span
+    const { line, column, module } = layer.position
     const selection: Selection = {
+      layers,
+      active,
       chip: {
         label: described.declaration
-          ? `${tag} in ${described.declaration}`
-          : tag,
-        tag,
+          ? `${layer.name} in ${described.declaration}`
+          : layer.name,
+        tag: layer.name,
         line,
         column,
         ...(module !== undefined && { module }),
@@ -432,7 +602,53 @@ function createPrViewStore({
     return selection
   }
 
+  /** Like /story, repeated picks descend from the outer usage to the leaf. */
+  function inspect(target: Element | null): Selection | undefined {
+    if (
+      snapshot.stream?.tree !== undefined ||
+      snapshot.viewRevision !== snapshot.revision
+    ) {
+      return undefined
+    }
+    const element = target?.closest("[data-ts0-node]")
+    const span = decodeSpan(element?.getAttribute("data-ts0-node") ?? "")
+    if (!element || !span) {
+      return undefined
+    }
+    if (element === pickedElement && snapshot.selection) {
+      return selectLayer(
+        Math.min(
+          snapshot.selection.active + 1,
+          snapshot.selection.layers.length - 1
+        )
+      )
+    }
+    const positions = [...(span.callSites ?? [])].reverse().concat(span)
+    const layers = positions.map((position) => {
+      const source =
+        position.module === undefined
+          ? snapshot.source
+          : position.module === READS_MODULE_NAME
+            ? readsModuleSource
+            : undefined
+      const authored =
+        source === undefined
+          ? undefined
+          : jsxElements(source, { jsx: true }).find(
+              (entry) =>
+                entry.line === position.line && entry.column === position.column
+            )
+      return authored && { name: authored.name, position }
+    })
+    if (layers.some((layer) => !layer)) {
+      return undefined
+    }
+    pickedElement = element
+    return selectLayer(0, layers as NonNullable<(typeof layers)[number]>[])
+  }
+
   function clearSelection() {
+    pickedElement = undefined
     update({ selection: undefined })
   }
 
@@ -553,6 +769,11 @@ function createPrViewStore({
     },
     getSnapshot: () => snapshot,
     setSource,
+    selectView,
+    saveAs,
+    updateView,
+    restore,
+    resetView,
     undo,
     redo,
     requestSummary,
@@ -561,6 +782,7 @@ function createPrViewStore({
     onStateChange,
     nodeAttributes,
     inspect,
+    selectLayer,
     clearSelection,
     streamSource,
     endStream,

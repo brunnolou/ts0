@@ -974,7 +974,14 @@ describe("view store", () => {
     const child = document.createElement("svg")
     host.append(child)
 
-    const selection = store.inspect(child)
+    const first = store.inspect(child)!
+    expect(first.active).toBe(0)
+    expect(first.layers.length).toBeGreaterThan(1)
+    expect(first.layers.at(-1)?.name).toBe("Badge")
+    for (let index = 1; index < first.layers.length; index++) {
+      expect(store.inspect(child)?.active).toBe(index)
+    }
+    const selection = store.getSnapshot().selection
     expect(selection?.chip).toEqual({
       label: "Badge in Header",
       tag: "Badge",
@@ -985,8 +992,24 @@ describe("view store", () => {
     expect(selection?.context).toContain('<Badge variant="success">')
     expect(store.getSnapshot().selection).toBe(selection)
 
+    expect(store.inspect(child)?.active).toBe(first.layers.length - 1)
+    expect(store.selectLayer(0)?.context).toContain(
+      `Selected <${first.layers[0]!.name}>`
+    )
+    expect(store.inspect(child)?.active).toBe(
+      Math.min(1, first.layers.length - 1)
+    )
+    const other = host.cloneNode(true) as Element
+    expect(store.inspect(other)?.active).toBe(0)
+
     store.clearSelection()
     expect(store.getSnapshot().selection).toBeUndefined()
     expect(store.inspect(document.createElement("div"))).toBeUndefined()
+    store.inspect(child)
+    store.setSource(reviewView + "\n")
+    expect(store.getSnapshot().selection).toBeUndefined()
+    expect(store.inspect(child)?.active).toBe(0)
+    store.setSource("export function broken(")
+    expect(store.inspect(child)).toBeUndefined()
   })
 })

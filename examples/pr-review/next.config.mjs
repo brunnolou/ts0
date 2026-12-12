@@ -5,15 +5,35 @@ const config = {
   // Workspace packages use ESM .js specifiers in their TypeScript sources.
   experimental: { extensionAlias: { ".js": [".js", ".ts", ".tsx"] } },
   webpack(webpackConfig) {
-    // A `?raw` import is the file's text. Each `oneOf` stops at its first
-    // match, so this rule keeps the SWC loader off guest `.tsx` sources.
-    const raw = { resourceQuery: /raw/, type: "asset/source" }
-    for (const rule of webpackConfig.module.rules) {
-      if (rule && Array.isArray(rule.oneOf)) {
-        rule.oneOf.unshift(raw)
+    // Raw imports are assets, including in dev where Fast Refresh uses a
+    // separate loader rule outside Next's source-transforming oneOf.
+    function excludeRawLoaders(rules) {
+      for (const rule of rules) {
+        if (!rule || typeof rule !== "object") {
+          continue
+        }
+        if (rule.loader || rule.use) {
+          rule.resourceQuery = {
+            and: [
+              ...(rule.resourceQuery ? [rule.resourceQuery] : []),
+              { not: /raw/ },
+            ],
+          }
+        }
+        if (Array.isArray(rule.oneOf)) {
+          excludeRawLoaders(rule.oneOf)
+          rule.oneOf.unshift({ resourceQuery: /raw/, type: "asset/source" })
+        }
+        if (Array.isArray(rule.rules)) {
+          excludeRawLoaders(rule.rules)
+        }
       }
     }
-    webpackConfig.module.rules.push(raw)
+    excludeRawLoaders(webpackConfig.module.rules)
+    webpackConfig.module.rules.push({
+      resourceQuery: /raw/,
+      type: "asset/source",
+    })
     return webpackConfig
   },
 }

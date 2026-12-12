@@ -41,8 +41,9 @@ function createUiSdkCatalogConfig(options: UiSdkCatalogOptions = {}) {
         `Extra component "${name}" collides with a UI SDK part.`
       )
     }
-    const { props, within, children } = schema
+    const { props, within, children, documentProps } = schema
     schemas[name] = {
+      documentProps: documentProps && [...documentProps],
       props: props && { ...props },
       within: within && [...within],
       children:

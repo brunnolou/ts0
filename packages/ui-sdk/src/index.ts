@@ -14,3 +14,5 @@ export type {
   UiSdkComponentName,
 } from "./types.js"
 export type { CompiledUiSdkView, CompileUiSdkViewOptions } from "./view.js"
+
+export { semanticHtmlTags, semanticHtmlVoidTags } from "./semantic-html.js"

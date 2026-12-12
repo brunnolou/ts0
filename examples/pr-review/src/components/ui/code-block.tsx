@@ -5,7 +5,8 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
-import { CheckIcon, CopyIcon } from "lucide-react"
+import { Check } from "pixelarticons/react/Check.js"
+import { Copy } from "pixelarticons/react/Copy.js"
 
 const codeBlockVariants = cva(
   "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs",
@@ -121,7 +122,11 @@ function CodeBlockCopyButton({
         }}
         {...props}
       >
-        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied ? (
+          <Check shapeRendering="crispEdges" />
+        ) : (
+          <Copy shapeRendering="crispEdges" />
+        )}
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? "Copied" : ""}

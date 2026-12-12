@@ -197,7 +197,7 @@ describe.each(PRESETS.map((preset) => preset.id))("preset %s", (id) => {
     expect(view.render).toBeTypeOf("function")
   })
 
-  it("renders the full GitHub Dark page within budget for each summary state", () => {
+  it("renders the pull request content within budget for each summary state", () => {
     const { initialState } = compiled(id)
     const summaryId = summaryKeys[id]
     const scenarios: [string, Record<string, SummaryEntry>][] = [
@@ -211,9 +211,9 @@ describe.each(PRESETS.map((preset) => preset.id))("preset %s", (id) => {
     for (const [scenario, summaries] of scenarios) {
       const input = data(summaries)
       const tree = measure(id, scenario, input, initialState(input))
-      // Every preset draws the same repository and pull request chrome.
-      expect(byType(tree, "Ts0Logo")[0]?.props.size).toBe(28)
-      expect(textOf(tree)).toContain("ts0-dev")
+      // The PR heading is editable; repository chrome is host-only.
+      expect(byType(tree, "Ts0Logo")).toHaveLength(0)
+      expect(textOf(tree)).not.toContain("ts0-dev")
       expect(textOf(tree)).toContain(mockPr.title)
       expect(textOf(tree)).toContain(`#${mockPr.number}`)
       const open = byType(tree, "Badge").find((badge) =>
@@ -222,7 +222,6 @@ describe.each(PRESETS.map((preset) => preset.id))("preset %s", (id) => {
       expect(open?.props.variant).toBe("success")
       expect(byType(open!, "Icon")[0]?.props.name).toBe("git-pull-request")
       const markup = html(tree)
-      expect(markup).toContain('data-slot="ts0-logo"')
       expect(markup).toContain('data-slot="badge"')
     }
   })
@@ -281,6 +280,7 @@ describe("default preset", () => {
     expect(byType(tree, "TabsList")[0]?.props.variant).toBe("line")
     const diffs = byType(tree, "DiffView")
     expect(diffs.map((diff) => diff.props.path)).toEqual(sortedPaths)
+    expect(diffs.every((diff) => diff.props.compact)).toBe(true)
     const lock = diffs.find((diff) => diff.props.path === "package-lock.json")
     expect(lock?.props.maxLines).toBe(90)
     expect(diffs.filter((diff) => diff.props.maxLines === 50)).toHaveLength(
@@ -301,14 +301,31 @@ describe("default preset", () => {
       const tree = measure("default", `${tab} tab`, input, state)
       const text = textOf(tree)
       if (tab === "conversation") {
-        expect(text).toContain(mockPr.description)
+        const lines = mockPr.description.split("\n").filter(Boolean)
+        for (const line of lines) {
+          expect(text).toContain(line.replace(/^(## |- )/, ""))
+        }
+        expect(byType(tree, "h2").map(textOf)).toEqual(
+          expect.arrayContaining(["Why", "What changed", "Verification"])
+        )
         for (const comment of mockPr.comments) {
           expect(text).toContain(comment.body)
         }
         expect(byType(tree, "DiffView")).toHaveLength(0)
       }
       if (tab === "commits") {
-        expect(byType(tree, "TableRow")).toHaveLength(mockPr.commits.length + 1)
+        const dates = [
+          ...new Set(mockPr.commits.map((commit) => commit.date.slice(0, 10))),
+        ]
+        expect(byType(tree, "h2").map(textOf)).toEqual(
+          dates.map((date) => `Commits on ${date}`)
+        )
+        const copies = byType(tree, "Button").filter((button) =>
+          String(button.props["aria-label"] ?? "").startsWith("Copy commit ")
+        )
+        expect(
+          copies.map((button) => button.commands.onCommand?.payload)
+        ).toEqual(mockPr.commits.map((commit) => ({ text: commit.sha })))
         expect(text).toContain(mockPr.commits[0]!.sha.slice(0, 7))
       }
       if (tab === "checks") {

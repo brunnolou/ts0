@@ -17,11 +17,12 @@ import { Ts0Logo } from "@/components/github/ts0-logo"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { prComponents } from "@/runtime/catalog"
+import { PrSemanticScope } from "@/runtime/semantic-scope"
 import { createGuestTailwind } from "@/runtime/guest-tailwind"
-import { DEFAULT_PRESET_ID, getPresetById } from "@/runtime/presets"
 import type { CompiledUiSdkView } from "@ts0/ui-sdk"
 import { FloatingChatPanel } from "./floating-chat-panel"
 import { createHostRuntime } from "./host-runtime"
+import { RepositoryHeader } from "./repository-header"
 import { RuntimeErrorBoundary } from "./runtime-error-boundary"
 
 type HoverBox = {
@@ -89,13 +90,21 @@ function PrWorkspace() {
     host.ai.getSnapshot,
     host.ai.getSnapshot
   )
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const [inspectMode, setInspectMode] = useState(false)
   const [hover, setHover] = useState<HoverBox>()
   const [guestState, setGuestState] = useState<GuestState>()
   const [guestTailwind] = useState(() => createGuestTailwind({ loadTheme }))
   const guestRef = useRef<HTMLDivElement>(null)
   const recordedStreamError = useRef<RenderErrorInfo>(undefined)
+
+  useEffect(() => {
+    try {
+      store.restore(window.localStorage)
+    } catch {
+      /* Browser storage is optional. */
+    }
+  }, [store])
 
   const data = snapshot.data as Data
   const previewTree = snapshot.stream?.tree
@@ -166,6 +175,33 @@ function PrWorkspace() {
 
   const inspecting = inspectMode && !isStreamingPreview
 
+  useEffect(() => {
+    const container = guestRef.current
+    const layer = snapshot.selection?.layers[snapshot.selection.active]
+    if (!container || !layer || isStreamingPreview) {
+      return
+    }
+    const marked: Element[] = []
+    for (const element of container.querySelectorAll("[data-ts0-node]")) {
+      const origin = JSON.parse(element.getAttribute("data-ts0-node")!)
+      const positions = [...(origin.callSites ?? []), origin]
+      if (
+        positions.some(
+          (position) =>
+            position.line === layer.position.line &&
+            position.column === layer.position.column &&
+            position.module === layer.position.module
+        ) &&
+        !marked.some((parent) => parent.contains(element))
+      ) {
+        element.setAttribute("data-ts0-selected", "")
+        marked.push(element)
+      }
+    }
+    return () =>
+      marked.forEach((element) => element.removeAttribute("data-ts0-selected"))
+  }, [snapshot.selection, snapshot.view, tree, isStreamingPreview])
+
   function blockGuest(event: PointerEvent<HTMLDivElement>) {
     event.preventDefault()
     event.stopPropagation()
@@ -175,7 +211,6 @@ function PrWorkspace() {
     event.preventDefault()
     event.stopPropagation()
     if (store.inspect(event.target as Element)) {
-      setInspectMode(false)
       setOpen(true)
     }
   }
@@ -199,8 +234,7 @@ function PrWorkspace() {
   }
 
   function resetToDefault() {
-    const preset = getPresetById(DEFAULT_PRESET_ID)
-    store.setSource(preset.source, preset.id)
+    store.resetView()
   }
 
   const guest = isStreamingPreview ? (
@@ -236,90 +270,106 @@ function PrWorkspace() {
   ) : null
 
   return (
-    <div className="flex min-h-screen w-full bg-gh-canvas">
-      <main className="relative min-w-0 flex-1">
-        {snapshot.error ? (
-          <div
-            role="alert"
-            className="ts0-host-surface sticky top-0 z-30 flex items-center gap-2 border-b px-4 py-2 text-xs"
-          >
-            <Ts0Logo size={16} />
-            <span className="min-w-0 flex-1 truncate font-mono text-destructive">
-              {errorText(snapshot.error)}
-            </span>
-            <span className="text-muted-foreground">
-              {snapshot.view ? "Showing the last working view." : ""}
-            </span>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={!snapshot.canUndo}
-              onClick={() => store.undo()}
-            >
-              <Undo2Icon />
-              Undo
-            </Button>
-          </div>
-        ) : null}
-        {isStreamingPreview ? (
-          <div className="ts0-host-surface pointer-events-none fixed top-3 left-3 z-30 flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-            {snapshot.stream?.done ? "Preview ready" : "Streaming preview"}
-          </div>
-        ) : null}
-        <div
-          ref={guestRef}
-          data-inspecting={inspecting || undefined}
-          className={cn(
-            "relative",
-            inspecting && "cursor-crosshair [&_*]:cursor-crosshair"
-          )}
-          onClickCapture={inspecting ? onInspectClick : undefined}
-          onPointerDownCapture={inspecting ? blockGuest : undefined}
-          onMouseOver={inspecting ? onInspectHover : undefined}
-          onMouseLeave={() => setHover(undefined)}
-        >
-          <SummaryRequestsContext.Provider
-            value={{
-              enabled: !isStreamingPreview,
-              epoch: `${snapshot.revision}:${snapshot.summaryEpoch}`,
-              request: store.requestSummary,
-            }}
-          >
-            <RuntimeErrorBoundary
-              resetKey={isStreamingPreview ? previewTree : snapshot.revision}
-              canRestore={snapshot.canUndo}
-              onRestore={() => store.undo()}
-              onReset={resetToDefault}
-              onError={(error) =>
-                friction.record({
-                  kind: "render_error",
-                  errorCode: "REACT_RENDER",
-                  message: error.message,
-                })
-              }
-            >
-              {guest}
-            </RuntimeErrorBoundary>
-          </SummaryRequestsContext.Provider>
-          {inspecting && hover ? (
+    <div className="flex min-h-screen w-full bg-gh-canvas text-gh-fg">
+      <div className="min-w-0 flex-1">
+        <RepositoryHeader repository={snapshot.data.pr.repo} />
+        <main className="relative">
+          {snapshot.error ? (
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute z-20 rounded-sm bg-host-mint-dim outline-2 outline-host-mint"
-              style={{
-                top: hover.top,
-                left: hover.left,
-                width: hover.width,
-                height: hover.height,
-              }}
+              role="alert"
+              className="ts0-host-surface sticky top-0 z-30 flex items-center gap-2 border-b px-4 py-2 text-xs"
             >
-              <span className="absolute -top-5 left-0 rounded-sm bg-host-graphite px-1 font-mono text-[10px] text-host-mint">
-                {hover.tag}
+              <Ts0Logo size={16} />
+              <span className="min-w-0 flex-1 truncate font-mono text-destructive">
+                {errorText(snapshot.error)}
               </span>
+              <span className="text-muted-foreground">
+                {snapshot.view ? "Showing the last working view." : ""}
+              </span>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!snapshot.canUndo}
+                onClick={() => store.undo()}
+              >
+                <Undo2Icon />
+                Undo
+              </Button>
             </div>
           ) : null}
-        </div>
-      </main>
+          {isStreamingPreview ? (
+            <div className="ts0-host-surface mt-3 ml-6 flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
+              <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+              {snapshot.stream?.done ? "Preview ready" : "Streaming preview"}
+            </div>
+          ) : null}
+          <div
+            ref={guestRef}
+            data-inspecting={inspecting || undefined}
+            className={cn(
+              "relative isolate [&_[data-ts0-selected]]:outline-2 [&_[data-ts0-selected]]:outline-host-mint",
+              inspecting && "cursor-crosshair [&_*]:cursor-crosshair"
+            )}
+            onClickCapture={inspecting ? onInspectClick : undefined}
+            onPointerDownCapture={inspecting ? blockGuest : undefined}
+            onKeyDownCapture={
+              inspecting
+                ? (event) => {
+                    if (event.key === "Escape") {
+                      setInspectMode(false)
+                    }
+                    if (event.key !== "Tab") {
+                      event.preventDefault()
+                      event.stopPropagation()
+                    }
+                  }
+                : undefined
+            }
+            onMouseOver={inspecting ? onInspectHover : undefined}
+            onMouseLeave={() => setHover(undefined)}
+          >
+            <SummaryRequestsContext.Provider
+              value={{
+                enabled: !isStreamingPreview,
+                epoch: `${snapshot.revision}:${snapshot.summaryEpoch}`,
+                request: store.requestSummary,
+              }}
+            >
+              <RuntimeErrorBoundary
+                resetKey={isStreamingPreview ? previewTree : snapshot.revision}
+                canRestore={snapshot.canUndo}
+                onRestore={() => store.undo()}
+                onReset={resetToDefault}
+                onError={(error) =>
+                  friction.record({
+                    kind: "render_error",
+                    errorCode: "REACT_RENDER",
+                    message: error.message,
+                  })
+                }
+              >
+                <PrSemanticScope>{guest}</PrSemanticScope>
+              </RuntimeErrorBoundary>
+            </SummaryRequestsContext.Provider>
+            {inspecting && hover ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-20 rounded-sm bg-host-mint-dim outline-2 outline-host-mint"
+                style={{
+                  top: hover.top,
+                  left: hover.left,
+                  width: hover.width,
+                  height: hover.height,
+                }}
+              >
+                <span className="absolute -top-5 left-0 rounded-sm bg-host-graphite px-1 font-mono text-[10px] text-host-mint">
+                  {hover.tag}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        </main>
+      </div>
 
       <FloatingChatPanel
         host={host}

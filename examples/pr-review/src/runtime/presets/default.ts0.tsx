@@ -1,4 +1,4 @@
-// Classic GitHub view: the whole pull request page, Files changed first.
+// Classic GitHub view: the pull request body, Files changed first.
 
 export function initialState(data) {
   return {
@@ -61,26 +61,23 @@ export function reducer(state, action) {
 export function View(data, state) {
   const pr = data.pr
   return (
-    <div className="flex min-h-screen flex-col bg-gh-canvas text-gh-fg">
-      <RepoBar pr={pr} />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-6 py-6">
-        <PrHeader pr={pr} />
-        <Tabs value={state.tab} onValueChange={{ type: "setTab" }}>
-          <PrTabs pr={pr} />
-          <TabsContent value="conversation" className="pt-4">
-            {state.tab === "conversation" ? <ConversationTab pr={pr} /> : null}
-          </TabsContent>
-          <TabsContent value="commits" className="pt-4">
-            {state.tab === "commits" ? <CommitsTab pr={pr} /> : null}
-          </TabsContent>
-          <TabsContent value="checks" className="pt-4">
-            {state.tab === "checks" ? <ChecksTab pr={pr} /> : null}
-          </TabsContent>
-          <TabsContent value="files" className="pt-4">
-            {state.tab === "files" ? <FilesTab pr={pr} state={state} /> : null}
-          </TabsContent>
-        </Tabs>
-      </main>
+    <div className="mx-auto flex w-full max-w-[1280px] @container flex-col gap-5 px-4 py-6 sm:px-6">
+      <PrHeader pr={pr} />
+      <Tabs value={state.tab} onValueChange={{ type: "setTab" }}>
+        <PrTabs pr={pr} />
+        <TabsContent value="conversation" className="min-w-0 pt-3">
+          {state.tab === "conversation" ? <ConversationTab pr={pr} /> : null}
+        </TabsContent>
+        <TabsContent value="commits" className="min-w-0 pt-3">
+          {state.tab === "commits" ? <CommitsTab pr={pr} /> : null}
+        </TabsContent>
+        <TabsContent value="checks" className="min-w-0 pt-3">
+          {state.tab === "checks" ? <ChecksTab pr={pr} /> : null}
+        </TabsContent>
+        <TabsContent value="files" className="min-w-0 pt-3">
+          {state.tab === "files" ? <FilesTab pr={pr} state={state} /> : null}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
@@ -121,102 +118,31 @@ export function fileIcon(status) {
       : "file-diff"
 }
 
-export function RepoBar({ pr }) {
-  const [owner, repo] = pr.repo.split("/")
-  return (
-    <header className="border-b border-gh-border bg-gh-inset">
-      <nav className="flex items-center gap-3 px-6 py-3">
-        <Ts0Logo size={28} />
-        <Breadcrumb>
-          <BreadcrumbList className="text-sm">
-            <BreadcrumbItem>
-              <BreadcrumbLink className="text-gh-fg">{owner}</BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator>/</BreadcrumbSeparator>
-            <BreadcrumbItem>
-              <BreadcrumbPage className="font-semibold text-gh-fg">
-                {repo}
-              </BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-        <Badge variant="outline" className="text-gh-fg-muted">
-          Public
-        </Badge>
-        <div className="ml-auto w-[280px]">
-          <InputGroup className="h-8 border-gh-border bg-gh-canvas">
-            <InputGroupAddon>
-              <Icon name="search" size={14} />
-            </InputGroupAddon>
-            <InputGroupInput readOnly placeholder="Type / to search" />
-            <InputGroupAddon align="inline-end">
-              <Kbd>/</Kbd>
-            </InputGroupAddon>
-          </InputGroup>
-        </div>
-      </nav>
-      <RepoNav />
-    </header>
-  )
-}
-
-export function RepoNav() {
-  const items = [
-    { name: "Code", icon: "code", active: false },
-    { name: "Issues", icon: "info", active: false },
-    { name: "Pull requests", icon: "git-pull-request", active: true },
-    { name: "Actions", icon: "terminal", active: false },
-    { name: "Security", icon: "shield-alert", active: false },
-  ]
-  return (
-    <nav className="flex gap-1 px-6 text-sm">
-      {items.map((item) => (
-        <span
-          key={item.name}
-          className={
-            item.active
-              ? "flex items-center gap-2 border-b-2 border-gh-underline px-2 pb-2 font-semibold text-gh-fg"
-              : "flex items-center gap-2 border-b-2 border-transparent px-2 pb-2 text-gh-fg-muted"
-          }
-        >
-          <Icon name={item.icon} size={14} />
-          {item.name}
-        </span>
-      ))}
-    </nav>
-  )
-}
-
 export function PrHeader({ pr }) {
   return (
-    <section className="flex flex-col gap-3 border-b border-gh-border pb-4">
-      <div className="flex items-start gap-3">
-        <h1 className="text-[32px] leading-tight font-normal">
-          {pr.title}{" "}
-          <span className="font-light text-gh-fg-muted">#{pr.number}</span>
-        </h1>
-        <ButtonGroup className="ml-auto">
-          <Button variant="outline" size="sm">
-            Edit
-          </Button>
-          <Button size="sm" className="bg-gh-success text-white">
-            <Icon name="code" size={14} />
-            Code
-          </Button>
-        </ButtonGroup>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm text-gh-fg-muted">
-        <Badge variant="success" className="rounded-full px-3 py-1">
+    <section className="flex min-w-0 flex-col gap-3">
+      <h1 className="text-[28px] leading-tight font-normal break-words sm:text-[30px]">
+        {pr.title}{" "}
+        <span className="font-light text-gh-fg-muted">#{pr.number}</span>
+      </h1>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-gh-fg-muted">
+        <Badge
+          variant="success"
+          className="h-7 rounded-full border-transparent bg-gh-success px-3 text-sm font-semibold text-white"
+        >
           <Icon name="git-pull-request" size={14} />
           Open
         </Badge>
-        <strong className="text-gh-fg">{pr.author}</strong>
-        <span>wants to merge {plural(pr.commits.length, "commit")} into</span>
-        <code className="rounded-md bg-gh-accent/15 px-1.5 py-0.5 text-xs text-gh-accent-fg">
+        <TimelineAvatar handle={pr.author} />
+        <span>
+          <strong className="text-gh-fg">{pr.author}</strong> opened on{" "}
+          <time dateTime={pr.createdAt}>{dayOf(pr.createdAt)}</time>
+        </span>
+        <code className="max-w-full truncate rounded-md bg-gh-accent/15 px-1.5 py-1 text-gh-accent-fg">
           {pr.baseBranch}
         </code>
-        <span>from</span>
-        <code className="rounded-md bg-gh-accent/15 px-1.5 py-0.5 text-xs text-gh-accent-fg">
+        <span>←</span>
+        <code className="max-w-full truncate rounded-md bg-gh-accent/15 px-1.5 py-1 text-gh-accent-fg">
           {pr.headBranch}
         </code>
         <Button
@@ -227,7 +153,7 @@ export function PrHeader({ pr }) {
         >
           <Icon name="copy" size={12} />
         </Button>
-        <LabelList labels={pr.labels} />
+        <DiffStat additions={pr.additions} deletions={pr.deletions} />
       </div>
     </section>
   )
@@ -275,32 +201,61 @@ export function DiffStat({ additions, deletions }) {
 
 export function PrTabs({ pr }) {
   return (
-    <div className="flex items-end border-b border-gh-border">
-      <TabsList variant="line" className="gap-2">
-        <TabsTrigger value="conversation">
+    <div className="min-w-0 overflow-x-auto border-b border-gh-border pb-1">
+      <TabsList variant="line" className="h-10 gap-2 px-0">
+        <TabsTrigger
+          className="px-2.5 data-selected:font-semibold"
+          value="conversation"
+        >
           <Icon name="message-square" size={14} />
-          Conversation
-          <Badge variant="secondary">{pr.comments.length}</Badge>
+          Overview
+          <Badge
+            variant="secondary"
+            className="h-5 border-transparent bg-gh-control px-1.5 text-gh-fg"
+          >
+            {pr.comments.length}
+          </Badge>
         </TabsTrigger>
-        <TabsTrigger value="commits">
+        <TabsTrigger
+          className="px-2.5 data-selected:font-semibold"
+          value="commits"
+        >
           <Icon name="git-commit" size={14} />
           Commits
-          <Badge variant="secondary">{pr.commits.length}</Badge>
+          <Badge
+            variant="secondary"
+            className="h-5 border-transparent bg-gh-control px-1.5 text-gh-fg"
+          >
+            {pr.commits.length}
+          </Badge>
         </TabsTrigger>
-        <TabsTrigger value="checks">
+        <TabsTrigger
+          className="px-2.5 data-selected:font-semibold"
+          value="checks"
+        >
           <Icon name="list-checks" size={14} />
           Checks
-          <Badge variant="secondary">{pr.checks.length}</Badge>
+          <Badge
+            variant="secondary"
+            className="h-5 border-transparent bg-gh-control px-1.5 text-gh-fg"
+          >
+            {pr.checks.length}
+          </Badge>
         </TabsTrigger>
-        <TabsTrigger value="files">
+        <TabsTrigger
+          className="px-2.5 data-selected:font-semibold"
+          value="files"
+        >
           <Icon name="file-diff" size={14} />
           Files changed
-          <Badge variant="secondary">{pr.changedFiles}</Badge>
+          <Badge
+            variant="secondary"
+            className="h-5 border-transparent bg-gh-control px-1.5 text-gh-fg"
+          >
+            {pr.changedFiles}
+          </Badge>
         </TabsTrigger>
       </TabsList>
-      <div className="ml-auto pb-2">
-        <DiffStat additions={pr.additions} deletions={pr.deletions} />
-      </div>
     </div>
   )
 }
@@ -317,21 +272,30 @@ export function TimelineAvatar({ handle }) {
 
 export function ConversationTab({ pr }) {
   return (
-    <div className="flex items-start gap-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <Card size="sm" className="border-gh-border bg-gh-canvas">
-          <CardHeader className="flex flex-row items-center gap-2 border-b border-gh-border bg-gh-subtle py-2">
+    <div className="flex flex-col items-start gap-6 @xl:flex-row">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <div className="shrink-0 pt-1">
             <TimelineAvatar handle={pr.author} />
-            <strong className="text-sm">{pr.author}</strong>
-            <span className="text-sm text-gh-fg-muted">
-              commented on {dayOf(pr.createdAt)}
-            </span>
-            <Badge variant="outline" className="ml-auto">
-              Author
-            </Badge>
-          </CardHeader>
-          <CardContent className="py-3 text-sm">{pr.description}</CardContent>
-        </Card>
+          </div>
+          <Card
+            size="sm"
+            className="min-w-0 flex-1 gap-0 border-gh-border bg-gh-canvas py-0"
+          >
+            <CardHeader className="flex flex-row flex-wrap items-center gap-2 border-b border-gh-border bg-gh-subtle py-2">
+              <strong className="text-sm">{pr.author}</strong>
+              <span className="text-sm text-gh-fg-muted">
+                commented on {dayOf(pr.createdAt)}
+              </span>
+              <Badge variant="outline" className="ml-auto">
+                Author
+              </Badge>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 py-3 text-sm leading-relaxed">
+              <PrDescription description={pr.description} />
+            </CardContent>
+          </Card>
+        </div>
         <CommitTimeline commits={pr.commits} />
         {pr.comments.map((comment) => (
           <ReviewComment key={comment.id} comment={comment} />
@@ -343,9 +307,39 @@ export function ConversationTab({ pr }) {
   )
 }
 
+export function PrDescription({ description }) {
+  return description.split("\n\n").map((block, index) => {
+    if (block.startsWith("## ") && !block.includes("\n")) {
+      return (
+        <h2
+          key={index}
+          className="border-b border-gh-border pb-2 text-lg font-semibold"
+        >
+          {block.slice(3)}
+        </h2>
+      )
+    }
+    const lines = block.split("\n")
+    if (lines.every((line) => line.startsWith("- "))) {
+      return (
+        <ul key={index} className="flex list-disc flex-col gap-1 pl-5">
+          {lines.map((line, item) => (
+            <li key={item}>{line.slice(2)}</li>
+          ))}
+        </ul>
+      )
+    }
+    return (
+      <p key={index} className="whitespace-pre-wrap">
+        {block}
+      </p>
+    )
+  })
+}
+
 export function CommitTimeline({ commits }) {
   return (
-    <ol className="ml-4 flex flex-col gap-2 border-l-2 border-gh-border pl-4 text-sm">
+    <ol className="ml-7 flex flex-col gap-3 border-l-2 border-gh-border py-3 pl-5 text-xs">
       {commits.map((commit) => (
         <li key={commit.sha} className="flex items-center gap-2">
           <Icon name="git-commit" size={14} className="text-gh-fg-muted" />
@@ -361,26 +355,33 @@ export function CommitTimeline({ commits }) {
 
 export function ReviewComment({ comment }) {
   return (
-    <Card size="sm" className="border-gh-border bg-gh-canvas">
-      <CardHeader className="flex flex-row items-center gap-2 border-b border-gh-border bg-gh-subtle py-2 text-sm">
+    <div className="flex items-start gap-3">
+      <div className="shrink-0 pt-1">
         <TimelineAvatar handle={comment.author} />
-        <strong>{comment.author}</strong>
-        <span className="text-gh-fg-muted">
-          reviewed {dayOf(comment.timestamp)}
-        </span>
-        <Badge variant="outline" className="ml-auto">
-          {comment.role}
-        </Badge>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2 py-3 text-sm">
-        {comment.filePath ? (
-          <code className="text-xs text-gh-accent-fg">
-            {comment.filePath}:{comment.line}
-          </code>
-        ) : null}
-        <p>{comment.body}</p>
-      </CardContent>
-    </Card>
+      </div>
+      <Card
+        size="sm"
+        className="min-w-0 flex-1 gap-0 border-gh-border bg-gh-canvas py-0"
+      >
+        <CardHeader className="flex flex-row flex-wrap items-center gap-2 border-b border-gh-border bg-gh-subtle py-2 text-sm">
+          <strong>{comment.author}</strong>
+          <span className="text-gh-fg-muted">
+            reviewed {dayOf(comment.timestamp)}
+          </span>
+          <Badge variant="outline" className="ml-auto">
+            {comment.role}
+          </Badge>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2 py-3 text-sm">
+          {comment.filePath ? (
+            <code className="text-xs text-gh-accent-fg">
+              {comment.filePath}:{comment.line}
+            </code>
+          ) : null}
+          <p>{comment.body}</p>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 
@@ -406,7 +407,7 @@ export function MergeBox({ pr }) {
 
 export function ReviewSidebar({ pr }) {
   return (
-    <aside className="flex w-[296px] shrink-0 flex-col gap-4 text-sm">
+    <aside className="flex w-full shrink-0 flex-col gap-4 text-xs @xl:w-[240px]">
       <div className="flex flex-col gap-2 border-b border-gh-border pb-4">
         <h3 className="text-xs font-semibold text-gh-fg-muted">Reviewers</h3>
         {pr.reviewers.map((reviewer) => (
@@ -442,45 +443,58 @@ export function ReviewSidebar({ pr }) {
 }
 
 export function CommitsTab({ pr }) {
+  const days = pr.commits
+    .map((commit) => dayOf(commit.date))
+    .filter((day, index, days) => days.indexOf(day) === index)
   return (
-    <Card size="sm" className="border-gh-border bg-gh-canvas py-0">
-      <Table>
-        <TableHeader>
-          <TableRow className="bg-gh-subtle">
-            <TableHead>Commit</TableHead>
-            <TableHead>Author</TableHead>
-            <TableHead>Date</TableHead>
-            <TableHead className="text-right">SHA</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pr.commits.map((commit) => (
-            <TableRow key={commit.sha}>
-              <TableCell className="font-semibold">{commit.message}</TableCell>
-              <TableCell className="text-gh-fg-muted">
-                {commit.author}
-              </TableCell>
-              <TableCell className="text-gh-fg-muted">
-                <time dateTime={commit.date}>{dayOf(commit.date)}</time>
-              </TableCell>
-              <TableCell className="text-right">
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onCommand={{
-                    type: "copyText",
-                    payload: { text: commit.sha },
-                  }}
+    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 py-1">
+      {days.map((day) => (
+        <section
+          key={day}
+          className="ml-2 border-l-2 border-gh-border pl-5 sm:ml-4"
+        >
+          <h2 className="mb-3 flex items-center gap-2 text-sm text-gh-fg-muted">
+            <Icon name="git-commit" size={16} />
+            Commits on <time dateTime={day}>{day}</time>
+          </h2>
+          <ol className="overflow-hidden rounded-md border border-gh-border">
+            {pr.commits
+              .filter((commit) => dayOf(commit.date) === day)
+              .map((commit) => (
+                <li
+                  key={commit.sha}
+                  className="flex flex-wrap items-center gap-3 border-b border-gh-border px-4 py-3 last:border-b-0"
                 >
-                  <code>{shortSha(commit.sha)}</code>
-                  <Icon name="copy" size={12} />
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <strong className="text-sm break-words">
+                      {commit.message}
+                    </strong>
+                    <div className="flex items-center gap-2 text-xs text-gh-fg-muted">
+                      <TimelineAvatar handle={commit.author} />
+                      <span className="min-w-0 break-words">
+                        {commit.author} committed on {day}
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto text-gh-fg-muted"
+                    aria-label={`Copy commit ${shortSha(commit.sha)}`}
+                    onCommand={{
+                      type: "copyText",
+                      payload: { text: commit.sha },
+                    }}
+                  >
+                    <code className="text-xs">{shortSha(commit.sha)}</code>
+                    <Icon name="copy" size={14} />
+                  </Button>
+                </li>
+              ))}
+          </ol>
+        </section>
+      ))}
+    </div>
   )
 }
 
@@ -547,10 +561,17 @@ export function FilesTab({ pr, state }) {
       <FilesToolbar pr={pr} state={state} shown={files.length} />
       <div
         className={
-          state.treeOpen ? "flex items-start gap-4" : "flex flex-col gap-4"
+          state.treeOpen
+            ? "flex flex-col items-start gap-4 @xl:flex-row"
+            : "flex flex-col gap-4"
         }
       >
-        {state.treeOpen ? <FileTree files={files} state={state} /> : null}
+        {state.treeOpen ? (
+          <aside className="flex w-full shrink-0 flex-col gap-3 @xl:sticky @xl:top-4 @xl:w-[232px]">
+            <FileFilter state={state} />
+            <FileTree files={files} state={state} />
+          </aside>
+        ) : null}
         <FileStack files={files} state={state} />
       </div>
     </div>
@@ -572,17 +593,7 @@ export function FilesToolbar({ pr, state, shown }) {
           size={14}
         />
       </Button>
-      <InputGroup className="h-8 w-[296px] border-gh-border bg-gh-canvas">
-        <InputGroupAddon>
-          <Icon name="filter" size={14} />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="search"
-          placeholder="Filter changed files"
-          value={state.query}
-          onValueChange={{ type: "setQuery" }}
-        />
-      </InputGroup>
+      {!state.treeOpen ? <FileFilter state={state} /> : null}
       <span className="text-sm text-gh-fg-muted">
         {shown} of {pr.changedFiles} files · {state.viewed.length} viewed
       </span>
@@ -602,9 +613,28 @@ export function FilesToolbar({ pr, state, shown }) {
   )
 }
 
+export function FileFilter({ state }) {
+  return (
+    <label className="w-full @xl:max-w-[296px]">
+      <span className="sr-only">Filter changed files</span>
+      <InputGroup className="h-8 w-full border-gh-border bg-gh-canvas @xl:max-w-[296px]">
+        <InputGroupAddon>
+          <Icon name="search" size={14} />
+        </InputGroupAddon>
+        <InputGroupInput
+          type="search"
+          placeholder="Filter files…"
+          value={state.query}
+          onValueChange={{ type: "setQuery" }}
+        />
+      </InputGroup>
+    </label>
+  )
+}
+
 export function FileTree({ files, state }) {
   return (
-    <aside className="sticky top-4 flex w-[296px] shrink-0 flex-col rounded-md border border-gh-border bg-gh-canvas py-2 text-sm">
+    <div className="flex max-h-[360px] w-full flex-col overflow-y-auto text-sm @xl:max-h-[640px]">
       {files.map((file, index) => (
         <FileTreeRow
           key={file.path}
@@ -620,7 +650,7 @@ export function FileTree({ files, state }) {
           viewed={state.viewed.includes(file.path)}
         />
       ))}
-    </aside>
+    </div>
   )
 }
 
@@ -677,7 +707,7 @@ export function FileStack({ files, state }) {
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-4">
       {files.map((file) => (
         <FileCard
           key={file.path}
@@ -702,8 +732,8 @@ export function FileCard({ file, open, viewed, selected }) {
           : "overflow-hidden rounded-md border border-gh-border"
       }
     >
-      <div className="flex items-center gap-2 border-b border-gh-border bg-gh-subtle px-3 py-2 text-sm">
-        <CollapsibleTrigger className="flex min-w-0 items-center gap-2 text-left">
+      <div className="flex flex-wrap items-center gap-2 border-b border-gh-border bg-gh-subtle px-3 py-2 text-xs">
+        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
           <code className="truncate font-semibold">{file.path}</code>
         </CollapsibleTrigger>
@@ -715,9 +745,6 @@ export function FileCard({ file, open, viewed, selected }) {
         >
           <Icon name="copy" size={12} />
         </Button>
-        <Badge variant={file.status === "added" ? "success" : "secondary"}>
-          {file.status}
-        </Badge>
         <span className="ml-auto">
           <DiffStat additions={file.additions} deletions={file.deletions} />
         </span>
@@ -735,6 +762,8 @@ export function FileCard({ file, open, viewed, selected }) {
       </div>
       <CollapsibleContent>
         <DiffView
+          compact={true}
+          className="rounded-none border-0 text-xs"
           path={file.path}
           patch={file.patch}
           language={file.language}

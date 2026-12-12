@@ -14,13 +14,13 @@ type Preset = {
 
 const DEFAULT_PRESET_ID: PresetId = "default"
 
-/** The built-in views, each a full GitHub Dark pull request page. */
+/** The built-in views for the editable pull request content. */
 const PRESETS: readonly Preset[] = [
   {
     id: "default",
     label: "Classic GitHub view",
     description:
-      "The full pull request page with Conversation, Commits, Checks and Files changed, every file in path order.",
+      "Conversation, Commits, Checks and Files changed, with every file in path order.",
     source: defaultSource,
   },
   {

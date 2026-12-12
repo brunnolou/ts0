@@ -438,8 +438,17 @@ export function View()`
     )
   })
 
+  it.each(["br", "col", "hr", "wbr"])(
+    "refuses children on a guest %s part",
+    (tag) => {
+      const compiled = compileUiSdkView(
+        source.replace('star: "button"', `star: "${tag}"`)
+      )
+      expect(() => render(compiled)).toThrow("does not accept children")
+    }
+  )
+
   it.each([
-    "a",
     "form",
     "input",
     "iframe",

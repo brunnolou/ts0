@@ -77,11 +77,10 @@ async function summarizeLive(
   focus: string
 ): Promise<{ summary: string; bullets: string[] }> {
   const modelId =
-    process.env.OPENAI_SUMMARY_MODEL ||
-    process.env.OPENAI_MODEL ||
-    "gpt-4o-mini"
+    process.env.OPENAI_SUMMARY_MODEL || process.env.OPENAI_MODEL || "gpt-6-luna"
   const { output } = await generateText({
     model: openai(modelId),
+    providerOptions: { openai: { reasoningEffort: "low" } },
     instructions,
     prompt: `Review focus: ${focus}\n\nPull request text:\n${input}`,
     output: Output.object({ schema: summarySchema, name: "pr_summary" }),

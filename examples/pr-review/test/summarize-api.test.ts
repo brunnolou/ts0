@@ -153,6 +153,35 @@ describe("POST /api/summarize (live configured)", () => {
     }
   })
 
+  it.each([
+    ["", "", "gpt-6-luna"],
+    ["gpt-5.4", "", "gpt-5.4"],
+    ["gpt-5.4", "gpt-5-mini", "gpt-5-mini"],
+  ])(
+    "sends model %s / %s with low reasoning",
+    async (model, summary, expected) => {
+      vi.stubEnv("OPENAI_API_KEY", "sk-test")
+      vi.stubEnv("PR_REVIEW_OFFLINE", "")
+      vi.stubEnv("OPENAI_MODEL", model)
+      vi.stubEnv("OPENAI_SUMMARY_MODEL", summary)
+      const fetchMock = vi.fn(async () => new Response("boom", { status: 400 }))
+      vi.stubGlobal("fetch", fetchMock)
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      try {
+        await post(JSON.stringify({ input, focus: "security" }))
+        const [, init] = fetchMock.mock.calls[0] as unknown as [
+          unknown,
+          RequestInit,
+        ]
+        const body = JSON.parse(init.body as string)
+        expect(body.model).toBe(expected)
+        expect(body.reasoning).toMatchObject({ effort: "low" })
+      } finally {
+        warn.mockRestore()
+      }
+    }
+  )
+
   it("stays offline when PR_REVIEW_OFFLINE is 1 even with a key", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test")
     vi.stubEnv("PR_REVIEW_OFFLINE", "1")
