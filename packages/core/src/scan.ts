@@ -665,8 +665,9 @@ function scanInto(
       const name = tokens[i + 1]
       const open = name?.kind === "ident" ? i + 2 : i + 1
       const close = tokens[open]?.kind === "(" ? match[open]! : -1
-      const next = tokens[close + 1]
-      if (close > open && next && next.kind !== "{" && next.kind !== ":") {
+      // No next token means the stray "}" itself follows the parameters.
+      const next = tokens[close + 1]?.kind
+      if (close > open && next !== "{" && next !== ":") {
         const label =
           name?.kind === "ident"
             ? `function "${escapeErrorIdent(String(name.value))}"`

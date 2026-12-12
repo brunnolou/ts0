@@ -521,6 +521,13 @@ describe("parser repairs", () => {
       'Expected "{" after the parameters of the function.',
       { line: 2, column: 25 },
     ],
+    [
+      "a header right before the stray brace",
+      "function g(a) }\nexport function f() { return 1 }",
+      false,
+      'Expected "{" after the parameters of function "g".',
+      { line: 1, column: 14 },
+    ],
   ])(
     "reports a missing body brace at the header of %s",
     (_, source, jsx, text, span) => {
