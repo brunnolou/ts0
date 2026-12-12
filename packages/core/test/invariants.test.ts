@@ -80,18 +80,25 @@ describe("no ambient authority", () => {
     ).toEqual(["data", "data", ["own"], ["own", "constructor"], true, "data"])
   })
 
-  it("interpolates guest records without consulting their coercion methods", () => {
+  it("converts guest records without consulting their coercion methods", () => {
     const program = compile(`
       export function read() {
         const value = { toString: () => "sentinel", valueOf: () => 1 }
-        return [\`\${value}\`, String(value), Number.isNaN(Number(value))]
+        return [String(value), Number.isNaN(Number(value))]
+      }
+      export function implicit() {
+        const value = { toString: () => "sentinel", valueOf: () => 1 }
+        return \`\${value}\`
       }
     `)
-    expect(program.call("read")).toEqual([
-      "[object Object]",
-      "[object Object]",
-      true,
-    ])
+    expect(program.call("read")).toEqual(["[object Object]", true])
+    expect(() => program.call("implicit")).toThrow(
+      expect.objectContaining({
+        code: "TYPE_ERROR",
+        message:
+          "A template got a record; use one of its fields: toString, valueOf.",
+      })
+    )
   })
 
   it("resolves JSX attribute expressions and spreads through the guest value model", () => {

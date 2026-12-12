@@ -549,6 +549,36 @@ function vmToPrimitive(
   return v
 }
 
+/**
+ * Implicit conversions in `+`, templates and arithmetic accept only strings,
+ * numbers and booleans; any other operand fails closed instead of turning
+ * into "[object Object]", "undefined" or NaN.
+ */
+function vmOperand(
+  v: VMValue,
+  label: string,
+  source?: DiagnosticSource,
+  offset?: number
+): VMScalar {
+  if (typeof v !== "object" && v !== undefined) {
+    return v
+  }
+  throw makeError(
+    "TYPE_ERROR",
+    `${label} got ${
+      v instanceof VMRecord
+        ? `a record; use one of its fields: ${v.keys.slice(0, 8).map(escapeErrorIdent).join(", ") || "none"}.`
+        : v instanceof VMArray
+          ? "an array; use .join() or one of its items."
+          : v instanceof VMClosure
+            ? "a function; call it."
+            : `${v}; check the value or give a default with ??.`
+    }`,
+    source,
+    offset
+  )
+}
+
 /** JS `ToPropertyKey`. */
 function vmToPropertyKey(
   v: VMValue,
@@ -902,6 +932,7 @@ export {
   vmRecordRest,
   vmRecordValues,
   vmStrictEquals,
+  vmOperand,
   vmToNumber,
   vmToPrimitive,
   vmToPropertyKey,
