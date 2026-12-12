@@ -1,4 +1,9 @@
-import { isTrojanSource, makeError, Ts0Error } from "./errors.js"
+import {
+  escapeErrorIdent,
+  isTrojanSource,
+  makeError,
+  Ts0Error,
+} from "./errors.js"
 import type { ResolvedLimits, Ts0ErrorCode } from "./errors.js"
 import type { ScanResult, Token, TokenKind } from "./ast.js"
 
@@ -646,10 +651,42 @@ function scanInto(
     return -1
   }
 
+  // A stray "}" usually means a function head above lost its "{".
+  const failBodilessHead = (): void => {
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const keyword = tokens[i]!
+      if (
+        keyword.kind !== "ident" ||
+        keyword.value !== "function" ||
+        isMemberPrev(i - 1)
+      ) {
+        continue
+      }
+      const name = tokens[i + 1]
+      const open = name?.kind === "ident" ? i + 2 : i + 1
+      const close = tokens[open]?.kind === "(" ? match[open]! : -1
+      const next = tokens[close + 1]
+      if (close > open && next && next.kind !== "{" && next.kind !== ":") {
+        const label =
+          name?.kind === "ident"
+            ? `function "${escapeErrorIdent(String(name.value))}"`
+            : "the function"
+        fail(
+          "SYNTAX_ERROR",
+          `Expected "{" after the parameters of ${label}.`,
+          tokens[close]!.end
+        )
+      }
+    }
+  }
+
   const closeBracket = (kind: "(" | "[" | "{", at: number): Bracket => {
     const top = stack.pop()
     if (top === undefined || top.kind !== kind) {
       const closer = kind === "(" ? ")" : kind === "[" ? "]" : "}"
+      if (closer === "}") {
+        failBodilessHead()
+      }
       fail("SYNTAX_ERROR", `Unexpected "${closer}".`, at)
     }
     return top as Bracket
