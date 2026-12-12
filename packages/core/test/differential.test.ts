@@ -715,6 +715,11 @@ describe("differential oracle parity against native JS", () => {
           lastNegInf: [1, 2, 1].lastIndexOf(1, -Infinity),
           lastInf: [1, 2, 1].lastIndexOf(1, Infinity),
           lastEmpty: empty.lastIndexOf(undefined),
+          offsets: [NaN, 1.9, -1.9, "3", "-2", "abc"].map(from => [
+            xs.includes(2, from),
+            xs.indexOf(1, from),
+            xs.lastIndexOf(1, from),
+          ]),
         }
       }
     `

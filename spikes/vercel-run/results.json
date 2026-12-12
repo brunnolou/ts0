@@ -22,7 +22,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 567373
+          "value": 567416
         },
         {
           "subject": "alternative",
@@ -41,15 +41,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 28.349,
-          "p95": 31.385,
+          "value": 28.477,
+          "p95": 29.739,
           "samples": 24
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 108.94,
-          "p95": 113.73,
+          "value": 108.5,
+          "p95": 110.16,
           "samples": 24
         }
       ]
@@ -64,15 +64,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.022375,
-          "p95": 0.041458,
+          "value": 0.021438,
+          "p95": 0.04075,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.3473,
-          "p95": 3.2134,
+          "value": 2.3459,
+          "p95": 3.2235,
           "samples": 240
         }
       ]
@@ -87,15 +87,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.066875,
-          "p95": 0.106,
+          "value": 0.065917,
+          "p95": 0.11108,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.3473,
-          "p95": 3.2134,
+          "value": 2.3459,
+          "p95": 3.2235,
           "samples": 240
         }
       ]
@@ -110,15 +110,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.012542,
-          "p95": 0.019542,
+          "value": 0.012292,
+          "p95": 0.020416,
           "samples": 240
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.2524,
-          "p95": 2.6168,
+          "value": 2.2776,
+          "p95": 2.6753,
           "samples": 240
         }
       ]
@@ -133,15 +133,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.7487,
-          "p95": 0.97852,
+          "value": 0.86116,
+          "p95": 1.0928,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 66.094,
-          "p95": 75.22,
+          "value": 68.317,
+          "p95": 77.703,
           "samples": 60
         }
       ]
@@ -156,15 +156,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 114580,
-          "p95": 124030,
+          "value": 116730,
+          "p95": 129980,
           "samples": 20
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 445.98,
-          "p95": 454.22,
+          "value": 445.99,
+          "p95": 454.82,
           "samples": 20
         }
       ]
@@ -179,15 +179,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 111640,
-          "p95": 121110,
+          "value": 112240,
+          "p95": 124780,
           "samples": 20
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2073.5,
-          "p95": 2203.4,
+          "value": 2053,
+          "p95": 2169.9,
           "samples": 20
         }
       ]
@@ -202,15 +202,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.065917,
-          "p95": 0.097667,
+          "value": 0.064604,
+          "p95": 0.10142,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 11,
-          "p95": 11.982,
+          "value": 10.9,
+          "p95": 12.005,
           "samples": 60
         }
       ]
@@ -225,15 +225,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.047458,
-          "p95": 0.06575,
+          "value": 0.048167,
+          "p95": 0.062458,
           "samples": 60
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 2.5591,
-          "p95": 3.0365,
+          "value": 2.5742,
+          "p95": 3.845,
           "samples": 60
         }
       ]
@@ -267,15 +267,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.569,
-          "p95": 0.68533,
+          "value": 0.57696,
+          "p95": 0.65621,
           "samples": 24
         },
         {
           "subject": "alternative",
           "label": "Run",
-          "value": 80.874,
-          "p95": 82.366,
+          "value": 81.02,
+          "p95": 82.363,
           "samples": 24
         }
       ]
@@ -285,7 +285,7 @@
     {
       "id": "browser-bundle",
       "label": "Bundle for a browser",
-      "ts0": "esbuild produces 139871 bytes of minified ES2022 ESM and 42148 bytes at gzip-9. The bundle contains JavaScript only.",
+      "ts0": "esbuild produces 139846 bytes of minified ES2022 ESM and 42145 bytes at gzip-9. The bundle contains JavaScript only.",
       "alternative": "esbuild cannot resolve Node built-ins (node:async_hooks, node:buffer, node:crypto, node:events, node:module, node:os, node:worker_threads). Run requires Node worker APIs beyond the Web APIs in browsers and web-only edge runtimes."
     },
     {

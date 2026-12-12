@@ -1062,6 +1062,7 @@ class Binder {
   protected bindExpr(e: ParsedExpr, ctx: FnCtx | null): BoundExpr {
     switch (e.kind) {
       case "lit":
+        // Reuse the literal. Its parser depth is ignored after binding.
         return e
       case "ident":
         return this.bindIdent(

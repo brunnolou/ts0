@@ -27,7 +27,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 54142
+          "value": 54147
         },
         {
           "subject": "alternative",
@@ -65,7 +65,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 174363
+          "value": 174338
         },
         {
           "subject": "alternative",
@@ -103,15 +103,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 24.45,
-          "p95": 28.9,
+          "value": 20.6,
+          "p95": 28.5,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 55.2,
-          "p95": 71.2,
+          "value": 50.8,
+          "p95": 66.7,
           "samples": 36
         }
       ]
@@ -126,15 +126,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 23.95,
-          "p95": 32.8,
+          "value": 29.7,
+          "p95": 34,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 60.9,
-          "p95": 72.4,
+          "value": 62.4,
+          "p95": 66.3,
           "samples": 36
         }
       ]
@@ -149,7 +149,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 2074012
+          "value": 2080098
         },
         {
           "subject": "alternative",
@@ -187,15 +187,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 25.4,
-          "p95": 30.9,
+          "value": 29.6,
+          "p95": 34.8,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 90.25,
-          "p95": 102.7,
+          "value": 93.25,
+          "p95": 98.7,
           "samples": 36
         }
       ]
@@ -210,12 +210,12 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 2600372
+          "value": 2604540
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 8040438
+          "value": 8048572
         }
       ]
     },
@@ -248,15 +248,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 26.1,
-          "p95": 32.6,
+          "value": 29.95,
+          "p95": 34,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 259,
-          "p95": 277.3,
+          "value": 243.25,
+          "p95": 249.8,
           "samples": 36
         }
       ]
@@ -271,12 +271,12 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 4266478
+          "value": 4266488
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 29338508
+          "value": 29340410
         }
       ]
     },
@@ -309,7 +309,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 174363
+          "value": 174338
         },
         {
           "subject": "alternative",
@@ -328,7 +328,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 54142
+          "value": 54147
         },
         {
           "subject": "alternative",
@@ -347,15 +347,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 60.5,
-          "p95": 64.4,
+          "value": 59.15,
+          "p95": 61.6,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 75.4,
-          "p95": 79.1,
+          "value": 73.8,
+          "p95": 77.1,
           "samples": 36
         }
       ]
@@ -370,15 +370,15 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 72,
-          "p95": 124,
+          "value": 124,
+          "p95": 163,
           "samples": 36
         },
         {
           "subject": "alternative",
           "label": "iframe",
-          "value": 91.5,
-          "p95": 173,
+          "value": 162.5,
+          "p95": 240,
           "samples": 36
         }
       ]
@@ -444,8 +444,8 @@
   "byteBreakdown": {
     "ts0": {
       "runtime": {
-        "raw": 174047,
-        "gzip": 53939
+        "raw": 174022,
+        "gzip": 53944
       },
       "widget": {
         "raw": 316,

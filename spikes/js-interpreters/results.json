@@ -25,7 +25,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 42148
+          "value": 42145
         },
         {
           "subject": "alternative",
@@ -49,7 +49,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 42148
+          "value": 42145
         },
         {
           "subject": "alternative",
@@ -78,7 +78,7 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 139871
+          "value": 139846
         },
         {
           "subject": "alternative",
@@ -117,22 +117,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.007,
-          "p95": 0.0123,
+          "value": 0.0063,
+          "p95": 0.0108,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
-          "value": 0.012,
-          "p95": 0.0178,
+          "value": 0.0118,
+          "p95": 0.0158,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 0.0183,
-          "p95": 0.026,
+          "value": 0.0165,
+          "p95": 0.0633,
           "samples": 50
         }
       ]
@@ -147,22 +147,22 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.0088,
-          "p95": 0.011,
+          "value": 0.0087,
+          "p95": 0.0108,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
-          "value": 0.0196,
-          "p95": 0.0222,
+          "value": 0.0192,
+          "p95": 0.021,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 0.0321,
-          "p95": 0.105,
+          "value": 0.029,
+          "p95": 0.1155,
           "samples": 50
         }
       ]
@@ -178,21 +178,21 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 0.0058,
-          "p95": 0.0095,
+          "p95": 0.0092,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
-          "value": 0.0136,
-          "p95": 0.015,
+          "value": 0.013,
+          "p95": 0.0162,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 0.0205,
-          "p95": 0.0257,
+          "value": 0.0181,
+          "p95": 0.0638,
           "samples": 50
         }
       ]
@@ -208,21 +208,21 @@
           "subject": "ts0",
           "label": "ts0",
           "value": 0.0045,
-          "p95": 0.0078,
+          "p95": 0.009,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
-          "value": 0.0078,
+          "value": 0.0077,
           "p95": 0.009,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 0.0172,
-          "p95": 0.0285,
+          "value": 0.014,
+          "p95": 0.0273,
           "samples": 50
         }
       ]
@@ -237,29 +237,29 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 0.57,
-          "p95": 0.725,
+          "value": 0.55,
+          "p95": 0.7,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
           "value": 0.295,
-          "p95": 0.38,
+          "p95": 0.375,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 43.33,
-          "p95": 44.665,
+          "value": 38.7925,
+          "p95": 39.605,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval (copied input)",
-          "value": 0.455,
-          "p95": 0.545,
+          "value": 0.43,
+          "p95": 0.45,
           "samples": 50
         }
       ]
@@ -274,29 +274,29 @@
         {
           "subject": "ts0",
           "label": "ts0",
-          "value": 1862.2038,
-          "p95": 1934.2359,
+          "value": 1976.2846,
+          "p95": 2032.5204,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval",
-          "value": 3395.5955,
-          "p95": 3508.772,
+          "value": 3484.3207,
+          "p95": 3584.2294,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "JS-Interpreter",
-          "value": 23.4753,
-          "p95": 24.2495,
+          "value": 25.6295,
+          "p95": 25.995,
           "samples": 50
         },
         {
           "subject": "alternative",
           "label": "Sval (copied input)",
-          "value": 2217.2949,
-          "p95": 2298.8505,
+          "value": 2350.1795,
+          "p95": 2444.9877,
           "samples": 50
         }
       ]
@@ -354,19 +354,19 @@
     {
       "id": "execution-limit",
       "label": "Run a finite 100-iteration loop",
-      "ts0": "Call: FUEL_EXCEEDED at 1:80: Fuel limit exceeded. (0.035 ms median, 0.090 ms p95, n=50)",
-      "alternative": "Sval (default): Completed in-thread with result 100; public API has no step or fuel option (0.085 ms median, 0.165 ms p95, n=50). Sval (explicit sandBox: true): Completed in-thread with result 100; public API has no step or fuel option (0.085 ms median, 0.170 ms p95, n=50). JS-Interpreter: Host stopped stepping in-thread at a cap of 10 step() calls (work remaining: true) (1.412 ms median, 1.710 ms p95, n=50)."
+      "ts0": "Call: FUEL_EXCEEDED at 1:80: Fuel limit exceeded. (0.035 ms median, 0.125 ms p95, n=50)",
+      "alternative": "Sval (default): Completed in-thread with result 100; public API has no step or fuel option (0.070 ms median, 0.130 ms p95, n=50). Sval (explicit sandBox: true): Completed in-thread with result 100; public API has no step or fuel option (0.070 ms median, 0.165 ms p95, n=50). JS-Interpreter: Host stopped stepping in-thread at a cap of 10 step() calls (work remaining: true) (1.323 ms median, 1.560 ms p95, n=50)."
     },
     {
       "id": "memory-limit",
       "label": "Allocate a 64-character string",
-      "ts0": "Call: MEMORY_LIMIT at 1:45: Memory limit exceeded. (0.025 ms median, 0.060 ms p95, n=50)",
-      "alternative": "Sval (default): Completed in-thread with string length 64; no documented memory meter (0.053 ms median, 0.090 ms p95, n=50). Sval (explicit sandBox: true): Completed in-thread with string length 64; no documented memory meter (0.050 ms median, 0.100 ms p95, n=50). JS-Interpreter: Completed in-thread with string length 64; no documented memory meter (1.468 ms median, 1.760 ms p95, n=50)."
+      "ts0": "Call: MEMORY_LIMIT at 1:45: Memory limit exceeded. (0.025 ms median, 0.075 ms p95, n=50)",
+      "alternative": "Sval (default): Completed in-thread with string length 64; no documented memory meter (0.045 ms median, 0.100 ms p95, n=50). Sval (explicit sandBox: true): Completed in-thread with string length 64; no documented memory meter (0.045 ms median, 0.080 ms p95, n=50). JS-Interpreter: Completed in-thread with string length 64; no documented memory meter (1.327 ms median, 1.615 ms p95, n=50)."
     },
     {
       "id": "deadline-control",
       "label": "Terminate an idle control worker",
-      "ts0": "Host requested worker termination at the 1000 ms deadline (1001.43 ms observed)",
+      "ts0": "Host requested worker termination at the 1000 ms deadline (1002.35 ms observed)",
       "alternative": "Host-only control, shared across engines."
     },
     {
@@ -414,32 +414,32 @@
     {
       "id": "runaway",
       "label": "Unbounded loop or recursion",
-      "ts0": "Stopped: STACK_OVERFLOW at 1:1: Maximum call stack height exceeded. (3.0 ms in the worker)",
-      "alternative": "Sval (default): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1002 ms). Sval (explicit sandBox: true): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1002 ms). JS-Interpreter run(): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1001 ms). JS-Interpreter with a host cap of 1,000,000 step() calls: Stopped in-thread by the host step cap (26.9 ms in the worker)."
+      "ts0": "Stopped: STACK_OVERFLOW at 1:1: Maximum call stack height exceeded. (2.5 ms in the worker)",
+      "alternative": "Sval (default): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1003 ms). Sval (explicit sandBox: true): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1002 ms). JS-Interpreter run(): Not stopped by the engine; the host terminated the worker at the 1000 ms deadline (1001 ms). JS-Interpreter with a host cap of 1,000,000 step() calls: Stopped in-thread by the host step cap (26.5 ms in the worker)."
     },
     {
       "id": "memory",
       "label": "Grow a string to 64 MiB",
-      "ts0": "Stopped: MEMORY_LIMIT at 2:36: Memory limit exceeded. (2.4 ms in the worker)",
-      "alternative": "Sval (default): Returned 67108864 (2.0 ms in the worker). Sval (explicit sandBox: true): Returned 67108864 (2.1 ms in the worker). JS-Interpreter run(): Returned 67108864 (5.7 ms in the worker). JS-Interpreter with a host cap of 1,000,000 step() calls: Returned 67108864 (5.6 ms in the worker)."
+      "ts0": "Stopped: MEMORY_LIMIT at 2:36: Memory limit exceeded. (2.3 ms in the worker)",
+      "alternative": "Sval (default): Returned 67108864 (2.2 ms in the worker). Sval (explicit sandBox: true): Returned 67108864 (2.1 ms in the worker). JS-Interpreter run(): Returned 67108864 (5.6 ms in the worker). JS-Interpreter with a host cap of 1,000,000 step() calls: Returned 67108864 (5.4 ms in the worker)."
     },
     {
       "id": "transpile-pricing",
       "label": "Convert a pricing rule to JavaScript",
       "ts0": "Direct input. No separate transpile step.",
-      "alternative": "Sucrase: 0.009 ms median, 0.0225 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
+      "alternative": "Sucrase: 0.0094 ms median, 0.0165 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
     },
     {
       "id": "transpile-aggregate",
       "label": "Convert a ranking rule to JavaScript",
       "ts0": "Direct input. No separate transpile step.",
-      "alternative": "Sucrase: 0.0134 ms median, 0.0142 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
+      "alternative": "Sucrase: 0.0127 ms median, 0.0132 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
     },
     {
       "id": "transpile-reducer",
       "label": "Convert a reducer to JavaScript",
       "ts0": "Direct input. No separate transpile step.",
-      "alternative": "Sucrase: 0.0098 ms median, 0.019 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
+      "alternative": "Sucrase: 0.0092 ms median, 0.0105 ms p95, n=50. Sucrase TypeScript transform, shared by both alternatives; 20 transforms per sample, normalized per transform. Headless Chromium, 10 warmup samples and 50 retained samples per entry."
     },
     {
       "id": "transpile-tsx",

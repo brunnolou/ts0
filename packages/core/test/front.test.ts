@@ -617,6 +617,10 @@ describe("parse", () => {
 // ---------------------------------------------------------------------------
 
 describe("ASI", () => {
+  it("allows a newline after ?. before an index or call", () => {
+    expect(codeOf(fn("return a?.\n[0]?.\n(1)"))).toBe("OK")
+  })
+
   it("accepts newline-terminated statements without semicolons", () => {
     expect(codeOf(fn("const x = 1\nlet y = x\ny = y + 1\nreturn y"))).toBe("OK")
   })

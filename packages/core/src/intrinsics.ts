@@ -930,7 +930,8 @@ function arraySearch(
   name: "includes" | "indexOf" | "lastIndexOf",
   c: Call
 ): number {
-  c.budget.chargeFuel(1, c.source, c.offset)
+  const { budget, source, offset } = c
+  budget.chargeFuel(1, source, offset)
   const len = els.length
   if (len === 0) {
     return -1
@@ -940,14 +941,15 @@ function arraySearch(
   const n = last && c.args.length < 2 ? len - 1 : toInt(c, arg(c, 1))
   const from = n < 0 ? len + n : n
   const start = last ? Math.min(from, len - 1) : Math.max(from, 0)
+  const step = last ? -1 : 1
   // Only includes uses SameValueZero, which considers NaN equal to itself.
   const matchNaN = name === "includes" && Number.isNaN(target)
-  for (let i = start; i >= 0 && i < len; i += last ? -1 : 1) {
-    c.budget.chargeFuel(1, c.source, c.offset)
+  for (let i = start; i >= 0 && i < len; i += step) {
+    budget.chargeFuel(1, source, offset)
     if (
       matchNaN
         ? Number.isNaN(els[i])
-        : vmStrictEquals(els[i], target, c.budget, c.source, c.offset)
+        : vmStrictEquals(els[i], target, budget, source, offset)
     ) {
       return i
     }

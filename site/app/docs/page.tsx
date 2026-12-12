@@ -8,9 +8,9 @@ import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 
 const metadata: Metadata = { title: "API guide" }
 const benchmarkResults = [
-  ["1,000", "1", "0.46", "0.64"],
-  ["10,000", "1", "4.80", "5.17"],
-  ["100,000", "10 × 10,000 lines", "48.56", "49.44"],
+  ["1,000", "1", "0.45", "0.65"],
+  ["10,000", "1", "4.84", "5.25"],
+  ["100,000", "10 × 10,000 lines", "48.95", "51.01"],
 ] as const
 const guides = [
   {
