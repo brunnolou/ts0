@@ -403,6 +403,17 @@ const captureInput = z.strictObject({
 const maxSearchMatches = 50
 const maxModules = 64
 
+// The host passes snippets as the task's only argument, so a script that
+// reads them without declaring the parameter learns its name.
+function scriptError(error: unknown) {
+  const failure = runError(error)
+  if (failure.error.message.startsWith('Unknown identifier "snippets".')) {
+    failure.error.message +=
+      " The host calls run(snippets); declare the parameter: export async function run(snippets)."
+  }
+  return failure
+}
+
 function scriptFailure(code: string, message: string): ViewScriptFailure {
   return { ...runFailure(code, message), committed: false }
 }
@@ -1396,7 +1407,7 @@ function createTs0ViewScriptTools({
       return attach(
         runSignal.aborted
           ? aborted()
-          : { ...runError(error), committed: false as const }
+          : { ...scriptError(error), committed: false as const }
       )
     } finally {
       clearTimeout(timer)
