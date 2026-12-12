@@ -4,6 +4,7 @@ import {
   compileTsxView,
   defineCatalog,
   prop,
+  type PropSchema,
   type ValidatedElementNode,
 } from "../src/index.js"
 
@@ -264,4 +265,65 @@ it("exposes no guest import or admission authority through a description", () =>
   expect(() =>
     actionFor(description as unknown as ValidatedElementNode, "run")
   ).toThrow()
+})
+
+it("reuses descriptions for shared schema graphs within each catalog", () => {
+  const leaf = prop.command()
+  let schema: PropSchema = leaf
+  // Only 41 schemas, but expanding references would visit over a trillion paths.
+  for (let depth = 0; depth < 40; depth += 1) {
+    schema = prop.object({ left: schema, right: schema })
+  }
+  const make = (name: string) =>
+    defineCatalog({
+      components: { Button: { props: { first: schema, second: schema } } },
+      commands: { [name]: { payload: { shared: schema } } },
+    })
+  const catalog = make("save")
+  const description = catalog.describe()
+  let info = description.components.Button.props.first
+  expect(info).toBe(description.components.Button.props.second)
+  expect(info).toBe(description.commands.save.payload?.shared)
+  expect(info).toBe(catalog.propsOf("Button")?.first)
+  for (let depth = 0; depth < 40; depth += 1) {
+    if (info.kind !== "object") {
+      throw new Error("Expected object schema")
+    }
+    expect(info.fields.left).toBe(info.fields.right)
+    expect(Object.isFrozen(info)).toBe(true)
+    info = info.fields.left
+  }
+  expect(info).toMatchObject({ kind: "command", commands: ["save"] })
+  let other = make("reset").describe().components.Button.props.first
+  for (let depth = 0; depth < 40; depth += 1) {
+    if (other.kind !== "object") {
+      throw new Error("Expected object schema")
+    }
+    other = other.fields.left
+  }
+  expect(other).toMatchObject({ kind: "command", commands: ["reset"] })
+  expect(other).not.toBe(info)
+})
+
+it("rejects malformed schema metadata without exposing live values", () => {
+  const live = { secret: "host value" }
+  for (const value of [live, () => "host", 1, null]) {
+    expect(() => prop.enum([value] as unknown as string[])).toThrow(
+      expect.objectContaining({ code: "INVALID_CATALOG_INPUT" })
+    )
+    expect(() => prop.command([value] as unknown as string[])).toThrow(
+      expect.objectContaining({ code: "INVALID_CATALOG_INPUT" })
+    )
+  }
+  expect(Object.isFrozen(live)).toBe(false)
+})
+
+it("checks a shared allowlist independently for each catalog", () => {
+  const run = prop.command(["save"])
+  const components = { Button: { props: { run } } }
+  const first = defineCatalog({ components, commands: { save: {} } })
+  first.describe()
+  expect(() => defineCatalog({ components, commands: { reset: {} } })).toThrow(
+    expect.objectContaining({ code: "INVALID_CATALOG_INPUT" })
+  )
 })

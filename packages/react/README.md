@@ -187,7 +187,10 @@ Hosts can call `catalog.propsOf(component)` for a read-only record of declared
 prop kinds, optional and nullable flags, and enum values. Custom parsers report
 the `custom` kind. Unknown components return `undefined`.
 Hosts can call `catalog.describe()` for a lazily computed, reused, deeply frozen
-plain description: `{ module, components, commands }`. Props recursively describe
+plain description: `{ module, components, commands }`. Shared schemas appear as
+shared objects in the output. Consumers walking the description should track
+visited objects; JSON serialization expands shared paths and can grow much larger
+than the schema graph. Props recursively describe
 array items, object fields, action event `value` schemas and concrete admitted
 command names. Actions have guest-chosen names and payloads; the host can observe
 them. Custom parsers remain opaque (`custom`) and are never called to describe
@@ -198,6 +201,8 @@ shape and listed binding sites in `props` (`"Button.onCommand"`). No payload
 schema means payloads are rejected; an empty shape is reported as `{}`.
 A command prop without an allowlist admits all registered commands. An allowlist
 naming an unregistered command fails catalog creation, including nested schemas.
+Binding sites include only direct dispatch props on listed components. Nested
+command schemas admit inert data, not callbacks, and are not binding sites.
 Registered commands with no listed binding sites have an empty `props` array.
 Handler installation is a separate host decision.
 
