@@ -86,14 +86,16 @@ function runViewScript(
 
 /**
  * Adds the saved story's layout audit, at the viewports a committed script is
- * audited at, to the output of a direct write that was saved.
+ * audited at, to the output of a direct write that was saved. Without
+ * `preview`, the output stays as it is.
  */
 async function withLayout(
   story: Story,
   output: unknown,
-  preview: PreviewAdapter
+  preview: PreviewAdapter | undefined
 ): Promise<unknown> {
   if (
+    preview === undefined ||
     typeof output !== "object" ||
     output === null ||
     (output as { ok?: unknown }).ok !== true

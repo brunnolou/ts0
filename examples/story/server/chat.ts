@@ -9,6 +9,7 @@ import {
   storyPrompt,
   streamStory,
 } from "./story-model.ts"
+import type { StoryTools } from "./story-model.ts"
 
 const bodyLimit = 1024 * 1024
 const hostHeader = /^(localhost|127\.[\d.]+|\[::1\])(?::\d+)?$/i
@@ -45,7 +46,8 @@ async function readMessages(request: IncomingMessage) {
 
 function storyChat(
   apiKey: string | undefined,
-  modelName = defaultModel
+  modelName = defaultModel,
+  tools: StoryTools = { script: true, preview: true }
 ): Plugin {
   return {
     name: "story-chat",
@@ -53,7 +55,7 @@ function storyChat(
       const model = apiKey
         ? createOpenAI({ apiKey }).responses(modelName)
         : null
-      const author = storyAuthor({ hasPreview: true })
+      const author = storyAuthor(tools)
       server.middlewares.use("/api/chat", async (request, response) => {
         response.setHeader("Cache-Control", "no-store")
         const listener = server.httpServer?.address()

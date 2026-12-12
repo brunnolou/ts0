@@ -169,7 +169,7 @@ describe("Story view script styles", () => {
     const story = await createStory(plain)
     const source = `import { commit, editView } from "ts0:view"
 export async function run() {
-  const edit = await editView({ old_string: "text-xs", new_string: "!text-xs" })
+  const edit = await editView({ edits: [{ old_string: "text-xs", new_string: "!text-xs" }] })
   if (!edit.ok) {
     return edit
   }
@@ -227,8 +227,12 @@ describe("Story direct write layout", () => {
       story,
       "edit_story",
       {
-        old_string: "When the city can’t cool down",
-        new_string: "After dusk",
+        edits: [
+          {
+            old_string: "When the city can’t cool down",
+            new_string: "After dusk",
+          },
+        ],
       },
       "m"
     )
@@ -247,6 +251,7 @@ describe("Story direct write layout", () => {
     expect(mounts[0]!.components).toBeDefined()
     const failed = { ok: false, error: { code: "NO_MATCH", message: "x" } }
     expect(await withLayout(story, failed, preview)).toBe(failed)
+    expect(await withLayout(story, saved, undefined)).toBe(saved)
     expect(mounts).toHaveLength(2)
   })
 })
@@ -255,11 +260,11 @@ describe("Story view script definitions", () => {
   it("offers run_view_script with the catalog's module and preview effects", async () => {
     const tool = authorToolDefinitions.run_view_script
     expect(tool.description).toContain("ts0:preview")
-    const author = storyAuthor({ hasPreview: true })
+    const author = storyAuthor({ script: true, preview: true })
     expect(author.tools.run_view_script).toBeDefined()
     expect(author.instructions).toContain('Import from "ts0:preview"')
     expect(author.instructions).toContain(
-      "Use run_view_script when a change adds a component or helper and uses it"
+      "Use run_view_script only when the edits need logic, such as a loop or a condition over the source, or a check in the live preview before they are saved."
     )
     expect(author.instructions).toContain(
       "Every saved edit_element, edit_story, write_story or run_view_script returns layout, the layout audit of the saved story at 375×800 and 1280×800"
@@ -280,15 +285,28 @@ describe("Story view script definitions", () => {
     for (const instructions of [
       author.instructions,
       storyAuthor().instructions,
-      storyAuthor({ hasPreview: false }).instructions,
+      storyAuthor({ script: true }).instructions,
     ]) {
       expect(instructions.split(narrow)).toHaveLength(2)
     }
-    const noPreview = storyAuthor({ hasPreview: false }).instructions
+    const noPreview = storyAuthor({ script: true }).instructions
     expect(noPreview).not.toContain("ts0:preview")
     expect(noPreview).not.toContain("returns layout")
     expect(noPreview).not.toContain("guest:")
     expect(noPreview).not.toContain("capture(")
+    expect(noPreview).toContain(
+      "Use run_view_script only when the edits need logic, such as a loop or a condition over the source."
+    )
+  })
+
+  it("audits direct writes without offering run_view_script", () => {
+    const author = storyAuthor({ preview: true })
+    expect(author.tools).not.toHaveProperty("run_view_script")
+    expect(author.instructions).not.toContain("run_view_script")
+    expect(author.instructions).toContain(
+      "Every saved edit_element, edit_story or write_story returns layout, the layout audit of the saved story at 375×800 and 1280×800"
+    )
+    expect(storyAuthor().instructions).not.toContain("returns layout")
   })
 
   it("sends captures to the model as images", async () => {

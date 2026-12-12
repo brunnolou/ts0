@@ -56,6 +56,12 @@ import type { ChangeTool } from "./story-tools"
 import { persist } from "./storage"
 
 const api = import.meta.env.DEV ? "/api/chat" : "/api/chat/"
+// With VITE_STORY_PREVIEW=off, writes return no layout audit and scripts get
+// no preview effects.
+const layoutPreview =
+  import.meta.env.VITE_STORY_PREVIEW?.trim() === "off"
+    ? undefined
+    : scriptPreview
 const storySourceUrl =
   "https://github.com/brunnolou/ts0/tree/main/examples/story"
 
@@ -575,7 +581,7 @@ function Chat({
           story,
           input,
           message,
-          scriptPreview,
+          layoutPreview,
           review
         )
       } else if (review) {
@@ -583,13 +589,13 @@ function Chat({
         output = await withLayout(
           story,
           proposal.ok ? reportReview(await review(proposal)) : proposal,
-          scriptPreview
+          layoutPreview
         )
       } else {
         output = await withLayout(
           story,
           await executeTool(story, name, input, message),
-          scriptPreview
+          layoutPreview
         )
       }
       await addToolOutput({ tool: name, toolCallId, output })

@@ -543,7 +543,7 @@ describe("edit_story", () => {
       error: {
         code: "UNKNOWN_IDENTIFIER",
         message:
-          "Unknown component <HeroLetters>. Declare it as a component or import it. Declare it in the same edit as its first use, or declare it first.",
+          "Unknown component <HeroLetters>. Declare it as a component or import it. Declare it in the same call's edits as its first use, or declare it first.",
       },
       retry,
     })
@@ -598,6 +598,35 @@ describe("edit_story", () => {
     expect(
       await executeTool(story, "read_story", { declaration: "Missing" })
     ).not.toHaveProperty("retry")
+  })
+  it("declares a component and uses it in one call, or saves nothing", async () => {
+    const story = await createStory(source)
+    const declare = {
+      old_string: "export function View() {",
+      new_string:
+        "function Note() {\n  return <p>Note</p>\n}\n\nexport function View() {",
+    }
+    const use = {
+      old_string: "  return <section>\n",
+      new_string: "  return <section>\n    <Note />\n",
+    }
+    expect(
+      await executeTool(story, "edit_story", {
+        edits: [declare, { old_string: "Missing", new_string: "x" }, use],
+      })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "EDIT_MATCH",
+        message: expect.stringMatching(/^edits\[1\]: old_string was not found/),
+      },
+    })
+    expect(story.read().source).toBe(source)
+    expect(
+      await executeTool(story, "edit_story", { edits: [declare, use] })
+    ).toMatchObject({ ok: true })
+    expect(story.read().source).toContain("<Note />")
+    expect(story.read().history.revisions).toHaveLength(2)
   })
   it("replaces every exact occurrence only when requested", async () => {
     const story = await createStory(source)

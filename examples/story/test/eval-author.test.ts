@@ -473,7 +473,7 @@ describe("Story Studio author eval", () => {
   it("offers run_view_script without a preview with --tools script", async () => {
     const script = `import { commit, editView } from "ts0:view"
 export async function run() {
-  const edit = await editView({ old_string: "When the city can’t cool down", new_string: "After sunset in the city" })
+  const edit = await editView({ edits: [{ old_string: "When the city can’t cool down", new_string: "After sunset in the city" }] })
   if (!edit.ok) {
     return edit
   }

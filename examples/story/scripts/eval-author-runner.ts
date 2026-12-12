@@ -935,9 +935,7 @@ async function runAuthorEval({
   }
   const selected = selectScenarios(tasks)
   const timestamp = new Date().toISOString()
-  const author = storyAuthor(
-    toolset === "script" ? { hasPreview: false } : undefined
-  )
+  const author = storyAuthor({ script: toolset === "script" })
   const system = author.instructions
   const toolSchemas = Object.fromEntries(
     await Promise.all(
