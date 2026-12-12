@@ -100,7 +100,13 @@ async function hostedChat(request: Request) {
       headers: responseHeaders,
       originalMessages: messages,
       sendSources: true,
-      onError: () => "The assistant couldn't reply. Try again in a moment.",
+      // Keep tool input errors as the model saw them, so the next request
+      // replays the same history.
+      redactToolErrors: false,
+      onError: (error) => {
+        console.error(error)
+        return "The assistant couldn't reply. Try again in a moment."
+      },
     })
   } catch {
     return new Response(

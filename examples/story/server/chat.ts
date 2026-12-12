@@ -119,8 +119,13 @@ function storyChat(
             originalMessages: messages,
             sendReasoning: true,
             sendSources: true,
-            onError: () =>
-              "The model request failed. Check the API key and model in .env.local.",
+            // Keep tool input errors as the model saw them, so the next
+            // request replays the same history.
+            redactToolErrors: false,
+            onError: (error) => {
+              console.error(error)
+              return "The model request failed. Check the API key and model in .env.local."
+            },
           })
         } catch {
           if (!response.destroyed && !response.headersSent) {

@@ -1,7 +1,16 @@
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob"
+import { simulateReadableStream } from "ai"
+import { MockLanguageModelV4 } from "ai/test"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { reserveChatRequest } from "../server/chat-quota"
 import { hostedChat } from "../server/hosted-chat"
+
+const { responses } = vi.hoisted(() => ({ responses: vi.fn() }))
+
+vi.mock("@ai-sdk/openai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ai-sdk/openai")>()),
+  createOpenAI: () => ({ responses }),
+}))
 
 vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
@@ -76,6 +85,56 @@ it("rechecks the quota after a concurrent request reserves the last call", async
     JSON.stringify({ day, used: 300 }),
     expect.objectContaining({ access: "private", ifMatch: '"old-etag"' })
   )
+})
+
+it("sends the model's tool input error to the UI instead of the reply failure text", async () => {
+  const usage = {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 5, text: 5, reasoning: 0 },
+  }
+  const model = new MockLanguageModelV4({
+    doStream: [
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "tool-call",
+              toolCallId: "call-1",
+              toolName: "edit_story",
+              input: "{}",
+            },
+            {
+              type: "finish",
+              finishReason: { unified: "tool-calls", raw: "tool_calls" },
+              usage,
+            },
+          ],
+        }),
+      },
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: "stop" },
+              usage,
+            },
+          ],
+        }),
+      },
+    ],
+  })
+  responses.mockReturnValue(model)
+  vi.mocked(get).mockResolvedValueOnce(stored(0))
+  const response = await hostedChat(chatRequest({ messages: [message] }))
+  const text = await response.text()
+  expect(response.status).toBe(200)
+  expect(text).toMatch(
+    /"type":"tool-input-error".*Invalid input for tool edit_story/
+  )
+  expect(text).not.toContain("The assistant couldn't reply")
 })
 
 it("starts a new quota when the UTC day changes", async () => {
