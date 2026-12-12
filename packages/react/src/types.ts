@@ -21,18 +21,16 @@ type PropInfo = {
   readonly optional: boolean
   readonly nullable: boolean
 } & (
+  | { readonly kind: "array"; readonly item: PropInfo }
+  | {
+      readonly kind: "object"
+      readonly fields: Readonly<Record<string, PropInfo>>
+    }
+  | { readonly kind: "action"; readonly value?: PropInfo }
+  | { readonly kind: "command"; readonly commands: readonly string[] }
   | { readonly kind: "enum"; readonly values: readonly string[] }
   | {
-      readonly kind:
-        | "string"
-        | "number"
-        | "boolean"
-        | "safeUrl"
-        | "array"
-        | "object"
-        | "action"
-        | "command"
-        | "custom"
+      readonly kind: "string" | "number" | "boolean" | "safeUrl" | "custom"
     }
 )
 
@@ -126,6 +124,7 @@ type InferInputShape<Shape extends PropShape> = Simplify<
 >
 
 type ComponentSchema = {
+  readonly unlisted?: boolean
   readonly props?: PropShape
   readonly within?: readonly string[]
   readonly children?:
@@ -137,6 +136,7 @@ type ComponentSchema = {
 }
 
 type CommandSpec = {
+  readonly description?: string
   readonly payload?: PropShape
 }
 
@@ -307,18 +307,34 @@ type Catalog<C extends CatalogConfig = CatalogConfig> = {
   readonly [catalogConfig]?: C
   readonly module: string
   readonly imports: Readonly<Record<string, string>>
-  componentOf(component: string):
-    | {
-        readonly props: Readonly<Record<string, PropInfo>>
-        readonly within?: readonly string[]
-        readonly children: {
-          readonly max?: number
-          readonly allowed?: readonly string[]
-        }
-      }
-    | undefined
+  componentOf(component: string): ComponentInfo | undefined
+  describe(): CatalogDescription
   propsOf(component: string): Readonly<Record<string, PropInfo>> | undefined
   validateTree(raw: unknown, overrides?: TreeLimits): ValidatedTreeNode<C>
+}
+
+type ComponentInfo = {
+  readonly props: Readonly<Record<string, PropInfo>>
+  readonly within?: readonly string[]
+  readonly children: {
+    readonly max?: number
+    readonly allowed?: readonly string[]
+  }
+}
+
+type CatalogDescription = {
+  readonly module: string
+  readonly components: Readonly<Record<string, ComponentInfo>>
+  readonly commands: Readonly<
+    Record<
+      string,
+      {
+        readonly description?: string
+        readonly payload?: Readonly<Record<string, PropInfo>>
+        readonly props: readonly string[]
+      }
+    >
+  >
 }
 
 type RenderErrorInfo = {
@@ -657,6 +673,8 @@ export type {
   CatalogCommand,
   CatalogComponentProps,
   CatalogConfig,
+  CatalogDescription,
+  ComponentInfo,
   CatalogErrorCode,
   CatalogRegistry,
   CatalogRenderOptions,

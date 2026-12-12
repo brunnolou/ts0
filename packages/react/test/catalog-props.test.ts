@@ -23,6 +23,7 @@ describe("catalog.propsOf", () => {
         },
         Empty: {},
       },
+      commands: { save: {} },
     })
     const flags = { optional: false, nullable: false }
     expect(catalog.propsOf("Card")).toEqual({
@@ -31,10 +32,22 @@ describe("catalog.propsOf", () => {
       visible: { ...flags, kind: "boolean" },
       mode: { ...flags, kind: "enum", values: ["compact", "full"] },
       url: { ...flags, kind: "safeUrl" },
-      items: { ...flags, kind: "array" },
-      settings: { ...flags, kind: "object" },
-      onChange: { ...flags, kind: "action" },
-      onSave: { ...flags, kind: "command" },
+      items: {
+        ...flags,
+        kind: "array",
+        item: { ...flags, kind: "string", optional: true },
+      },
+      settings: {
+        ...flags,
+        kind: "object",
+        fields: { count: { ...flags, kind: "number", nullable: true } },
+      },
+      onChange: {
+        ...flags,
+        kind: "action",
+        value: { ...flags, kind: "string" },
+      },
+      onSave: { ...flags, kind: "command", commands: ["save"] },
       customFunction: { ...flags, kind: "custom" },
       customParser: { ...flags, kind: "custom" },
     } satisfies Record<string, PropInfo>)
