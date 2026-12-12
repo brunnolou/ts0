@@ -89,6 +89,10 @@ it("fails an accepted view whose buttons do nothing", async () => {
   })
 })
 
+const otherDiffs = `<section>{data.pr.files.filter(f => f.category !== "tests" && f.path !== "package-lock.json").map(f =>
+  <DiffView key={f.path} path={f.path} patch={f.patch} />
+)}</section>`
+
 const summary = `import { createSummarizer } from "reads"
 export function View(data) {
   const Summarize = createSummarizer(data.summaries)
@@ -97,6 +101,7 @@ export function View(data) {
     <section>{data.pr.files.filter(f => f.category === "tests").map(f =>
       <DiffView key={f.path} path={f.path} patch={f.patch} />
     )}</section>
+    ${otherDiffs}
   </div>
 }`
 
@@ -116,14 +121,38 @@ it("checks summary callbacks after the loading skeleton disappears", async () =>
   expect(fixed.report).toMatchObject({ success: true, clean: true })
 })
 
-it("detects ungrouped tests and a lockfile left in the file tree", async () => {
+it.each([
+  "<Button>package-lock.json</Button>",
+  "<Card><p>package-lock.json</p></Card>",
+  "<ul><li>package-<span>lock.json</span></li></ul>",
+  '<DiffView path="package-lock.json" patch="hidden" />',
+])("detects a visible lockfile in %s", async (row) => {
   const { report } = await replay(
     "1-group-tests-product",
-    summary
-      .replace('f.category === "tests"', 'f.category !== "noise"')
-      .replace("</section>", "</section><Button>package-lock.json</Button>")
+    summary.replace("</div>", row + "</div>")
   )
-  expect(report.checks.filter((check) => !check.passed)).toHaveLength(2)
+  expect(report.firstWriteAccepted).toBe(true)
+  expect(report.success).toBe(false)
+  expect(report.checks).toContainEqual({
+    name: "package-lock.json hidden from diffs and file rows",
+    passed: false,
+  })
+})
+
+it.each([
+  ["the other diffs are missing", 'f.category === "tests"'],
+  ["all diffs share one group", 'f.path !== "package-lock.json"'],
+])("rejects apparent test grouping when %s", async (_, filter) => {
+  const { report } = await replay(
+    "1-group-tests-product",
+    summary.replace(otherDiffs, "").replace('f.category === "tests"', filter)
+  )
+  expect(report.firstWriteAccepted).toBe(true)
+  expect(report.success).toBe(false)
+  expect(report.checks).toContainEqual({
+    name: "test files form a separate group",
+    passed: false,
+  })
 })
 
 it("reports the guest module and position when the summary callback is missing", async () => {

@@ -256,30 +256,32 @@ function checkDesignReview(final: Final): Check[] {
 }
 
 function checkFileGroups(final: Final): Check[] {
-  const nodes = elements(final.tree)
-  const tests = mockPr.files.filter((file) => file.category === "tests")
+  function diffPaths(tree: Final["tree"]) {
+    return byType(tree, "DiffView").map((diff) => diff.props.path)
+  }
+  function matches(paths: readonly unknown[], files: typeof mockPr.files) {
+    return (
+      paths.length === files.length &&
+      files.every((file) => paths.includes(file.path))
+    )
+  }
+
+  const hidden = "package-lock.json"
+  const files = mockPr.files.filter((file) => file.path !== hidden)
+  const tests = files.filter((file) => file.category === "tests")
+  const paths = diffPaths(final.tree)
+  const visible = paths.filter((path) => path !== hidden)
   return [
     {
       name: "test files form a separate group",
-      passed: nodes.some((node) => {
-        const paths = byType(node, "DiffView").map((diff) => diff.props.path)
-        return (
-          paths.length === tests.length &&
-          tests.every((file) => paths.includes(file.path))
-        )
-      }),
+      passed:
+        matches(visible, files) &&
+        elements(final.tree).some((node) => matches(diffPaths(node), tests)),
     },
     {
       name: "package-lock.json hidden from diffs and file rows",
-      passed: !nodes.some((node) =>
-        node.type === "DiffView"
-          ? node.props.path === "package-lock.json"
-          : node.type !== null &&
-            ["Button", "button", "code", "TableRow", "tr"].includes(
-              node.type
-            ) &&
-            textOf(node).includes("package-lock.json")
-      ),
+      passed:
+        !paths.includes(hidden) && !textOf(final.tree ?? null).includes(hidden),
     },
   ]
 }
