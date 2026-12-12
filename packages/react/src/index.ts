@@ -21,6 +21,8 @@ export type {
   CatalogCommand,
   CatalogComponentProps,
   CatalogConfig,
+  CatalogDescription,
+  ComponentInfo,
   CatalogErrorCode,
   CatalogRegistry,
   CompiledTsxView,

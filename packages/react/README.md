@@ -186,6 +186,30 @@ optional prop, `prop.nullable(schema)` to also accept `null`, and `prop.array`,
 Hosts can call `catalog.propsOf(component)` for a read-only record of declared
 prop kinds, optional and nullable flags, and enum values. Custom parsers report
 the `custom` kind. Unknown components return `undefined`.
+Hosts can call `catalog.describe()` for a lazily computed, reused, deeply frozen
+plain description: `{ module, components, commands }`. Props recursively describe
+array items, object fields, action event `value` schemas and concrete admitted
+command names. Actions have guest-chosen names and payloads; the host can observe
+them. Custom parsers remain opaque (`custom`) and are never called to describe
+schemas. `prop.custom` retains the description of its wrapped schema.
+
+Each command reports its optional trusted `description`, recursive `payload`
+shape and listed binding sites in `props` (`"Button.onCommand"`). No payload
+schema means payloads are rejected; an empty shape is reported as `{}`.
+A command prop without an allowlist admits all registered commands. An allowlist
+naming an unregistered command fails catalog creation, including nested schemas.
+Registered commands with no listed binding sites have an empty `props` array.
+Handler installation is a separate host decision.
+
+Set `unlisted: true` on a component schema to omit its entry and binding sites
+from `describe()`. This is documentation only: imports, lookups and validation
+still admit it. Child and ancestry policies retain their declared component names.
+The description contains no registry, validators, handlers or live input data.
+It is host inspection output only, not a guest import or configuration format;
+no API accepts it as authority. Admission and dispatch still use the catalog's
+actual rules and the normal boundary. Host descriptions are trusted text, so
+review them before sharing them with an author or model.
+
 Declare `children: true` to accept children or use
 `children: { allowed: ["Item"], max: 4 }` to restrict the child types and count.
 Declare `within: ["Root"]` on a component to require a named ancestor in the

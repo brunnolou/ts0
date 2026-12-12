@@ -16,6 +16,8 @@ import {
   type Catalog,
   type CatalogCommand,
   type CatalogConfig,
+  type CatalogDescription,
+  type ComponentInfo,
   type CatalogErrorCode,
   type ComponentSchema,
   type DispatchOrigin,
@@ -39,7 +41,7 @@ type ActionCheck = (
   context: ActionContext,
   name: string
 ) => Data
-type ActionRule = { kind: "action"; check?: ActionCheck }
+type ActionRule = { kind: "action"; value?: PropSchema; check?: ActionCheck }
 type HandlerRule = CommandRule | ActionRule
 type BuiltinRule = { kind: "builtin" } & (
   | { type: "string" | "number" | "boolean" | "safeUrl" }
@@ -613,6 +615,7 @@ function action<Value extends PropSchema | undefined>(
 function action(value?: PropSchema): ActionPropSchema<PropSchema | undefined> {
   return withRule({
     kind: "action",
+    value,
     check: value === undefined ? undefined : compileActionCheck(value),
   }) as ActionPropSchema<PropSchema | undefined>
 }
@@ -681,7 +684,7 @@ const prop = Object.freeze({
     }) as CommandPropSchema<Allowed>,
 })
 
-function describeProp(schema: PropSchema): PropInfo {
+function describeProp(schema: PropSchema, commands: CommandShapes): PropInfo {
   let rule = rules.get(schema)
   // Only an outer optional wrapper allows an omitted prop.
   const optional = rule?.kind === "optional"
@@ -704,8 +707,77 @@ function describeProp(schema: PropSchema): PropInfo {
             nullable,
           }
         : { kind: rule.type, optional, nullable }
-      : { kind: rule?.kind ?? "custom", optional, nullable }
+      : rule?.kind === "array"
+        ? {
+            kind: "array",
+            item: describeProp(rule.item, commands),
+            optional,
+            nullable,
+          }
+        : rule?.kind === "object"
+          ? {
+              kind: "object",
+              fields: describeShape(rule.shape, commands),
+              optional,
+              nullable,
+            }
+          : rule?.kind === "action"
+            ? {
+                kind: "action",
+                ...(rule.value && {
+                  value: describeProp(rule.value, commands),
+                }),
+                optional,
+                nullable,
+              }
+            : rule?.kind === "command"
+              ? {
+                  kind: "command",
+                  commands: Object.freeze([
+                    ...(rule.allowed ?? commands.keys()),
+                  ]),
+                  optional,
+                  nullable,
+                }
+              : { kind: "custom", optional, nullable }
   return Object.freeze(Object.assign(Object.create(null) as object, info))
+}
+
+function describeShape(
+  shape: ReadonlyMap<string, PropSchema>,
+  commands: CommandShapes
+): Readonly<Record<string, PropInfo>> {
+  const info: Record<string, PropInfo> = Object.create(null)
+  for (const [key, schema] of shape) {
+    info[key] = describeProp(schema, commands)
+  }
+  return Object.freeze(info)
+}
+
+function checkAllowlists(schema: PropSchema, commands: CommandShapes): void {
+  const rule = rules.get(schema)
+  if (rule?.kind === "command") {
+    for (const name of rule.allowed ?? []) {
+      if (!commands.has(name)) {
+        fail(
+          "INVALID_CATALOG_INPUT",
+          `Unregistered command in allowlist: ${quotedName(name)}.`
+        )
+      }
+    }
+  } else if (rule?.kind === "object") {
+    for (const inner of rule.shape.values()) {
+      checkAllowlists(inner, commands)
+    }
+  } else if (rule?.kind === "action") {
+    if (rule.value) {
+      checkAllowlists(rule.value, commands)
+    }
+  } else if (rule && "inner" in rule) {
+    checkAllowlists(rule.inner, commands)
+  } else if (rule?.kind === "array") {
+    checkAllowlists(rule.item, commands)
+  }
 }
 
 function unwrap(schema: PropSchema | undefined): Rule | undefined {
@@ -1173,6 +1245,7 @@ type ChildPolicy = {
   readonly max: number
 }
 type Component = {
+  readonly unlisted: boolean
   readonly props: ReadonlyMap<string, PropSchema>
   readonly children: ChildPolicy
   readonly within?: readonly string[]
@@ -1321,6 +1394,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
   ) {
     fail("INVALID_CATALOG_INPUT", "Invalid catalog module name.")
   }
+  const moduleName: string = module
   const baseLimits = resolveLimits(
     DEFAULT_LIMITS,
     options.get("limits") as TreeLimits | undefined
@@ -1330,6 +1404,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     string,
     ReadonlyMap<string, PropSchema> | undefined
   >()
+  const descriptions = new Map<string, string>()
   const imports: Record<string, string> = Object.create(null)
   let trackAncestors = false
   for (const [name, raw] of recordEntries(
@@ -1342,7 +1417,12 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     const fields = new Map(recordEntries(raw, "INVALID_CATALOG_INPUT"))
     const within = withinPolicy(fields.get("within"))
     trackAncestors ||= within !== undefined
+    const unlisted = fields.get("unlisted")
+    if (unlisted !== undefined && typeof unlisted !== "boolean") {
+      fail("INVALID_CATALOG_INPUT", "unlisted must be a boolean.")
+    }
     const component: Component = {
+      unlisted: unlisted === true,
       props: copyShape(fields.get("props") as ComponentSchema["props"]),
       children: childPolicy(
         fields.get("children") as ComponentSchema["children"]
@@ -1359,13 +1439,28 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     if (!name) {
       fail("INVALID_CATALOG_INPUT", "Command types must be nonempty strings.")
     }
-    const payload = new Map(recordEntries(spec, "INVALID_CATALOG_INPUT")).get(
-      "payload"
-    ) as PropShape | undefined
+    const fields = new Map(recordEntries(spec, "INVALID_CATALOG_INPUT"))
+    const description = fields.get("description")
+    if (description !== undefined) {
+      if (typeof description !== "string") {
+        fail("INVALID_CATALOG_INPUT", "Command description must be a string.")
+      }
+      descriptions.set(name, description)
+    }
+    const payload = fields.get("payload") as PropShape | undefined
     commands.set(name, payload === undefined ? undefined : copyShape(payload))
   }
+  for (const shape of [...components.values()]
+    .map((component) => component.props)
+    .concat([...commands.values()].filter((shape) => shape !== undefined))) {
+    for (const schema of shape.values()) {
+      checkAllowlists(schema, commands)
+    }
+  }
   let propInfo: Map<string, Readonly<Record<string, PropInfo>>> | undefined
-  function propsOf(name: string) {
+  function propsOf(
+    name: string
+  ): Readonly<Record<string, PropInfo>> | undefined {
     const component = components.get(name)
     if (component === undefined) {
       return undefined
@@ -1377,13 +1472,13 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     }
     const info: Record<string, PropInfo> = Object.create(null)
     for (const [key, schema] of component.props) {
-      info[key] = describeProp(schema)
+      info[key] = describeProp(schema, commands)
     }
     cache.set(name, Object.freeze(info))
     return info
   }
 
-  function componentOf(name: string) {
+  function componentOf(name: string): ComponentInfo | undefined {
     const component = components.get(name)
     if (!component) {
       return undefined
@@ -1397,6 +1492,58 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
         ...(children.allowed && { allowed: [...children.allowed] }),
       },
     }
+  }
+
+  let description: CatalogDescription | undefined
+  function describe(): CatalogDescription {
+    if (description) {
+      return description
+    }
+    const listed: Record<string, ComponentInfo> = Object.create(null)
+    const bindings = new Map<string, string[]>()
+    for (const [name, component] of components) {
+      if (component.unlisted) {
+        continue
+      }
+      const info = componentOf(name)!
+      listed[name] = Object.freeze({
+        props: info.props,
+        ...(info.within && { within: Object.freeze(info.within) }),
+        children: Object.freeze({
+          ...info.children,
+          ...(info.children.allowed && {
+            allowed: Object.freeze(info.children.allowed),
+          }),
+        }),
+      })
+      for (const [key, schema] of component.props) {
+        const rule = handlerRule(schema)
+        if (rule?.kind === "command") {
+          for (const command of rule.allowed ?? commands.keys()) {
+            const sites = bindings.get(command) ?? []
+            sites.push(`${name}.${key}`)
+            bindings.set(command, sites)
+          }
+        }
+      }
+    }
+    const commandInfo: Record<string, CatalogDescription["commands"][string]> =
+      Object.create(null)
+    for (const [name, payload] of commands) {
+      commandInfo[name] = Object.freeze({
+        ...(descriptions.has(name) && { description: descriptions.get(name)! }),
+        ...(payload !== undefined && {
+          payload: describeShape(payload, commands),
+        }),
+        props: Object.freeze(bindings.get(name) ?? []),
+      })
+    }
+    description = Object.freeze({
+      module: moduleName,
+      components: Object.freeze(listed),
+      commands: Object.freeze(commandInfo),
+    })
+    return description
   }
 
   function validateTree(
@@ -1564,6 +1711,7 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     module,
     imports: Object.freeze(imports),
     componentOf,
+    describe,
     propsOf,
     validateTree,
   })
