@@ -17,7 +17,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format
+      - run: pnpm format:check
       - run: pnpm lint:imports
       - run: pnpm --filter @ts0/style style:sync
       - run: git diff --exit-code -- packages/style/src/style-properties.ts
