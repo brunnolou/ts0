@@ -499,6 +499,60 @@ describe("parser repairs", () => {
     expect(() => compile(source)).toThrow(text)
   })
 
+  it.each([
+    [
+      "a top-level function",
+      "function Section({ title })\n  const x = 1\n  return x\n}\nexport function f() { return 1 }",
+      false,
+      'Expected "{" after the parameters of function "Section".',
+      { line: 1, column: 28 },
+    ],
+    [
+      "a nested TSX component",
+      "export function f() {\n  function Row({ title }: { title: string })\n    return <p>{title}</p>\n  }\n  return 1\n}",
+      true,
+      'Expected "{" after the parameters of function "Row".',
+      { line: 2, column: 45 },
+    ],
+    [
+      "a function expression",
+      "export function f() {\n  const g = function (a)\n    return a\n  }\n  return g(1)\n}",
+      false,
+      'Expected "{" after the parameters of the function.',
+      { line: 2, column: 25 },
+    ],
+    [
+      "a header right before the stray brace",
+      "function g(a) }\nexport function f() { return 1 }",
+      false,
+      'Expected "{" after the parameters of function "g".',
+      { line: 1, column: 14 },
+    ],
+  ])(
+    "reports a missing body brace at the header of %s",
+    (_, source, jsx, text, span) => {
+      expect(() => compile(source, { jsx })).toThrow(
+        expect.objectContaining({
+          code: "SYNTAX_ERROR",
+          message: text,
+          span,
+        })
+      )
+    }
+  )
+
+  it("keeps the stray brace error when every function has a body", () => {
+    expect(() =>
+      compile("export function f(o) {\n  return o.function(1)\n}\n}")
+    ).toThrow(
+      expect.objectContaining({
+        code: "SYNTAX_ERROR",
+        message: 'Unexpected "}".',
+        span: { line: 4, column: 1 },
+      })
+    )
+  })
+
   it("names the TSX generic arrow repair", () => {
     expect(() =>
       compile(

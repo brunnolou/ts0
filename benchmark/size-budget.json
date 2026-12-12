@@ -9,24 +9,24 @@
   },
   "entries": {
     "@ts0/core": {
-      "incremental": 42717,
-      "assembled": 42717
+      "incremental": 42874,
+      "assembled": 42874
     },
     "@ts0/core/async (call)": {
-      "incremental": 44479,
-      "assembled": 44554
+      "incremental": 44651,
+      "assembled": 44720
     },
     "@ts0/core/async (call + durable)": {
       "incremental": 19584,
-      "assembled": 47670
+      "assembled": 47805
     },
     "@ts0/ui-sdk": {
       "incremental": 23327,
-      "assembled": 75424
+      "assembled": 75576
     },
     "@ts0/react": {
       "incremental": 17197,
-      "assembled": 62688
+      "assembled": 62825
     },
     "@ts0/dom": {
       "incremental": 8511,
@@ -38,19 +38,19 @@
     },
     "@ts0/ai": {
       "incremental": 1193,
-      "assembled": 43581
+      "assembled": 43734
     },
     "@ts0/ai/async": {
       "incremental": 1370,
-      "assembled": 45583
+      "assembled": 45747
     },
     "@ts0/ai/react": {
       "incremental": 8711,
-      "assembled": 54777
+      "assembled": 54915
     },
     "@ts0/ai/view-script": {
       "incremental": 17937,
-      "assembled": 67356
+      "assembled": 67529
     },
     "@ts0/ai/preview": {
       "incremental": 8926,
