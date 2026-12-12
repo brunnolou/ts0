@@ -43,10 +43,10 @@ import {
   vmLooseEquals,
   vmRecordRest,
   vmStrictEquals,
+  vmOperand,
   vmToNumber,
   vmToPrimitive,
   vmToPropertyKey,
-  vmToString,
   vmTruthy,
   vmTypeof,
   type SlotCell,
@@ -816,9 +816,9 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
         case "!":
           return !vmTruthy(v)
         case "-":
-          return -num(ctx, v, expr.offset)
+          return -num(ctx, v, expr.offset, expr.op)
         case "+":
-          return num(ctx, v, expr.offset)
+          return num(ctx, v, expr.offset, expr.op)
         case "typeof":
           return vmTypeof(v)
       }
@@ -1054,11 +1054,9 @@ function evalTemplate(
     parts.push(first)
   }
   for (let i = 0; i < expr.exprs.length; i++) {
-    const piece = vmToString(
-      evalExpr(ctx, expr.exprs[i]!, frame),
-      budget,
-      source,
-      expr.offset
+    const sub = expr.exprs[i]!
+    const piece = String(
+      vmOperand(evalExpr(ctx, sub, frame), "A template", source, sub.offset)
     )
     const quasi = expr.quasis[i + 1] ?? ""
     if (piece.length > 0) {
@@ -1096,8 +1094,8 @@ function evalBinary(
     case "!=":
       return !vmLooseEquals(left, right, budget, source, offset)
     case "+": {
-      const l = vmToPrimitive(left, budget, source, offset)
-      const r = vmToPrimitive(right, budget, source, offset)
+      const l = vmOperand(left, "`+`", source, offset)
+      const r = vmOperand(right, "`+`", source, offset)
       if (typeof l === "string" || typeof r === "string") {
         const ls = typeof l === "string" ? l : String(l)
         const rs = typeof r === "string" ? r : String(r)
@@ -1110,15 +1108,15 @@ function evalBinary(
       )
     }
     case "-":
-      return num(ctx, left, offset) - num(ctx, right, offset)
+      return num(ctx, left, offset, op) - num(ctx, right, offset, op)
     case "*":
-      return num(ctx, left, offset) * num(ctx, right, offset)
+      return num(ctx, left, offset, op) * num(ctx, right, offset, op)
     case "/":
-      return num(ctx, left, offset) / num(ctx, right, offset)
+      return num(ctx, left, offset, op) / num(ctx, right, offset, op)
     case "%":
-      return num(ctx, left, offset) % num(ctx, right, offset)
+      return num(ctx, left, offset, op) % num(ctx, right, offset, op)
     case "**":
-      return num(ctx, left, offset) ** num(ctx, right, offset)
+      return num(ctx, left, offset, op) ** num(ctx, right, offset, op)
     case "<":
     case "<=":
     case ">":
@@ -1138,9 +1136,9 @@ function evalBinary(
   return fail(ctx, "INTERNAL_ERROR", "Unknown binary operator.", offset)
 }
 
-function num(ctx: Ctx, v: VMValue, offset: number): number {
+function num(ctx: Ctx, v: VMValue, offset: number, op: string): number {
   return vmToNumber(
-    vmToPrimitive(v, ctx.budget, ctx.source, offset),
+    vmOperand(v, `\`${op}\``, ctx.source, offset),
     ctx.budget,
     ctx.source,
     offset

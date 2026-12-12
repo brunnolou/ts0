@@ -194,7 +194,8 @@ const coreDiagnostics = diagnostics(
     STACK_OVERFLOW: "Use a shallow call chain or bounded iteration.",
     REENTRY_FORBIDDEN:
       "Avoid calling ts0 again from a synchronous host import.",
-    TYPE_ERROR: "Check operand, receiver, argument and return shapes.",
+    TYPE_ERROR:
+      "Check operand, receiver, argument and return shapes. `+`, templates and arithmetic take only strings, numbers and booleans: read a field, call `.join()` or `String()`, or give a default with `??`.",
     RANGE_ERROR: "Clamp numbers and size arguments to the allowed range.",
     DISALLOWED_CALL:
       "Call a local function, an available intrinsic or a host import directly.",
@@ -294,6 +295,10 @@ name and data shape requested by the host. Return plain data or a catalog view.
 ## Syntax
 
 ${syntax.join("\n")}
+- \`+\`, template interpolation and arithmetic accept only strings, numbers and
+  booleans. A record, array, function, \`undefined\` or \`null\` operand is a
+  \`TYPE_ERROR\`; read a field, call \`.join()\` or \`String()\`, or give a
+  default with \`??\`.
 - Keep a return value on the return line. Use semicolons when the next statement
   starts with a parenthesis, bracket or template.
 - Loops are \`for…of\`, \`while\` and \`for (;;)\`; there is no

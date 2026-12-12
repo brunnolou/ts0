@@ -992,8 +992,14 @@ describe("vm", () => {
       ]),
     ])
     const b = budgetOf()
-    expect(run(tpl, [makeArray([1, 2], b)])).toBe("<1,2>")
-    expect(run(tpl, [makeRecord([], b)])).toBe("<[object Object]>")
+    expect(run(tpl, ["ab"])).toBe("<ab>")
+    expect(
+      codeOf(() =>
+        run(tpl, ["x".repeat(600)], { budget: budgetOf({ maxMemory: 500 }) })
+      )
+    ).toBe("MEMORY_LIMIT")
+    expect(codeOf(() => run(tpl, [makeArray([1, 2], b)]))).toBe("TYPE_ERROR")
+    expect(codeOf(() => run(tpl, [makeRecord([], b)]))).toBe("TYPE_ERROR")
   })
 
   it("reports STACK_OVERFLOW on runaway recursion and restores the stack", () => {

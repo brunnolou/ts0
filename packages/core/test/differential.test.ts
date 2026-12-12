@@ -1015,4 +1015,21 @@ describe("differential oracle parity against native JS", () => {
     `
     assertDifferentialParity(src, "typed", [[2]])
   })
+
+  it("42. implicit conversions of scalars and explicit conversions match JS", () => {
+    const src = `
+      export function convert(n: number, s: string, b: boolean, r: unknown, xs: number[]) {
+        return [
+          n + s, s + b, b + n, \`\${n}|\${s}|\${b}\`, s * n, -s, +b, n / (s || 1), s - b,
+          String(r), Number.isNaN(Number(r)), xs.join("-"), String(xs), [r, null].join(),
+          String(null) + String(undefined),
+        ]
+      }
+    `
+    assertDifferentialParity(src, "convert", [
+      [2, "3", true, { a: 1 }, [1, 2]],
+      [-0.5, "", false, null, []],
+      [7, "4.5", true, "text", [3]],
+    ])
+  })
 })
