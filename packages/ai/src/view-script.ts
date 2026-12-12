@@ -403,13 +403,14 @@ const captureInput = z.strictObject({
 const maxSearchMatches = 50
 const maxModules = 64
 
-// The host passes snippets as the task's only argument, so a script that
-// reads them without declaring the parameter learns its name.
+// The host passes snippets as the selected task's only argument. An unbound
+// read is either a task without that parameter or a helper that was not
+// given it, and one sentence names both repairs without naming the export.
 function scriptError(error: unknown) {
   const failure = runError(error)
   if (failure.error.message.startsWith('Unknown identifier "snippets".')) {
     failure.error.message +=
-      " The host calls run(snippets); declare the parameter: export async function run(snippets)."
+      " The host passes snippets as the exported task's first argument: declare that parameter, and pass snippets to any helper that reads it."
   }
   return failure
 }
