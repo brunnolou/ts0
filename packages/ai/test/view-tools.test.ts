@@ -2,10 +2,10 @@ import { Ts0Error } from "@ts0/core"
 import { CatalogError, compileTsxView, defineCatalog, prop } from "@ts0/react"
 import { describe, expect, it, vi } from "vitest"
 import {
+  applySourceEdits,
   createTs0ViewTools,
   editErrorMessage,
   formatSelectionContext,
-  replaceSourceSpan,
   viewToolSchemas,
 } from "../src/react.js"
 import type {
@@ -198,11 +198,15 @@ describe("view authoring tools", () => {
   it("points an unknown name an edit introduced at the same edit", async () => {
     const { execute, commit } = setup()
     const hint =
-      " Declare it in the same edit as its first use, or declare it first."
+      " Declare it in the same call's edits as its first use, or declare it first."
     expect(
       await execute("edit_view", {
-        old_string: "Hello",
-        new_string: "{greeting}",
+        edits: [
+          {
+            old_string: "Hello",
+            new_string: "{greeting}",
+          },
+        ],
       })
     ).toMatchObject({
       error: {
@@ -222,7 +226,7 @@ describe("view authoring tools", () => {
       error: {
         code: "UNKNOWN_IDENTIFIER",
         message: expect.stringMatching(
-          /^Unknown component <Badge>\..* Declare it in the same edit as its first use, or declare it first\.$/
+          /^Unknown component <Badge>\..* Declare it in the same call's edits as its first use, or declare it first\.$/
         ),
       },
     })
@@ -231,8 +235,12 @@ describe("view authoring tools", () => {
     const inserted = source.replace("  </Card>", "    <Zone />\n  </Card>")
     expect(
       await execute("edit_view", {
-        old_string: "  </Card>",
-        new_string: "    <Zone />\n  </Card>",
+        edits: [
+          {
+            old_string: "  </Card>",
+            new_string: "    <Zone />\n  </Card>",
+          },
+        ],
       })
     ).toMatchObject({
       error: {
@@ -262,8 +270,12 @@ describe("view authoring tools", () => {
     })
     expect(
       await declared.execute("edit_view", {
-        old_string: 'const label = "old"',
-        new_string: 'const title = "old"',
+        edits: [
+          {
+            old_string: 'const label = "old"',
+            new_string: 'const title = "old"',
+          },
+        ],
       })
     ).toMatchObject({
       error: {
@@ -272,6 +284,100 @@ describe("view authoring tools", () => {
       },
     })
     expect(commit).not.toHaveBeenCalled()
+  })
+
+  it("applies a list of edits in order as one write", async () => {
+    const { execute, commit, read } = setup({
+      initial: source.replace(
+        "  </Card>",
+        '    <Text title="b">Hello</Text>\n  </Card>'
+      ),
+    })
+    // replace_all in a list, then an edit that matches the text it wrote.
+    expect(
+      await execute("edit_view", {
+        edits: [
+          { old_string: "Hello", new_string: "Hey", replace_all: true },
+          { old_string: 'title="b">Hey', new_string: 'title="b">Bye' },
+        ],
+      })
+    ).toMatchObject({ ok: true, budget: { fuelUsed: expect.any(Number) } })
+    expect(commit).toHaveBeenCalledOnce()
+    expect((await read()).source).toContain(
+      '<Text title="old">Hey</Text>\n    <Text title="b">Bye</Text>'
+    )
+    // A component declared and used in one call.
+    expect(
+      await execute("edit_view", {
+        edits: [
+          {
+            old_string: "export function View() {",
+            new_string:
+              "function Note() {\n  return <Label>Note</Label>\n}\n\nexport function View() {",
+          },
+          { old_string: "  </Card>", new_string: "    <Note />\n  </Card>" },
+        ],
+      })
+    ).toMatchObject({ ok: true })
+    expect(commit).toHaveBeenCalledTimes(2)
+    expect((await read()).source).toContain("<Note />")
+  })
+
+  it("saves nothing when any edit in a list fails", async () => {
+    const { execute, commit, read } = setup()
+    expect(
+      await execute("edit_view", {
+        edits: [
+          { old_string: "Hello", new_string: "Hi" },
+          { old_string: "Missing", new_string: "x" },
+          { old_string: "Hi", new_string: "Hey" },
+        ],
+      })
+    ).toMatchObject({
+      error: {
+        code: "EDIT_MATCH",
+        message: expect.stringMatching(/^edits\[1\]: old_string was not found/),
+      },
+    })
+    // Each edit applies but the result fails its checks.
+    expect(
+      await execute("edit_view", {
+        edits: [
+          { old_string: "Hello", new_string: "Hi" },
+          { old_string: 'title="old"', new_string: "title={1}" },
+        ],
+      })
+    ).toMatchObject({ error: { code: "INVALID_PROP" } })
+    expect(
+      await execute("edit_view", {
+        edits: [
+          { old_string: "Hello", new_string: "Hi" },
+          { old_string: "Hi", new_string: "Hello" },
+        ],
+      })
+    ).toMatchObject({ error: { code: "EDIT_NOOP" } })
+    expect(commit).not.toHaveBeenCalled()
+    expect((await read()).source).toBe(source)
+  })
+
+  it("bounds the edits list and names a nested input issue by index", async () => {
+    const { execute } = setup()
+    const edit = { old_string: "Hello", new_string: "Hi" }
+    expect(await execute("edit_view", { edits: [] })).toMatchObject({
+      error: { code: "INVALID_TOOL_INPUT" },
+    })
+    expect(
+      await execute("edit_view", { edits: Array(21).fill(edit) })
+    ).toMatchObject({ error: { code: "INVALID_TOOL_INPUT" } })
+    expect(
+      await execute("edit_view", {
+        edits: [edit, { old_string: "", new_string: "x" }],
+      })
+    ).toMatchObject({
+      error: {
+        message: expect.stringContaining("edits[1].old_string: "),
+      },
+    })
   })
 
   it("names the nearest element start lines for a missing element", async () => {
@@ -304,7 +410,7 @@ describe("view authoring tools", () => {
       error: {
         code: "INVALID_TOOL_INPUT",
         message:
-          "Expected { old_string, new_string, replace_all?, module? }; unknown keys oldString, newString.",
+          "Expected { edits, module? }; unknown keys oldString, newString.",
       },
     })
     expect(
@@ -328,28 +434,44 @@ describe("view authoring tools", () => {
     })
     expect(
       await execute("edit_view", {
-        old_string: "Hello</Text>\n",
-        new_string: "World</Text>\n",
+        edits: [
+          {
+            old_string: "Hello</Text>\n",
+            new_string: "World</Text>\n",
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     expect((await read()).source).toContain("World</Text>\r\n")
     expect(
       await execute("edit_view", {
+        edits: [
+          {
+            old_string: "Hello",
+            new_string: "Ready",
+          },
+        ],
         module: "lib:copy",
-        old_string: "Hello",
-        new_string: "Ready",
       })
     ).toMatchObject({ ok: true })
     expect((await read()).modules?.["lib:copy"]).toContain("Ready")
-    expect(replaceSourceSpan("a\na\n", "a\r\n", "b\r\n", true)).toEqual({
+    expect(
+      applySourceEdits("a\na\n", [
+        { old_string: "a\r\n", new_string: "b\r\n", replace_all: true },
+      ])
+    ).toEqual({
       ok: true,
       source: "b\nb\n",
     })
-    expect(replaceSourceSpan("foo foo", "foo", "bar")).toMatchObject({
+    expect(
+      applySourceEdits("foo foo", [{ old_string: "foo", new_string: "bar" }])
+    ).toMatchObject({
       code: "EDIT_MATCH",
       message: expect.stringContaining("multiple"),
     })
-    expect(replaceSourceSpan("foo", "absent", "bar")).toMatchObject({
+    expect(
+      applySourceEdits("foo", [{ old_string: "absent", new_string: "bar" }])
+    ).toMatchObject({
       code: "EDIT_MATCH",
       message: expect.stringContaining("not found"),
     })
@@ -368,16 +490,13 @@ describe("view authoring tools", () => {
       const edit = { old_string, new_string, replace_all: true }
       const maxSourceLength = expected.length - 1
       const rejected = setup({ initial, limits: { maxSourceLength } })
+      expect(applySourceEdits(initial, [edit], maxSourceLength)).toMatchObject({
+        ok: false,
+        code: "SOURCE_LIMIT",
+      })
       expect(
-        replaceSourceSpan(
-          initial,
-          old_string,
-          new_string,
-          true,
-          maxSourceLength
-        )
-      ).toMatchObject({ ok: false, code: "SOURCE_LIMIT" })
-      expect(await rejected.execute("edit_view", edit)).toMatchObject({
+        await rejected.execute("edit_view", { edits: [edit] })
+      ).toMatchObject({
         ok: false,
         error: { code: "SOURCE_LIMIT" },
       })
@@ -387,7 +506,9 @@ describe("view authoring tools", () => {
         initial,
         limits: { maxSourceLength: expected.length },
       })
-      expect(await accepted.execute("edit_view", edit)).toMatchObject({
+      expect(
+        await accepted.execute("edit_view", { edits: [edit] })
+      ).toMatchObject({
         ok: true,
       })
       expect((await accepted.read()).source).toBe(expected)
@@ -395,23 +516,24 @@ describe("view authoring tools", () => {
   )
 
   it("rejects a limit outside the core source bounds", () => {
-    expect(replaceSourceSpan("a", "a", "b", false, 0)).toMatchObject({
+    const ab = { old_string: "a", new_string: "b" }
+    expect(applySourceEdits("a", [ab], 0)).toMatchObject({
       ok: false,
       code: "INVALID_LIMIT",
     })
-    expect(
-      replaceSourceSpan("a", "a", "b", false, Number.MAX_SAFE_INTEGER)
-    ).toMatchObject({ ok: false, code: "INVALID_LIMIT" })
+    expect(applySourceEdits("a", [ab], Number.MAX_SAFE_INTEGER)).toMatchObject({
+      ok: false,
+      code: "INVALID_LIMIT",
+    })
   })
 
   it("counts each preserved line ending in a mixed source", () => {
-    expect(replaceSourceSpan("x\nx\r\n", "x\n", "y\n\n", true, 8)).toEqual({
+    const edit = { old_string: "x\n", new_string: "y\n\n", replace_all: true }
+    expect(applySourceEdits("x\nx\r\n", [edit], 8)).toEqual({
       ok: true,
       source: "y\n\ny\r\n\r\n",
     })
-    expect(
-      replaceSourceSpan("x\nx\r\n", "x\n", "y\n\n", true, 7)
-    ).toMatchObject({
+    expect(applySourceEdits("x\nx\r\n", [edit], 7)).toMatchObject({
       ok: false,
       code: "SOURCE_LIMIT",
     })
@@ -425,12 +547,17 @@ describe("view authoring tools", () => {
     const { execute, commit, read } = setup({
       limits: { maxSourceLength: expected.length },
     })
-    const edit = { module, old_string, new_string }
+    const edit = { old_string, new_string }
     expect(
-      await execute("edit_view", { ...edit, new_string: `${new_string}x` })
+      await execute("edit_view", {
+        edits: [{ ...edit, new_string: `${new_string}x` }],
+        module,
+      })
     ).toMatchObject({ ok: false, error: { code: "SOURCE_LIMIT" } })
     expect(commit).not.toHaveBeenCalled()
-    expect(await execute("edit_view", edit)).toMatchObject({ ok: true })
+    expect(await execute("edit_view", { edits: [edit], module })).toMatchObject(
+      { ok: true }
+    )
     expect((await read()).modules?.[module]).toBe(expected)
   })
 
@@ -442,11 +569,11 @@ describe("view authoring tools", () => {
   </Card>
 }`
     const closest =
-      "old_string was not found. Copy it exactly from the closest saved text, "
+      "edits[0]: old_string was not found. Copy it exactly from the closest saved text, "
     const reread =
-      "old_string was not found. Reread the code you are editing and copy old_string exactly."
+      "edits[0]: old_string was not found. Reread the code you are editing and copy old_string exactly."
     const miss = (oldString: string, text = view) =>
-      replaceSourceSpan(text, oldString, "x")
+      applySourceEdits(text, [{ old_string: oldString, new_string: "x" }])
     expect(
       miss('  <Text title="new">Hello</Text>\n    <Label>Done</Label>')
     ).toEqual({
@@ -470,7 +597,7 @@ describe("view authoring tools", () => {
       miss('  <Card>\n3|     <Text title="old">Hello</Text>')
     ).toMatchObject({
       message:
-        'old_string was not found. Remove line-number prefixes such as "12| ".',
+        'edits[0]: old_string was not found. Remove line-number prefixes such as "12| ".',
     })
     // Unique lines that place old_string at different offsets.
     expect(
@@ -523,13 +650,15 @@ describe("view authoring tools", () => {
       old_string: "  </Card>",
       new_string: "    <Extra />\n  </Card>",
     }
-    expect(await execute("edit_view", insert)).toMatchObject({
+    expect(await execute("edit_view", { edits: [insert] })).toMatchObject({
       ok: false,
       error: { code: "INVALID_PROP" },
       retry,
     })
     expect(
-      await execute("edit_view", { old_string: "Missing", new_string: "x" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Missing", new_string: "x" }],
+      })
     ).toMatchObject({ error: { code: "EDIT_MATCH" }, retry })
     expect(commit).not.toHaveBeenCalled()
     expect(
@@ -538,17 +667,25 @@ describe("view authoring tools", () => {
     expect(await execute("unknown_tool", {})).not.toHaveProperty("retry")
     expect(
       await execute("edit_view", {
-        old_string: "title={1}",
-        new_string: 'title="one"',
+        edits: [
+          {
+            old_string: "title={1}",
+            new_string: 'title="one"',
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
-    expect(await execute("edit_view", insert)).toMatchObject({ ok: true })
+    expect(await execute("edit_view", { edits: [insert] })).toMatchObject({
+      ok: true,
+    })
   })
 
   it("passes a host's commit refusal through and fixes a malformed one", async () => {
     const { execute, commit, read } = setup()
     const edit = () =>
-      execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+      execute("edit_view", {
+        edits: [{ old_string: "Hello", new_string: "Hi" }],
+      })
     commit.mockReturnValueOnce({
       code: "USER_DECLINED",
       message: "The user declined the change.",
@@ -609,7 +746,9 @@ describe("view authoring tools", () => {
       }),
     })
     expect(
-      await execute("edit_view", { old_string: "Hello", new_string: "bad" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Hello", new_string: "bad" }],
+      })
     ).toEqual({
       ok: false,
       error: { code: "INVALID_CLASS", message: "Unknown class bad." },
@@ -617,10 +756,14 @@ describe("view authoring tools", () => {
     expect(commit).not.toHaveBeenCalled()
     styles.mockRejectedValueOnce(new Error("host detail"))
     expect(
-      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Hello", new_string: "Hi" }],
+      })
     ).toMatchObject({ error: { code: "STYLES_FAILED" } })
     expect(
-      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Hello", new_string: "Hi" }],
+      })
     ).toMatchObject({ ok: true })
     expect(snapshot.source).toContain("Hi")
   })
@@ -637,7 +780,9 @@ describe("view authoring tools", () => {
       budget: { maxFuel: 54321 },
     })
     expect(
-      await execute("edit_view", { old_string: '"old"', new_string: "{1}" })
+      await execute("edit_view", {
+        edits: [{ old_string: '"old"', new_string: "{1}" }],
+      })
     ).toMatchObject({ error: { code: "INVALID_PROP" } })
   })
 
@@ -675,7 +820,9 @@ export const View = (data: { n: number }, state: { n: number }) => <Label>{state
       },
     })
     expect(
-      await execute("edit_view", { old_string: "Hello", new_string: "Hi" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Hello", new_string: "Hi" }],
+      })
     ).toEqual({
       ok: false,
       error: { code: thrown.code, message: thrown.message, line: 2, column: 3 },
@@ -693,8 +840,12 @@ export const View = (data: { n: number }, state: { n: number }) => <Label>{state
       },
     })
     const result = await execute("edit_view", {
-      old_string: "Hello",
-      new_string: "Hi",
+      edits: [
+        {
+          old_string: "Hello",
+          new_string: "Hi",
+        },
+      ],
     })
     expect(result).toMatchObject({
       error: {
@@ -708,7 +859,7 @@ export const View = (data: { n: number }, state: { n: number }) => <Label>{state
   it("uses compare-and-swap for overlapping edits", async () => {
     const { execute } = setup()
     const edit = (new_string: string) =>
-      execute("edit_view", { old_string: "Hello", new_string })
+      execute("edit_view", { edits: [{ old_string: "Hello", new_string }] })
     expect(await Promise.all([edit("First"), edit("Second")])).toMatchObject([
       { ok: true },
       { error: { code: "STALE_VIEW" } },

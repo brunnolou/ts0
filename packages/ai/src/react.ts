@@ -5,6 +5,7 @@ import type { ToolSet } from "ai"
 import { auditViewLayout, viewportList, viewportNames } from "./layout-audit.js"
 import {
   applyElementEdit,
+  applySourceEdits,
   commitFailure,
   componentList,
   computeStyles,
@@ -14,7 +15,6 @@ import {
   readFiles,
   readSnapshot,
   rejectedWrite,
-  replaceSourceSpan,
   sourceLines,
   toolFailure,
 } from "./source-tools.js"
@@ -268,12 +268,10 @@ function createTs0ViewTools({
               ? { source: next, modules }
               : { source, modules: { ...modules, [module]: next } }
           }
-          if ("old_string" in edit) {
-            const match = replaceSourceSpan(
+          if ("edits" in edit) {
+            const match = applySourceEdits(
               text,
-              edit.old_string,
-              edit.new_string,
-              edit.replace_all,
+              edit.edits,
               limits?.maxSourceLength
             )
             if (!match.ok) {
@@ -355,7 +353,7 @@ function createTs0ViewTools({
     })
   )
   const instructions = [
-    `Edit a ts0 view with ${names.get("edit_element")} for one JSX element or ${names.get("edit_view")} for exact source spans. Use a selection's line, column, module, and expected_tag.`,
+    `Edit a ts0 view with ${names.get("edit_element")} for one JSX element or ${names.get("edit_view")} for exact source spans; put every span of one change, such as a new component and its first use, in one ${names.get("edit_view")} call's edits. Use a selection's line, column, module, and expected_tag.`,
     `Read the outline with ${names.get("read_view")}({}). Prefer declaration or line slices. Read with full: true before using ${names.get("write_view")}.`,
     `Call ${names.get("list_components")} for the catalog. Its guest import module is ${JSON.stringify(catalog.module)}.`,
     hasPreview &&
@@ -377,6 +375,7 @@ export type {
 }
 export {
   applyElementEdit,
+  applySourceEdits,
   canSetElementText,
   declarationAtLine,
   editErrorMessage,
@@ -386,10 +385,14 @@ export {
   parseElementEdit,
   readSourceSlice,
   rejectedWrite,
-  replaceSourceSpan,
   sourceLines,
 } from "./source-tools.js"
-export type { EditError, ElementEdit, FileEdit } from "./source-tools.js"
+export type {
+  EditError,
+  ElementEdit,
+  FileEdit,
+  SourceEdit,
+} from "./source-tools.js"
 export { formatSelectionContext } from "./selection-context.js"
 export type { SelectionOptions } from "./selection-context.js"
 export { viewToolSchemas }

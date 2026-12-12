@@ -87,7 +87,7 @@ function setup({
 
 const multiStep = `
   const a = await editElement({ line: 3, expected_tag: "Text", action: "set_prop", prop: "title", value: "x" })
-  const b = await editView({ old_string: "Three", new_string: "Third" })
+  const b = await editView({ edits: [{ old_string: "Three", new_string: "Third" }] })
   const d = await diagnostics()
   const c = await commit()
   return { a: a.ok, b: b.ok, errors: d.errors.length, committed: c.ok }
@@ -123,13 +123,36 @@ export const run = async () => {${multiStep}}`,
     }
   )
 
+  it("applies an editView list to the draft only when every edit applies", async () => {
+    const { run, read } = setup()
+    expect(
+      await run(`import { editView, read, commit } from "ts0:view"
+export async function run() {
+  const bad = await editView({ edits: [{ old_string: "One", new_string: "Uno" }, { old_string: "Missing", new_string: "x" }] })
+  const kept = await read({ offset: 3, limit: 1 })
+  const good = await editView({ edits: [{ old_string: "One", new_string: "Uno" }, { old_string: ">Uno", new_string: ">Uno!" }] })
+  const c = await commit()
+  return { bad: bad.error.message, kept: kept.content, good: good.ok, committed: c.ok }
+}`)
+    ).toMatchObject({
+      ok: true,
+      value: {
+        bad: expect.stringMatching(/^edits\[1\]: old_string was not found/),
+        kept: '3|     <Text title="a">One</Text>',
+        good: true,
+        committed: true,
+      },
+    })
+    expect(read().source).toContain("Uno!</Text>")
+  })
+
   it("reports invalid drafts, restores checkpoints, and never commits without commit()", async () => {
     const { run, commit, read } = setup()
     const result = await run(`
 import { checkpoint, editView, diagnostics, restore, read } from "ts0:view"
 export async function run() {
   const cp = await checkpoint("before")
-  const bad = await editView({ old_string: "<Text title=\\"a\\">", new_string: "<Text title={1}>" })
+  const bad = await editView({ edits: [{ old_string: "<Text title=\\"a\\">", new_string: "<Text title={1}>" }] })
   const broken = await diagnostics()
   const back = await restore(cp)
   const fixed = await diagnostics()
@@ -162,7 +185,7 @@ export async function run() {
       await run(`
 import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "Card", new_string: "Unknown", replace_all: true })
+  const e = await editView({ edits: [{ old_string: "Card", new_string: "Unknown", replace_all: true }] })
   const c = await commit()
   return c
 }`)
@@ -216,7 +239,7 @@ import { listElements, editView, editElement, writeModule } from "ts0:view"
 export async function run() {
   const listed = await listElements({})
   const card = listed.elements[0]
-  const e = await editView({ old_string: "Two", new_string: "Deux" })
+  const e = await editView({ edits: [{ old_string: "Two", new_string: "Deux" }] })
   const stale = await editElement({ elementId: card.elementId, action: "rename", tag: "Label" })
   const unknown = await editElement({ elementId: "el_404", action: "remove" })
   const relisted = await listElements({ tag: "Card" })
@@ -291,8 +314,7 @@ export async function run() {
 }`)
     ).toMatchObject({
       ok: true,
-      value:
-        "Expected { old_string, new_string, replace_all?, module? }; unknown keys oldString, newString.",
+      value: "Expected { edits, module? }; unknown keys oldString, newString.",
     })
     expect(
       await run(`export async function run() { return 1 }`, { args: [1] })
@@ -443,7 +465,7 @@ export async function run() { const m = await mount({}); const c = await commit(
       expect(
         await run(`import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
   return c.ok
 }`)
@@ -472,7 +494,7 @@ export async function run() {
       await run(`import { editView, diagnostics, commit } from "ts0:view"
 export async function run() {
   const before = await diagnostics()
-  const e = await editView({ old_string: "One", new_string: "Bad" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Bad" }] })
   const after = await diagnostics()
   const c = await commit()
   return [before.errors.length, after.errors, c]
@@ -492,7 +514,7 @@ export async function run() {
     const script = `
 import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
   return c
 }`
@@ -620,7 +642,7 @@ export async function run() {
 import { editElement, editView, listElements, read } from "ts0:view"
 export async function run() {
   const a = await editElement({ action: "remove" })
-  const b = await editView({ old_string: "missing", new_string: "x" })
+  const b = await editView({ edits: [{ old_string: "missing", new_string: "x" }] })
   const c = await listElements({ module: "lib:none" })
   const d = await read({ offset: 1, full: true })
   const e = await editElement({ line: 3, expected_tag: "Text", action: "set_prop", prop: "title", value: "a" })
@@ -679,7 +701,7 @@ export async function run() {
         "script_story",
         {
           source:
-            'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ old_string: "One", new_string: "1" }); const c = await commit(); return c.ok }',
+            'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ edits: [{ old_string: "One", new_string: "1" }] }); const c = await commit(); return c.ok }',
         },
         document
       )
@@ -896,9 +918,9 @@ export async function run() {
 import { editView } from "ts0:view"
 import { mount, auditLayout, capture, interact } from "ts0:preview"
 export async function run() {
-  const e = await editView({ old_string: "<Card>", new_string: "<Nope>" })
+  const e = await editView({ edits: [{ old_string: "<Card>", new_string: "<Nope>" }] })
   const bad = await mount({})
-  const f = await editView({ old_string: "<Nope>", new_string: "<Card>" })
+  const f = await editView({ edits: [{ old_string: "<Nope>", new_string: "<Card>" }] })
   const m = await mount({})
   const a = await auditLayout({})
   const c = await capture({})
@@ -923,7 +945,7 @@ describe("terminal commit", () => {
   const staged = `import { editView, commit } from "ts0:view"
 import { mount } from "ts0:preview"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()`
 
   it.each([
@@ -970,11 +992,11 @@ export async function run() {
     expect(
       await run(`import { editView, commit } from "ts0:view"
 export async function run() {
-  const a = await editView({ old_string: "One", new_string: "Uno" })
+  const a = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const first = await commit()
-  const b = await editView({ old_string: "Two", new_string: "Dos" })
+  const b = await editView({ edits: [{ old_string: "Two", new_string: "Dos" }] })
   const second = await commit()
-  const c = await editView({ old_string: "Three", new_string: "Tres" })
+  const c = await editView({ edits: [{ old_string: "Three", new_string: "Tres" }] })
   return [first.ok, second.ok]
 }`)
     ).toMatchObject({ ok: true, committed: true, value: [true, true] })
@@ -993,11 +1015,11 @@ describe("run limits and caching", () => {
     expect(
       await run(`import { editView, editElement, writeModule, read } from "ts0:view"
 export async function run() {
-  const big = await editView({ old_string: "One", new_string: "${"x".repeat(40)}" })
+  const big = await editView({ edits: [{ old_string: "One", new_string: "${"x".repeat(40)}" }] })
   const element = await editElement({ line: 3, expected_tag: "Text", action: "set_text", text: "${"y".repeat(40)}" })
   const mod = await writeModule({ module: "lib:copy", source: "${"z".repeat(80)}" })
   const after = await read({ offset: 3, limit: 1 })
-  const small = await editView({ old_string: "One", new_string: "Uno" })
+  const small = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   return [big.error.code, element.error.code, mod.error.code, after.content, small.ok]
 }`)
     ).toMatchObject({
@@ -1025,9 +1047,9 @@ export async function run() {
   const a = await diagnostics()
   const r = await read()
   const c = await commit()
-  const e1 = await editView({ old_string: "One", new_string: "Uno" })
+  const e1 = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const b = await diagnostics()
-  const e2 = await editView({ old_string: "Two", new_string: "Dos" })
+  const e2 = await editView({ edits: [{ old_string: "Two", new_string: "Dos" }] })
   const over = await diagnostics()
   const blocked = await commit()
   return [a.errors.length, r.budget.fuelUsed > 0, c.ok, b.errors.length, over.error.code, blocked.error.code]
@@ -1092,9 +1114,9 @@ export async function run() {
   const q = await query("p")
   const m = await mount({ viewport: { width: 640, height: 480 } })
   const a = await auditLayout({})
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const b = await auditLayout({})
-  const bad = await editView({ old_string: "<Card>", new_string: "<Nope>" })
+  const bad = await editView({ edits: [{ old_string: "<Card>", new_string: "<Nope>" }] })
   const c = await query("p")
   return [q.ok, a.ok, b.ok, c.ok]
 }`)
@@ -1124,7 +1146,7 @@ export async function run() {
       await run(`import { editView, diagnostics, commit } from "ts0:view"
 import { mount } from "ts0:preview"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const d = await diagnostics()
   const m = await mount({})
   const c = await commit()
@@ -1458,7 +1480,7 @@ describe("viewScriptToModelOutput", () => {
 describe("run deadlines and cancellation", () => {
   const staged = `import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
   return c.ok
 }`
@@ -1487,7 +1509,7 @@ export async function run() {
     expect(
       await run(`import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
   const xs = ${xs}
   let n = 0
@@ -1518,7 +1540,7 @@ export async function run() {
       catalog,
       document: { read, commit },
     })
-    const edit = { old_string: "One", new_string: "Uno" }
+    const edit = { edits: [{ old_string: "One", new_string: "Uno" }] }
     const controller = new AbortController()
     controller.abort()
     expect(
@@ -1610,9 +1632,9 @@ export async function run() {
     expect(
       await run(`import { editView } from "ts0:view"
 export async function run() {
-  const all = await editView({ old_string: "Text", new_string: "Text    ", replace_all: true })
-  const one = await editView({ old_string: "One", new_string: "One   " })
-  const wide = await editView({ old_string: "Two", new_string: "Two${"é".repeat(10)}" })
+  const all = await editView({ edits: [{ old_string: "Text", new_string: "Text    ", replace_all: true }] })
+  const one = await editView({ edits: [{ old_string: "One", new_string: "One   " }] })
+  const wide = await editView({ edits: [{ old_string: "Two", new_string: "Two${"é".repeat(10)}" }] })
   return [all.error.code, one.ok, wide.error.code]
 }`)
     ).toMatchObject({
@@ -1628,7 +1650,7 @@ export async function run() {
       await run(
         `import { editView } from "ts0:view"
 export async function run(snippets) {
-  const r = await editView({ old_string: "One", new_string: snippets.big })
+  const r = await editView({ edits: [{ old_string: "One", new_string: snippets.big }] })
   return r.error.code
 }`,
         { snippets: { big: "x".repeat(1000) } }
@@ -1825,7 +1847,7 @@ describe("createTs0ViewAuthoringTools", () => {
     expect(instructions).toContain("Use write_view to generate a whole view")
     expect(instructions).toContain("edit_story_element")
     expect(instructions).toContain(
-      "Use script_story when a change adds a declaration and uses it"
+      "one edit_view call saves all its edits together, such as a new component and its first use. Use script_story only when the edits need logic, such as a loop or a condition over the source, or a check in the live preview before they are saved."
     )
     expect(instructions).toContain(
       "Every saved write, direct or scripted, returns its layout audit, so a layout change needs no script."
@@ -1857,7 +1879,7 @@ describe("createTs0ViewAuthoringTools", () => {
     expect(
       await execute("script_story", {
         source:
-          'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ old_string: "Two", new_string: "Dos" }); const c = await commit(); return c.ok }',
+          'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ edits: [{ old_string: "Two", new_string: "Dos" }] }); const c = await commit(); return c.ok }',
       })
     ).toMatchObject({ ok: true, committed: true })
     expect(snapshot).toMatchObject({ revision: 3 })
@@ -1888,7 +1910,9 @@ describe("createTs0ViewAuthoringTools", () => {
       compileView,
     })
     expect(
-      await execute("edit_view", { old_string: "One", new_string: "Forbidden" })
+      await execute("edit_view", {
+        edits: [{ old_string: "One", new_string: "Forbidden" }],
+      })
     ).toMatchObject({ ok: false })
     expect(
       await execute("edit_element", {
@@ -1901,7 +1925,7 @@ describe("createTs0ViewAuthoringTools", () => {
     expect(
       await execute("run_view_script", {
         source:
-          'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ old_string: "One", new_string: "Forbidden" }); const c = await commit(); return c.ok }',
+          'import { editView, commit } from "ts0:view"; export async function run() { const e = await editView({ edits: [{ old_string: "One", new_string: "Forbidden" }] }); const c = await commit(); return c.ok }',
       })
     ).toMatchObject({ ok: true, value: false, committed: false })
     expect(commit).not.toHaveBeenCalled()
@@ -1984,7 +2008,7 @@ describe("createTs0ViewAuthoringTools", () => {
     expect(
       await hybrid.execute(
         "edit_view",
-        { old_string: "One", new_string: "Uno" },
+        { edits: [{ old_string: "One", new_string: "Uno" }] },
         coopDoc,
         undefined,
         commitAbort.signal
@@ -2004,7 +2028,7 @@ describe("createTs0ViewAuthoringTools", () => {
         "run_view_script",
         {
           source:
-            'import { editView, commit } from "ts0:view"; export async function run() { await editView({ old_string: "One", new_string: "Uno" }); await commit(); return 1 }',
+            'import { editView, commit } from "ts0:view"; export async function run() { await editView({ edits: [{ old_string: "One", new_string: "Uno" }] }); await commit(); return 1 }',
         },
         coopScriptDoc,
         undefined,
@@ -2183,7 +2207,7 @@ export async function run() {
 import { mount } from "ts0:preview"
 export async function run() {
   const m = await mount({})
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
   return c.ok
 }`)
@@ -2312,7 +2336,9 @@ describe("saved write layout audits", () => {
     expect(session.dispose).toHaveBeenCalledOnce()
     // A failed write is not audited.
     expect(
-      await execute("edit_view", { old_string: "Missing", new_string: "x" })
+      await execute("edit_view", {
+        edits: [{ old_string: "Missing", new_string: "x" }],
+      })
     ).toMatchObject({ ok: false })
     expect(preview.createSession).toHaveBeenCalledOnce()
   })
@@ -2324,8 +2350,12 @@ describe("saved write layout audits", () => {
     })
     expect(instructions).not.toContain("returns layout")
     const result = await execute("edit_view", {
-      old_string: "One",
-      new_string: "Uno",
+      edits: [
+        {
+          old_string: "One",
+          new_string: "Uno",
+        },
+      ],
     })
     expect(result).toMatchObject({ ok: true })
     expect(result).not.toHaveProperty("layout")
@@ -2356,7 +2386,9 @@ describe("saved write layout audits", () => {
       viewports: [phone, desktop],
     })
     expect(
-      await execute("edit_view", { old_string: "One", new_string: "Uno" })
+      await execute("edit_view", {
+        edits: [{ old_string: "One", new_string: "Uno" }],
+      })
     ).toMatchObject({
       ok: true,
       layout: [
@@ -2381,7 +2413,9 @@ describe("saved write layout audits", () => {
       },
     })
     expect(
-      await broken.execute("edit_view", { old_string: "Two", new_string: "2" })
+      await broken.execute("edit_view", {
+        edits: [{ old_string: "Two", new_string: "2" }],
+      })
     ).toMatchObject({
       ok: true,
       layout: [
@@ -2399,9 +2433,9 @@ describe("saved write layout audits", () => {
     const { run } = setup({ preview, viewports: [phone, desktop] })
     const committed = await run(`import { editView, commit } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "One", new_string: "Uno" })
+  const e = await editView({ edits: [{ old_string: "One", new_string: "Uno" }] })
   const c = await commit()
-  const later = await editView({ old_string: "Two", new_string: "Dos" })
+  const later = await editView({ edits: [{ old_string: "Two", new_string: "Dos" }] })
   return c.ok
 }`)
     expect(committed).toMatchObject({
@@ -2418,7 +2452,7 @@ export async function run() {
     expect(rendered(view)).not.toContain("Dos")
     const draft = await run(`import { editView } from "ts0:view"
 export async function run() {
-  const e = await editView({ old_string: "Three", new_string: "Tres" })
+  const e = await editView({ edits: [{ old_string: "Three", new_string: "Tres" }] })
   return e.ok
 }`)
     expect(draft).toMatchObject({ ok: true, committed: false })

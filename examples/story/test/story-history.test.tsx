@@ -105,8 +105,12 @@ describe("state across accepted edits", () => {
     const before = story.read().state
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "When the city can’t cool down",
-        new_string: "A report after dusk",
+        edits: [
+          {
+            old_string: "When the city can’t cool down",
+            new_string: "A report after dusk",
+          },
+        ],
       })
     ).toEqual({
       ok: true,
@@ -289,8 +293,12 @@ describe("revision history", () => {
     const story = await createStory()
     executeTool(story, "read_story", {})
     await executeTool(story, "edit_story", {
-      old_string: "When the city can’t cool down",
-      new_string: "A report after dusk",
+      edits: [
+        {
+          old_string: "When the city can’t cool down",
+          new_string: "A report after dusk",
+        },
+      ],
     })
     await story.undo()
     const stale = {
@@ -299,8 +307,12 @@ describe("revision history", () => {
     }
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "Data desk",
-        new_string: "News desk",
+        edits: [
+          {
+            old_string: "Data desk",
+            new_string: "News desk",
+          },
+        ],
       })
     ).toMatchObject(stale)
     expect(
@@ -312,8 +324,12 @@ describe("revision history", () => {
     executeTool(story, "read_story", {})
     expect(
       await executeTool(story, "edit_story", {
-        old_string: "Data desk",
-        new_string: "News desk",
+        edits: [
+          {
+            old_string: "Data desk",
+            new_string: "News desk",
+          },
+        ],
       })
     ).toMatchObject({ ok: true })
     await story.reset()

@@ -68,8 +68,7 @@ const canalFigure = {
 }
 const caption = seedPosition("<figcaption ")
 const yearEdit = {
-  old_string: 'year: "2024",',
-  new_string: 'year: "2022",',
+  edits: [{ old_string: 'year: "2024",', new_string: 'year: "2022",' }],
 }
 
 describe("Story Studio author eval", () => {

@@ -426,9 +426,13 @@ describe("guest utilities", () => {
     )
     const accepted = story.read()
     const result = await executeTool(story, "edit_story", {
-      old_string: 'className="p-4"',
-      new_string:
-        'className="studio-header p-[env(safe-area-inset-top)] [&_*]:hidden studio-header fake-one fake-two fake-three fake-four"',
+      edits: [
+        {
+          old_string: 'className="p-4"',
+          new_string:
+            'className="studio-header p-[env(safe-area-inset-top)] [&_*]:hidden studio-header fake-one fake-two fake-three fake-four"',
+        },
+      ],
     })
     expect(result).toMatchObject({
       ok: false,

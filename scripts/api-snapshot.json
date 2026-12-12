@@ -404,6 +404,14 @@
       "};",
       "JsxElementSpan = @ts0/core.JsxElementSpan"
     ],
+    "SourceEdit": [
+      "type",
+      "type SourceEdit = {",
+      "    readonly old_string: string;",
+      "    readonly new_string: string;",
+      "    readonly replace_all?: boolean | undefined;",
+      "};"
+    ],
     "Ts0ViewToolsOptions": [
       "type",
       "type Ts0ViewToolsOptions = {",
@@ -479,6 +487,19 @@
       "    code: string;",
       "    message: string;",
       "};"
+    ],
+    "applySourceEdits": [
+      "value",
+      "declare function applySourceEdits(source: string, edits: readonly SourceEdit[], maxSourceLength?: number): SpanReplacement;",
+      "type SourceDiagnostic = {",
+      "    ok: false;",
+      "    code: string;",
+      "    message: string;",
+      "};",
+      "type SpanReplacement = {",
+      "    ok: true;",
+      "    source: string;",
+      "} | SourceDiagnostic;"
     ],
     "canSetElementText": [
       "value",
@@ -666,19 +687,6 @@
       "    retry: string;",
       "};"
     ],
-    "replaceSourceSpan": [
-      "value",
-      "declare function replaceSourceSpan(source: string, oldString: string, newString: string, replaceAll?: boolean, maxSourceLength?: number): SpanReplacement;",
-      "type SourceDiagnostic = {",
-      "    ok: false;",
-      "    code: string;",
-      "    message: string;",
-      "};",
-      "type SpanReplacement = {",
-      "    ok: true;",
-      "    source: string;",
-      "} | SourceDiagnostic;"
-    ],
     "sourceLines": [
       "value",
       "declare function sourceLines(source: string): string[];"
@@ -705,9 +713,11 @@
       "    edit_view: {",
       "        description: string;",
       "        inputSchema: z.ZodObject<{",
-      "            old_string: z.ZodString;",
-      "            new_string: z.ZodString;",
-      "            replace_all: z.ZodOptional<z.ZodBoolean>;",
+      "            edits: z.ZodArray<z.ZodObject<{",
+      "                old_string: z.ZodString;",
+      "                new_string: z.ZodString;",
+      "                replace_all: z.ZodOptional<z.ZodBoolean>;",
+      "            }, z.core.$strict>>;",
       "            module: z.ZodOptional<z.ZodString>;",
       "        }, z.core.$strict>;",
       "    };",
