@@ -352,7 +352,7 @@ const vercelRun: ComparisonPage = {
     {
       question: "What happens when AI-generated code runs too long?",
       answer:
-        "Run enforces guest execution and wall-clock deadlines. ts0 rejects while loops at compile time and meters work in supported loops against its fuel budget.",
+        "Run enforces guest execution and wall-clock deadlines. ts0 meters work against its fuel budget. The infinite while loop stopped at the limit in both runtimes.",
     },
     {
       question: "Will existing JavaScript tools run unchanged in ts0?",

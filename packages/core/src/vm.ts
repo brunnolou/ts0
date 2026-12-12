@@ -16,9 +16,9 @@ import type {
 } from "./ast.js"
 import type { Budget } from "./budget.js"
 import {
+  assertBuiltin,
   callBuiltin,
   callMethod,
-  hasBuiltin,
   hasMethod,
   methodHint,
   type InvokeFn,
@@ -47,7 +47,6 @@ import {
   vmToNumber,
   vmToPrimitive,
   vmToPropertyKey,
-  vmTruthy,
   vmTypeof,
   type SlotCell,
   type VMClosure,
@@ -299,14 +298,7 @@ function callClosure(
         offset
       )
     }
-    if (!hasBuiltin(builtinName)) {
-      return fail(
-        ctx,
-        "DISALLOWED_CALL",
-        `"${escapeErrorIdent(builtinName)}" is not an allowed builtin.`,
-        offset
-      )
-    }
+    assertBuiltin(builtinName, ctx.source, offset)
     return callBuiltin(
       builtinName,
       args,
@@ -567,7 +559,7 @@ function execStmt(ctx: Ctx, stmt: BoundStmt, frame: Frame): Signal {
       )
       return NORMAL
     case "if":
-      if (vmTruthy(evalExpr(ctx, stmt.test, frame))) {
+      if (evalExpr(ctx, stmt.test, frame)) {
         return execStmts(ctx, stmt.then, frame)
       }
       if (stmt.else !== undefined) {
@@ -642,7 +634,7 @@ type LoopStmt = Extract<BoundStmt, { kind: "loop" }>
 /** Charges an iteration and evaluates the loop test. */
 function loopTest(ctx: Ctx, stmt: LoopStmt, frame: Frame): boolean {
   ctx.budget.chargeFuel(1, ctx.source, stmt.offset)
-  return stmt.test === undefined || vmTruthy(evalExpr(ctx, stmt.test, frame))
+  return stmt.test === undefined || Boolean(evalExpr(ctx, stmt.test, frame))
 }
 
 // CreatePerIterationEnvironment: a header `let` gets a fresh cell only when a
@@ -753,6 +745,56 @@ function withEvalArgs<T>(
   }
 }
 
+function evalDirectCall(
+  ctx: Ctx,
+  expr: Extract<BoundExpr, { kind: "callFn" | "callBuiltin" | "callImport" }>,
+  frame: Frame
+): VMValue {
+  const { budget, source } = ctx
+  const { offset } = expr
+  if (expr.kind === "callBuiltin") {
+    if (!ctx.allowCalls) {
+      return fail(
+        ctx,
+        "DISALLOWED_CALL",
+        "Module constants cannot call functions.",
+        offset
+      )
+    }
+    assertBuiltin(expr.name, source, offset)
+  }
+  return withEvalArgs(ctx, expr.args, frame, offset, (args) => {
+    switch (expr.kind) {
+      case "callFn":
+        return ctx.callFn(expr.fnId, args, [], offset)
+      case "callBuiltin":
+        return callBuiltin(expr.name, args, budget, ctx.invoke, source, offset)
+      case "callImport":
+        budget.chargeFuel(1, source, offset)
+        return ctx.hostCall(expr.importIndex, args, budget, offset, source)
+    }
+  })
+}
+
+function evalClosureCall(
+  ctx: Ctx,
+  callee: VMValue,
+  call: { readonly args: readonly BoundExpr[]; readonly offset: number },
+  frame: Frame
+): VMValue {
+  if (!isVMClosure(callee)) {
+    return fail(
+      ctx,
+      "TYPE_ERROR",
+      `${describe(callee)} is not a function.`,
+      call.offset
+    )
+  }
+  return withEvalArgs(ctx, call.args, frame, call.offset, (args) =>
+    callClosure(ctx, callee, args, call.offset)
+  )
+}
+
 function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
   const { budget, source } = ctx
   budget.chargeFuel(1, source, expr.offset)
@@ -762,16 +804,11 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
     case "slot": {
       const loc = expr.loc
       switch (loc.kind) {
-        case "local": {
-          const cell = frame.slots[loc.slot]
-          if (cell === undefined || !cell.initialized) {
-            return uninitializedBinding(ctx, expr.offset)
-          }
-          return cell.value
-        }
+        case "local":
         case "capture": {
-          const cell = frame.captures[loc.slot]
-          if (cell === undefined || !cell.initialized) {
+          const cells = loc.kind === "local" ? frame.slots : frame.captures
+          const cell = cells[loc.slot]
+          if (!cell?.initialized) {
             return uninitializedBinding(ctx, expr.offset)
           }
           return cell.value
@@ -784,14 +821,7 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
       return fail(ctx, "INTERNAL_ERROR", "Unknown slot kind.", 0)
     }
     case "builtin":
-      if (!hasBuiltin(expr.name)) {
-        return fail(
-          ctx,
-          "DISALLOWED_CALL",
-          `"${escapeErrorIdent(expr.name)}" is not an allowed builtin.`,
-          expr.offset
-        )
-      }
+      assertBuiltin(expr.name, source, expr.offset)
       budget.chargeMemory(1, source, expr.offset)
       return builtinClosure(expr.name)
     case "array":
@@ -814,7 +844,7 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
       const v = evalExpr(ctx, expr.arg, frame)
       switch (expr.op) {
         case "!":
-          return !vmTruthy(v)
+          return !v
         case "-":
           return -num(ctx, v, expr.offset, expr.op)
         case "+":
@@ -836,18 +866,16 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
       const left = evalExpr(ctx, expr.left, frame)
       switch (expr.op) {
         case "&&":
-          return vmTruthy(left) ? evalExpr(ctx, expr.right, frame) : left
+          return left && evalExpr(ctx, expr.right, frame)
         case "||":
-          return vmTruthy(left) ? left : evalExpr(ctx, expr.right, frame)
+          return left || evalExpr(ctx, expr.right, frame)
         case "??":
-          return left === null || left === undefined
-            ? evalExpr(ctx, expr.right, frame)
-            : left
+          return left ?? evalExpr(ctx, expr.right, frame)
       }
       return fail(ctx, "INTERNAL_ERROR", "Unknown logical operator.", 0)
     }
     case "cond":
-      return vmTruthy(evalExpr(ctx, expr.test, frame))
+      return evalExpr(ctx, expr.test, frame)
         ? evalExpr(ctx, expr.then, frame)
         : evalExpr(ctx, expr.else, frame)
     case "template":
@@ -873,49 +901,16 @@ function evalExpr(ctx: Ctx, expr: BoundExpr, frame: Frame): VMValue {
       return makeClosure(expr.fnId, captures)
     }
     case "callImport":
-      return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) => {
-        budget.chargeFuel(1, source, expr.offset)
-        return ctx.hostCall(expr.importIndex, args, budget, expr.offset, source)
-      })
-    case "callBuiltin": {
-      if (!ctx.allowCalls) {
-        return fail(
-          ctx,
-          "DISALLOWED_CALL",
-          "Module constants cannot call functions.",
-          expr.offset
-        )
-      }
-      if (!hasBuiltin(expr.name)) {
-        return fail(
-          ctx,
-          "DISALLOWED_CALL",
-          `"${escapeErrorIdent(expr.name)}" is not an allowed builtin.`,
-          expr.offset
-        )
-      }
-      return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) =>
-        callBuiltin(expr.name, args, budget, ctx.invoke, source, expr.offset)
-      )
-    }
+    case "callBuiltin":
     case "callFn":
-      return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) =>
-        ctx.callFn(expr.fnId, args, [], expr.offset)
+      return evalDirectCall(ctx, expr, frame)
+    case "callExpr":
+      return evalClosureCall(
+        ctx,
+        evalExpr(ctx, expr.callee, frame),
+        expr,
+        frame
       )
-    case "callExpr": {
-      const callee = evalExpr(ctx, expr.callee, frame)
-      if (!isVMClosure(callee)) {
-        return fail(
-          ctx,
-          "TYPE_ERROR",
-          `${describe(callee)} is not a function.`,
-          expr.offset
-        )
-      }
-      return withEvalArgs(ctx, expr.args, frame, expr.offset, (args) =>
-        callClosure(ctx, callee, args, expr.offset)
-      )
-    }
     case "chain":
       return evalChain(ctx, expr, frame)
   }
@@ -954,12 +949,10 @@ function evalArray(
 ): VMValue {
   ctx.budget.chargeMemory(1, ctx.source, expr.offset)
   const out: VMValue[] = []
-  let reserved = 1
   for (const elem of expr.elems) {
     if (elem.kind === "elem") {
       const item = evalExpr(ctx, elem.value, frame)
       ctx.budget.chargeMemory(1, ctx.source, elem.offset)
-      reserved += 1
       out.push(item)
     } else {
       const arg = evalExpr(ctx, elem.arg, frame)
@@ -969,14 +962,13 @@ function evalArray(
       }
       if (items.length > 0) {
         ctx.budget.chargeMemory(items.length, ctx.source, elem.offset)
-        reserved += items.length
       }
       for (let i = 0; i < items.length; i++) {
         out.push(items[i]!)
       }
     }
   }
-  return makeArray(out, ctx.budget, ctx.source, expr.offset, reserved)
+  return makeArray(out, ctx.budget, ctx.source, expr.offset, out.length + 1)
 }
 
 function evalObject(
@@ -1025,8 +1017,8 @@ function evalObject(
   if (jsx?.type === undefined) {
     return finalizeRecord(builder, budget, source, offset, site)
   }
-  const child = builder.values.get("children")
-  builder.values.delete("children")
+  const child = builder.get("children")
+  builder.delete("children")
   const props = finalizeRecord(builder, budget, source, offset)
   const children = isVMArray(child)
     ? child
@@ -1056,7 +1048,7 @@ function evalTemplate(
   for (let i = 0; i < expr.exprs.length; i++) {
     const sub = expr.exprs[i]!
     const piece = String(
-      vmOperand(evalExpr(ctx, sub, frame), "A template", source, sub.offset)
+      vmOperand(evalExpr(ctx, sub, frame), "template", source, sub.offset)
     )
     const quasi = expr.quasis[i + 1] ?? ""
     if (piece.length > 0) {
@@ -1094,8 +1086,8 @@ function evalBinary(
     case "!=":
       return !vmLooseEquals(left, right, budget, source, offset)
     case "+": {
-      const l = vmOperand(left, "`+`", source, offset)
-      const r = vmOperand(right, "`+`", source, offset)
+      const l = vmOperand(left, op, source, offset)
+      const r = vmOperand(right, op, source, offset)
       if (typeof l === "string" || typeof r === "string") {
         const ls = typeof l === "string" ? l : String(l)
         const rs = typeof r === "string" ? r : String(r)
@@ -1138,7 +1130,7 @@ function evalBinary(
 
 function num(ctx: Ctx, v: VMValue, offset: number, op: string): number {
   return vmToNumber(
-    vmOperand(v, `\`${op}\``, ctx.source, offset),
+    vmOperand(v, op, ctx.source, offset),
     ctx.budget,
     ctx.source,
     offset
@@ -1310,18 +1302,7 @@ function evalChain(ctx: Ctx, expr: ChainExpr, frame: Frame): VMValue {
     }
     budget.chargeFuel(1, source, link.offset)
     if (link.kind === "call") {
-      if (!isVMClosure(cur)) {
-        return fail(
-          ctx,
-          "TYPE_ERROR",
-          `${describe(cur)} is not a function.`,
-          link.offset
-        )
-      }
-      const callee = cur
-      cur = withEvalArgs(ctx, link.args, frame, link.offset, (args) =>
-        callClosure(ctx, callee, args, link.offset)
-      )
+      cur = evalClosureCall(ctx, cur, link, frame)
       from = -1
       i += 1
       continue
@@ -1386,6 +1367,9 @@ function evalModuleConsts(
   const count = mod.constSlotCount
   if (!Number.isSafeInteger(count) || count < 0 || count > MAX_SLOTS) {
     throw makeError("INTERNAL_ERROR", "Invalid constant slot count.")
+  }
+  if (count === 0 && mod.consts.length === 0) {
+    return Object.freeze([])
   }
   const constSlots = allocSlots(count, budget, source, 0)
   const hostCall: HostCallFn = (_index, _args, _budget, offset) => {

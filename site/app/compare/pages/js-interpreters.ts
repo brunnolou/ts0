@@ -241,7 +241,7 @@ const jsInterpreters: ComparisonPage = {
   pick: {
     alternative: [
       {
-        text: "Pick Sval for trusted modern JavaScript that needs more language coverage. It led warm calls even with copied inputs and had a lower p95 for TSX compilation.",
+        text: "Pick Sval for trusted modern JavaScript that needs more language coverage. It led warm ranking calls even with copied inputs.",
         sources: [svalDocs, measured],
       },
       {
@@ -306,7 +306,7 @@ const jsInterpreters: ComparisonPage = {
     {
       question: "What does ts0 leave out of JavaScript?",
       answer:
-        "ts0 omits prototypes, classes, mutable objects, ambient globals and while loops. It accepts a TypeScript subset, including functions, records, array methods and TSX for a host catalog.",
+        "ts0 omits prototypes, classes, mutable objects and ambient globals. It accepts a TypeScript subset, including functions, records, array methods, while loops and TSX for a host catalog.",
     },
     {
       question: "Which JavaScript interpreter is fastest in the browser?",

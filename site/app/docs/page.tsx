@@ -8,9 +8,9 @@ import { ArrowRight } from "pixelarticons/react/ArrowRight.js"
 
 const metadata: Metadata = { title: "API guide" }
 const benchmarkResults = [
-  ["1,000", "1", "0.60", "0.82"],
-  ["10,000", "1", "7.31", "11.56"],
-  ["100,000", "10 × 10,000 lines", "74.51", "87.74"],
+  ["1,000", "1", "0.45", "0.65"],
+  ["10,000", "1", "4.84", "5.25"],
+  ["100,000", "10 × 10,000 lines", "48.95", "51.01"],
 ] as const
 const guides = [
   {
@@ -363,7 +363,7 @@ export default function Docs() {
                 </tbody>
               </table>
               <p className="my-4 max-w-[66ch] text-[15px] leading-relaxed text-muted">
-                December 9, 2026 on an Apple M4 Pro with macOS 27.2.1 and
+                December 12, 2026 on an Apple M4 Pro with macOS 27.2.1 and
                 Node.js 24.18.0. The table shows the median of three processes
                 for each percentile. Each process used 100 warmup iterations and
                 300 timed samples per workload. Run{" "}

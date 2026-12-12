@@ -175,18 +175,12 @@ function valueTreeSize(v: VMValue): number {
   if (typeof v === "string") {
     return 1 + v.length
   }
-  if (v instanceof VMArray || v instanceof VMRecord || v instanceof VMClosure) {
-    return v.treeSize
-  }
-  return 1
+  return typeof v === "object" && v !== null ? v.treeSize : 1
 }
 
 /** Nesting depth: scalars are 0, containers are 1 + deepest child. */
 function valueDepth(v: VMValue): number {
-  if (v instanceof VMArray || v instanceof VMRecord || v instanceof VMClosure) {
-    return v.depth
-  }
-  return 0
+  return typeof v === "object" && v !== null ? v.depth : 0
 }
 
 function describe(v: VMValue): string {
@@ -241,9 +235,9 @@ function checkBounds(
   }
 }
 
-/** Builds an immutable array, enforcing depth, tree size and memory. */
+/** Takes ownership of a fresh VM buffer and freezes it after checking its bounds. */
 function makeArray(
-  elements: readonly VMValue[],
+  elements: VMValue[],
   budget: Budget,
   source?: DiagnosticSource,
   offset?: number,
@@ -263,13 +257,10 @@ function makeArray(
   if (cost > precharged) {
     budget.chargeMemory(cost - precharged, source, offset)
   }
-  return new VMArray(SEAL, Object.freeze(elements.slice()), treeSize, depth + 1)
+  return new VMArray(SEAL, Object.freeze(elements), treeSize, depth + 1)
 }
 
-type RecordBuilder = {
-  readonly values: Map<string, VMValue>
-  keyCost: number
-}
+type RecordBuilder = Map<string, VMValue>
 
 function createRecordBuilder(
   budget: Budget,
@@ -277,7 +268,7 @@ function createRecordBuilder(
   offset?: number
 ): RecordBuilder {
   budget.chargeMemory(1, source, offset)
-  return { values: new Map(), keyCost: 1 }
+  return new Map()
 }
 
 function addRecordEntry(
@@ -305,45 +296,45 @@ function addRecordEntry(
     )
   }
   chargeStringScan(key.length, budget, source, offset)
-  if (!builder.values.has(key)) {
-    const cost = 1 + key.length
-    budget.chargeMemory(cost, source, offset)
-    builder.keyCost += cost
+  if (!builder.has(key)) {
+    budget.chargeMemory(1 + key.length, source, offset)
   }
-  builder.values.set(key, value)
+  builder.set(key, value)
 }
 
 function finalizeRecord(
-  builder: RecordBuilder,
+  values: RecordBuilder,
   budget: Budget,
   source?: DiagnosticSource,
   offset?: number,
   jsxSite?: JsxSite
 ): VMRecord {
-  const { values } = builder
-  const indexKeys: string[] = []
+  let indexKeys: string[] | undefined
   const namedKeys: string[] = []
-  for (const key of values.keys()) {
+  let depth = 0
+  let treeSize = 1
+  for (const [key, value] of values) {
     if (isArrayIndexKey(key)) {
+      indexKeys ??= []
       indexKeys.push(key)
     } else {
       namedKeys.push(key)
     }
-  }
-  indexKeys.sort((a, b) => Number(a) - Number(b))
-  const keys = Object.freeze([...indexKeys, ...namedKeys])
-  let depth = 0
-  let treeSize = 1
-  for (const key of keys) {
-    const value = values.get(key)
-    const d = valueDepth(value)
-    if (d > depth) {
-      depth = d
-    }
+    depth = Math.max(depth, valueDepth(value))
     treeSize += 1 + key.length + valueTreeSize(value)
   }
   checkBounds(depth + 1, treeSize, budget, source, offset)
-  return new VMRecord(SEAL, keys, values, treeSize, depth + 1, jsxSite)
+  const keys = indexKeys
+    ? indexKeys.sort((a, b) => Number(a) - Number(b)).concat(namedKeys)
+    : namedKeys
+  return new VMRecord(
+    SEAL,
+    Object.freeze(keys),
+    values,
+    treeSize,
+    depth + 1,
+    jsxSite
+  )
 }
 
 /** Builds an immutable record; later duplicate keys overwrite earlier values. */
@@ -360,9 +351,9 @@ function makeRecord(
   return finalizeRecord(builder, budget, source, offset)
 }
 
-/** Creates a closure value; captures are copied and frozen. */
-function makeClosure(fnId: number, captures: readonly SlotCell[]): VMClosure {
-  return new VMClosure(SEAL, fnId, Object.freeze(captures.slice()))
+/** Takes ownership of the capture list. The captured cells stay mutable. */
+function makeClosure(fnId: number, captures: SlotCell[]): VMClosure {
+  return new VMClosure(SEAL, fnId, Object.freeze(captures))
 }
 
 /** Creates a first-class closure wrapper for an allowlisted builtin function. */
@@ -371,20 +362,7 @@ function makeBuiltinClosure(name: string): VMClosure {
 }
 
 function vmTypeof(v: VMValue): string {
-  if (v === null || v instanceof VMArray || v instanceof VMRecord) {
-    return "object"
-  }
-  if (v instanceof VMClosure) {
-    return "function"
-  }
-  return typeof v
-}
-
-function vmTruthy(v: VMValue): boolean {
-  if (v instanceof VMArray || v instanceof VMRecord || v instanceof VMClosure) {
-    return true
-  }
-  return Boolean(v)
+  return v instanceof VMClosure ? "function" : typeof v
 }
 
 /** Charges proportional fuel (1 per 16 chars) before linear string scans/hashes. */
@@ -410,20 +388,11 @@ function vmToNumber(
   if (typeof v === "number") {
     return v
   }
-  if (typeof v === "string") {
-    if (budget !== undefined && v.length > 0) {
+  if (typeof v !== "object" || v === null) {
+    if (typeof v === "string" && budget !== undefined && v.length > 0) {
       budget.chargeFuel(Math.ceil(v.length / 16), source, offset)
     }
     return Number(v)
-  }
-  if (typeof v === "boolean") {
-    return v ? 1 : 0
-  }
-  if (v === null) {
-    return 0
-  }
-  if (v === undefined) {
-    return Number.NaN
   }
   if (v instanceof VMArray) {
     if (v.length === 0) {
@@ -543,7 +512,7 @@ function vmToPrimitive(
   source?: DiagnosticSource,
   offset?: number
 ): VMScalar {
-  if (v instanceof VMArray || v instanceof VMRecord || v instanceof VMClosure) {
+  if (typeof v === "object" && v !== null) {
     return vmToString(v, budget, source, offset)
   }
   return v
@@ -556,13 +525,14 @@ function vmToPrimitive(
  */
 function vmOperand(
   v: VMValue,
-  label: string,
+  op: string,
   source?: DiagnosticSource,
   offset?: number
 ): VMScalar {
   if (typeof v !== "object" && v !== undefined) {
     return v
   }
+  const label = op === "template" ? "A template" : `\`${op}\``
   throw makeError(
     "TYPE_ERROR",
     `${label} got ${
@@ -795,26 +765,10 @@ function vmRecordKeys(rec: VMRecord): readonly string[] {
   return rec.keys
 }
 
-function vmRecordValues(rec: VMRecord): readonly VMValue[] {
-  return rec.keys.map((k) => rec.get(k))
-}
-
 function vmRecordEntries(
   rec: VMRecord
 ): readonly (readonly [string, VMValue])[] {
   return rec.keys.map((k) => [k, rec.get(k)] as const)
-}
-
-function requireEntriesMemory(
-  count: number,
-  maxOmitted: number,
-  budget: Budget,
-  source?: DiagnosticSource,
-  offset?: number
-): void {
-  if (count - maxOmitted > budget.memoryLeft) {
-    throw makeError("MEMORY_LIMIT", "Memory limit exceeded.", source, offset)
-  }
 }
 
 /** Visits own enumerable entries in JS key order without allocating tuples. */
@@ -823,61 +777,23 @@ function forEachOwnEntry(
   budget: Budget,
   visit: (key: string, value: VMValue) => void,
   source?: DiagnosticSource,
-  offset?: number
+  offset?: number,
+  checkSize?: (count: number) => void
 ): void {
   if (v instanceof VMRecord) {
     budget.chargeFuel(v.size, source, offset)
+    checkSize?.(v.size)
     for (const key of v.keys) {
       visit(key, v.get(key))
     }
-    return
-  }
-  if (v instanceof VMArray) {
+  } else if (v instanceof VMArray || typeof v === "string") {
     budget.chargeFuel(v.length, source, offset)
-    for (let i = 0; i < v.elements.length; i++) {
-      visit(String(i), v.elements[i])
-    }
-    return
-  }
-  if (typeof v === "string") {
-    budget.chargeFuel(v.length, source, offset)
-    for (let i = 0; i < v.length; i++) {
-      visit(String(i), v.charAt(i))
+    checkSize?.(v.length)
+    const items = typeof v === "string" ? v : v.elements
+    for (let i = 0; i < items.length; i++) {
+      visit(String(i), items[i])
     }
   }
-}
-
-/**
- * Own enumerable entries as JS `Object.entries` would see them:
- * records, array indexes, string indexes; other values have none.
- */
-function vmOwnEntries(
-  v: VMValue,
-  budget: Budget,
-  source?: DiagnosticSource,
-  offset?: number,
-  maxOmitted = 0
-): readonly (readonly [string, VMValue])[] {
-  if (v instanceof VMRecord) {
-    budget.chargeFuel(v.size, source, offset)
-    requireEntriesMemory(v.size, maxOmitted, budget, source, offset)
-    return vmRecordEntries(v)
-  }
-  if (v instanceof VMArray) {
-    budget.chargeFuel(v.length, source, offset)
-    requireEntriesMemory(v.length, maxOmitted, budget, source, offset)
-    return v.elements.map((el, i) => [String(i), el] as const)
-  }
-  if (typeof v === "string") {
-    budget.chargeFuel(v.length, source, offset)
-    requireEntriesMemory(v.length, maxOmitted, budget, source, offset)
-    const out: (readonly [string, VMValue])[] = []
-    for (let i = 0; i < v.length; i++) {
-      out.push([String(i), v.charAt(i)])
-    }
-    return out
-  }
-  return []
 }
 
 /** Object rest: a new record without `omittedKeys`. */
@@ -926,18 +842,15 @@ export {
   vmHasProp,
   vmJoin,
   vmLooseEquals,
-  vmOwnEntries,
   vmRecordEntries,
   vmRecordKeys,
   vmRecordRest,
-  vmRecordValues,
   vmStrictEquals,
   vmOperand,
   vmToNumber,
   vmToPrimitive,
   vmToPropertyKey,
   vmToString,
-  vmTruthy,
   vmTypeof,
 }
 export type {

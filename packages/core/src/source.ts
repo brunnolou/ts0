@@ -7,7 +7,7 @@ import {
   readLiteralValue,
   readPreviewInputs,
 } from "./boundary.js"
-import { computeSpan, isTrojanSource, makeError } from "./errors.js"
+import { computeSpan, makeError } from "./errors.js"
 import type {
   CompileOptions,
   PreviewOptions,
@@ -44,8 +44,8 @@ function declarationPrefixLength(
   options?: Pick<CompileOptions, "jsx" | "limits">
 ): number {
   const { limits, jsx } = readCompileInputs(source, options)
-  const { scanned, firm } = scanPrefix(source, limits, jsx)
-  return parsePrefix(source, scanned, limits, jsx, firm)
+  const { tokens, firm } = scanPrefix(source, limits, jsx)
+  return parsePrefix(source, tokens, limits, jsx, firm)
 }
 
 /**
@@ -130,8 +130,7 @@ function inspectJsx(
   source: string,
   { limits, jsx }: { limits: ResolvedLimits; jsx: boolean }
 ) {
-  const scanned = scan(source, limits, jsx)
-  const { tokens } = scanned
+  const tokens = scan(source, limits, jsx)
   const elements: JsxElement[] = []
   const snapshot = { source, limits, elements }
   let previous = 0
@@ -144,7 +143,7 @@ function inspectJsx(
     column = delta.column + (delta.line === 1 ? column - 1 : 0)
     previous = offset
   }
-  parse(source, scanned, limits, jsx, (name, open, lastName, directChild) => {
+  parse(source, tokens, limits, jsx, (name, open, lastName, directChild) => {
     const start = tokens[open]!.start
     const nameEnd = tokens[lastName]!.end
     advance(start)
@@ -266,10 +265,9 @@ function writeLiteral(
   value: LiteralValue
 ): string {
   const json = Object.is(value, -0) ? "-0" : JSON.stringify(value)
-  const escaped = json.replace(/[\u061c\u200e-\u2069]/g, (ch) =>
-    isTrojanSource(ch.charCodeAt(0)) || ch === "\u2028" || ch === "\u2029"
-      ? "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")
-      : ch
+  const escaped = json.replace(
+    /[\p{Bidi_Control}\u2028\u2029]/gu,
+    (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")
   )
   const container = "{" + escaped + "}"
   if (raw.startsWith("{")) {

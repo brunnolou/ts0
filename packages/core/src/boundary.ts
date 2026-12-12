@@ -736,7 +736,7 @@ function hostToVmValue(
         false,
         cache
       )
-      builder.values.set(key, child)
+      builder.set(key, child)
     }
     return finalizeRecord(builder, budget)
   } finally {
@@ -929,17 +929,15 @@ function vmToHostValue(
     return freezeHostValue(val, out, cache, subtreeClean)
   }
 
-  const entries = vmRecordEntries(val)
   let memCost = 1
-  for (let i = 0; i < entries.length; i++) {
-    memCost += entries[i]![0].length + 1
+  for (const key of val.keys) {
+    memCost += key.length + 1
   }
   budget.chargeMemory(memCost, source, offset)
 
   const out: Record<string, Data> = {}
   let subtreeClean = true
-  for (let i = 0; i < entries.length; i++) {
-    const [key, entryVal] = entries[i]!
+  for (const key of val.keys) {
     if (key === "__proto__") {
       throw makeError(
         "RESERVED_KEY",
@@ -951,7 +949,7 @@ function vmToHostValue(
     let hostChild: Arg
     try {
       hostChild = vmToHostValue(
-        entryVal,
+        val.get(key),
         budget,
         depth + 1,
         cache,

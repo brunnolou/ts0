@@ -1,6 +1,6 @@
 import { Ts0Error } from "./errors.js"
 import type { BoundStmt } from "./ast.js"
-import { vmTruthy, type VMValue } from "./value.js"
+import type { VMValue } from "./value.js"
 import {
   bindFnFrame,
   bindParam,
@@ -79,9 +79,7 @@ function* execTaskStmts(
     switch (stmt.kind) {
       case "if": {
         budget.chargeFuel(1, source, stmt.offset)
-        const branch = vmTruthy(evalExpr(ctx, stmt.test, frame))
-          ? stmt.then
-          : stmt.else
+        const branch = evalExpr(ctx, stmt.test, frame) ? stmt.then : stmt.else
         if (branch !== undefined) {
           signal = yield* execTaskStmts(ctx, branch, frame)
         }

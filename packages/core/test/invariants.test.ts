@@ -426,6 +426,17 @@ describe("output conversion", () => {
     expect(program.call("read")).toBe("data")
   })
 
+  it("freezes guest arrays without freezing or sharing the host input", () => {
+    const input = [[1]]
+    const program = compile(identity)
+    const output = program.call("read", [input])
+    input[0]!.push(2)
+    input.push([3])
+    expect(output).toStrictEqual([[1]])
+    expect(Object.isFrozen(output)).toBe(true)
+    expect(program.call("read", [input])).toStrictEqual([[1, 2], [3]])
+  })
+
   it("copies null-prototype host records to plain, frozen output data", () => {
     const input = Object.assign(Object.create(null) as Record<string, Data>, {
       nested: [{ value: 1 }],
@@ -461,7 +472,7 @@ describe("budget edges", () => {
   it("accepts the exact token limit including EOF", () => {
     const limits = { ...resolveLimits(), maxTokens: 10 }
     const source = "export function read() { return 1 }"
-    expect(scan(source, limits).tokens).toHaveLength(10)
+    expect(scan(source, limits)).toHaveLength(10)
     expectCode(() => scan(source.replace("1", "+1"), limits), "TOKEN_LIMIT")
   })
 
@@ -476,12 +487,18 @@ describe("budget edges", () => {
     )
   })
 
-  it("accepts an expression 48 AST nodes deep and rejects depth 49", () => {
-    const sum = (terms: number) =>
-      `export function read() { return ${"1 + ".repeat(terms - 1)}1 }`
-    expect(compile(sum(48)).call("read")).toBe(48)
-    expectCode(() => compile(sum(49)), "DEPTH_LIMIT")
-  })
+  it.each([
+    ["+", 48],
+    ["**", 1],
+  ] as const)(
+    "accepts a %s expression 48 AST nodes deep and rejects depth 49",
+    (op, expected) => {
+      const expression = (terms: number) =>
+        `export function read() { return ${Array(terms).fill("1").join(op)} }`
+      expect(compile(expression(48)).call("read")).toBe(expected)
+      expectCode(() => compile(expression(49)), "DEPTH_LIMIT")
+    }
+  )
 
   it("accepts total stack height 256 and rejects the next unit", () => {
     const budget = createBudget(resolveLimits())
@@ -607,6 +624,7 @@ describe("budget edges", () => {
     ["string lastIndexOf coercion", "text.lastIndexOf([text, text])", "x"],
     ["array map", "values.map(value => value).length"],
     ["array filter", "values.filter(value => value > 0).length"],
+    ["array flatMap", "values.flatMap(value => [value, value]).length"],
     [
       "array find callback",
       'values.find(value => "x".repeat(value * values.length).length === 0)',
@@ -661,6 +679,21 @@ describe("budget edges", () => {
 })
 
 describe("determinism", () => {
+  it("enumerates record keys, array indexes and UTF-16 string indexes in JS order", () => {
+    assertDifferentialParity(
+      `export function read(x) {
+        return [Object.keys(x), Object.values(x), Object.entries(x)]
+      }`,
+      "read",
+      [
+        [{ z: 0, "12": 1, "2": 2, "01": 3 }],
+        [[0, false, ""]],
+        ["a🌱b"],
+        [false],
+      ]
+    )
+  })
+
   it("matches JS number formatting at fixed/exponential and signed-zero boundaries", () => {
     assertDifferentialParity(
       `

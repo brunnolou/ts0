@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { findPackageJSON } from "node:module"
 
 const inputs = [
+  "../package-size.mjs",
   "browser-runner.mjs",
   "browser.mjs",
   "cold.mjs",

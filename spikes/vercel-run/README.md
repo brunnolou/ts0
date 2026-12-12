@@ -19,7 +19,7 @@ pnpm --filter @ts0-spike/vercel-run spike
 The spike uses the built `@ts0/core` entries and the published `run` package.
 It overwrites [results.json](results.json) with measured values and probe
 outcomes. The baseline uses macOS 27.2.1, an Apple M4 Pro, Node 24.18.0, ts0
-0.3.0-beta.0, Run 2.1.14, and esbuild 0.28.2.
+0.3.0-beta.3, Run 2.1.14, and esbuild 0.28.2.
 
 ## Method
 
@@ -54,10 +54,11 @@ outcomes. The baseline uses macOS 27.2.1, an Apple M4 Pro, Node 24.18.0, ts0
   size is UTF-8 bytes at suspension and excludes the separate approval inbox.
   The ts0 append is an in-memory position check and write. Run uses its
   self-contained signed codec with one runner key for the spike.
-- **Limits.** `while (true)` produces a syntax diagnostic from ts0 and a guest
-  execution timeout from Run. The 24 timed samples after four warmups compare
-  those two rejection paths. A separate finite `for…of` workload demonstrates
-  ts0's fuel limit. Payload probes send ASCII strings with the shipped defaults.
+- **Limits.** `while (true)` reaches ts0's default fuel limit and Run's guest
+  execution timeout. The timer starts before compilation or invocation. The
+  spike takes 24 samples after four warmups. A separate finite `for…of`
+  workload also reaches ts0's fuel limit. Payload probes send ASCII strings
+  with the shipped defaults.
   Run defaults to 256 KiB for source, 1 MiB for serialized host arguments and
   results, and 4 MiB for serialized host replies. The corresponding ts0
   memory budget uses engine units, so the probe outcomes are workload-specific.

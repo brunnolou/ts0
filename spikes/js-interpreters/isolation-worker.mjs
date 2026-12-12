@@ -8,7 +8,6 @@ const javascript = {
     '(function () { var s = "x"; for (var i = 0; i < 26; i++) { s = s + s; } return s.length; })()',
 }
 
-// ts0 has no while loop. Unbounded recursion is the nearest unbounded program.
 const typescript = {
   runaway: "export function probe(n: number): number { return probe(n + 1) }",
   memory:

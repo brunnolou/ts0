@@ -237,7 +237,7 @@ async function main() {
       "installed",
       "Installed package size",
       "bytes",
-      "Logical file bytes, including transitive production dependencies once per setup. ts0 counts the workspace build's published files.",
+      "Logical file bytes, including transitive production dependencies once per setup. ts0 counts the unpacked publish tarball.",
       installed
     ),
     metric(

@@ -10,10 +10,10 @@ const ts0LoopLimits = { maxFuel: 100_000 }
 function endlessLoop(runner) {
   const source = "while (true) {}"
   return {
-    ts0: () =>
-      assert.throws(() => compile(`export function loop() { ${source} }`), {
-        code: "DISALLOWED_SYNTAX",
-      }),
+    ts0: () => {
+      const program = compile(`export function loop() { ${source} }`)
+      assert.throws(() => program.call("loop"), { code: "FUEL_EXCEEDED" })
+    },
     alternative: () =>
       assert.rejects(runner.run({ source, limits: runLoopLimits }), {
         code: "RUN_CPU_TIMEOUT",
@@ -161,7 +161,7 @@ async function runProbes(runner) {
     {
       id: "runaway-loop",
       label: "Stop an infinite loop",
-      ts0: "Compile refuses while (true) with DISALLOWED_SYNTAX.",
+      ts0: "FUEL_EXCEEDED at the default fuel limit.",
       alternative: `RUN_CPU_TIMEOUT with a ${runLoopLimits.cpuTimeoutMs} ms guest execution limit and a ${runLoopLimits.timeoutMs} ms wall-clock limit.`,
     },
     {

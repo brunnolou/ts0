@@ -65,13 +65,8 @@ type Token = {
   readonly value?: string | number
   /** A less-than operator immediately after a TSX type assertion. */
   readonly comparison?: boolean
-}
-
-/** Result of scanning ts0 source code, including O(1) paren match table. */
-type ScanResult = {
-  readonly tokens: readonly Token[]
-  /** Maps an open-paren token index to its matching close-paren index, or `-1`. */
-  readonly matchParen: Int32Array
+  /** Filled in on an opening parenthesis when the scanner reaches its close. */
+  close?: number
 }
 
 /** Supported unary operators. */
@@ -182,8 +177,10 @@ type ParsedObjProp =
       readonly offset: number
     }
 
-/** Parsed ts0 expression node. */
-type ParsedExpr = { readonly awaitOffset?: number } & (
+/** The parser checks depth as it builds each expression, including flat operator chains. */
+type ParsedExpr = ParsedExprNode & { readonly depth: number }
+
+type ParsedExprNode = { readonly awaitOffset?: number } & (
   | {
       readonly kind: "lit"
       readonly value: string | number | boolean | null | undefined
@@ -705,6 +702,7 @@ export type {
   ParsedConst,
   ParsedExportAlias,
   ParsedExpr,
+  ParsedExprNode,
   ParsedFn,
   ParsedImport,
   ParsedImportSpecifier,
@@ -714,7 +712,6 @@ export type {
   ParsedParamProp,
   ParsedStmt,
   ParsedSwitchCase,
-  ScanResult,
   SlotLocation,
   Token,
   TokenKind,
