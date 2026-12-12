@@ -1500,6 +1500,12 @@ try {
       .getAttribute("href"),
     "/ui-sdk/"
   )
+  const ratingEditor = uiSdk.getByRole("textbox", { name: /^Guest source/ })
+  const editorFits = () =>
+    ratingEditor.evaluate(
+      (el) => el.clientHeight <= 320 && el.scrollHeight > el.clientHeight
+    )
+  assert(await editorFits(), "star rating editor has internal scrolling")
   const rating = uiSdk.getByRole("radiogroup", { name: "Rating" })
   const star = (name) => rating.getByRole("radio", { name, exact: true })
   const selected = rating.getByRole("radio", { checked: true })
@@ -1518,6 +1524,7 @@ try {
 
   await page.setViewportSize({ width: 375, height: desktopViewport.height })
   await rating.scrollIntoViewIfNeeded()
+  assert(await editorFits(), "star rating editor stays capped at 375px")
   assert(await uiSdk.evaluate((el) => el.scrollWidth <= el.clientWidth))
   await star("5 stars").click()
   assert.equal(await filled.count(), 5)
