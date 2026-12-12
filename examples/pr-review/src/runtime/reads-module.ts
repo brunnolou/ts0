@@ -21,7 +21,7 @@ const readsModuleSource = `import {
 ${summaryKeySource}
 
 export function createSummarizer(summaries) {
-  return ({ id, focus, files, input, fallback, error, children }) => {
+  return ({ id, focus, files, input, fallback, error, render }) => {
     const entry = summaries[summaryKey(id, focus, files, input)]
     if (entry === undefined) {
       return (
@@ -41,7 +41,7 @@ export function createSummarizer(summaries) {
         </Alert>
       )
     }
-    return children(entry.data)
+    return render(entry.data)
   }
 }
 `

@@ -610,9 +610,6 @@ function replaceSourceSpan(
   if (!oldString) {
     return diagnostic("EDIT_MATCH", "old_string must be nonempty.")
   }
-  if (oldString === newString) {
-    return diagnostic("EDIT_MATCH", "old_string is identical to new_string.")
-  }
   if (
     !Number.isSafeInteger(maxSourceLength) ||
     maxSourceLength < 1 ||
@@ -670,9 +667,14 @@ type SourceEdit = {
   readonly replace_all?: boolean | undefined
 }
 
+function unchangedSpan({ old_string, new_string }: SourceEdit) {
+  return old_string !== "" && old_string === new_string
+}
+
 /**
  * Applies `edits` in order, each to the text the earlier ones left. Fails at
- * the first edit that does not apply, naming its index.
+ * the first edit that does not apply. If it replaces a span with itself,
+ * identify every such edit so the caller can remove them in one retry.
  */
 function applySourceEdits(
   source: string,
@@ -681,6 +683,15 @@ function applySourceEdits(
 ): SpanReplacement {
   let next = source
   for (const [index, edit] of edits.entries()) {
+    if (unchangedSpan(edit)) {
+      const unchanged = edits.flatMap((item, i) =>
+        unchangedSpan(item) ? [`edits[${i}]`] : []
+      )
+      return diagnostic(
+        "EDIT_MATCH",
+        `${unchanged.join(", ")}: old_string is identical to new_string. Remove the unchanged edits and resend the intended changes.`
+      )
+    }
     const applied = replaceSourceSpan(
       next,
       edit.old_string,

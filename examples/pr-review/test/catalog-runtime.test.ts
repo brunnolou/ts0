@@ -103,8 +103,7 @@ export function Summary({ data }) {
       id="billing-risk"
       focus="billing risk"
       files={["src/server/billing.ts"]}
-    >
-      {(summary) => (
+      render={(summary) => (
         <Card>
           <CardHeader>
             <CardTitle>{summary.summary}</CardTitle>
@@ -114,7 +113,7 @@ export function Summary({ data }) {
           </CardContent>
         </Card>
       )}
-    </Summarize>
+    />
   )
 }
 
@@ -442,7 +441,25 @@ describe("PR catalog", () => {
     expect(prompt).toContain("@ts0/ui-sdk/guest")
     expect(prompt).toContain(describeCatalogForModel())
     expect(prompt).toContain("package-lock.json (noise")
-    expect(prompt).toContain("Read with full: true before using write_view")
+    expect(prompt).toContain("read_view({ full: true }) before write_view")
+    expect(prompt).not.toContain("import catalog names from")
+    expect(prompt).toContain("onClick?: action (no action.value)")
+    expect(prompt).toContain(
+      "onValueChange?: action (control supplies action.value: string)"
+    )
+  })
+
+  it("compiles and renders every TSX example sent to the agent", () => {
+    const snippets = [...buildSystemPrompt().matchAll(/```tsx\n([\s\S]*?)```/g)]
+    expect(snippets).toHaveLength(3)
+    for (const [, source] of snippets) {
+      const { view } = compilePrView(source!)
+      const tree = view.initialState
+        ? view.render(data(), view.initialState(data()))
+        : view.render(data())
+      expect(tree).toBeTruthy()
+      collectTreeClasses(tree)
+    }
   })
 })
 
@@ -745,6 +762,27 @@ describe("view store", () => {
     expect(store.getSnapshot().revision).toBe(3)
 
     expect(store.document.commit(1, { source: second })).toBe(false)
+  })
+
+  it("refuses unsupported classes before saving and accepts a corrected retry", async () => {
+    const store = createPrViewStore({ source: first, boundary: testBoundary() })
+    const { execute } = createPrViewTools({ document: store.document })
+    const bad =
+      'export function View() { return <div className="xl:grid-cols-[minmax(0,1fr)_280px]">Review</div> }'
+    await execute("read_view", { full: true })
+    expect(await execute("write_view", { source: bad })).toMatchObject({
+      ok: false,
+      error: {
+        code: "GUEST_STYLE",
+        message: expect.stringContaining("xl:grid-cols-[minmax(0,1fr)_280px]"),
+      },
+    })
+    expect(store.getSnapshot()).toMatchObject({ revision: 0, source: first })
+    const fixed = bad.replace("grid-cols-[minmax(0,1fr)_280px]", "grid-cols-2")
+    expect(await execute("write_view", { source: fixed })).toMatchObject({
+      ok: true,
+    })
+    expect(store.getSnapshot()).toMatchObject({ revision: 1, source: fixed })
   })
 
   it("loads summaries for SummaryRequest and keeps them across renders", async () => {

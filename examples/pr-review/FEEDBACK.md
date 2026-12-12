@@ -47,7 +47,51 @@ limit).
 
 ---
 
-## 2. Live OpenAI model eval (`gpt-5.4`, sequential tools, 5/5 passed)
+## 2. Live OpenAI model eval
+
+### New views, 2026-12-12
+
+Three tasks started from the default preset and requested a replacement view.
+They covered a merge filter, a designer checklist and a table of all 14 files
+with a summary of the three largest. The table prompt was in Portuguese for
+the repeated runs. Each attempt used a fresh document and serial tool calls.
+
+- On the first `gpt-6-luna` run, **0/3 first writes succeeded**. All three
+  recovered after four rejections. Three came from semantic tags rejecting
+  `aria-label` or `aria-hidden`. A button supplied `value` outside `payload`.
+- On `gpt-5.4`, all three first writes saved, but only **1/3 worked**. An
+  unsupported Tailwind grid template failed during styling. A summary callback
+  read `summary.data` and failed once the host supplied the result. All three
+  worked on the next run after the catalog, prompt and style checks changed.
+- A later edit exposed another delayed error. Loading succeeded, then
+  `reads` tried to call an array. The agent had placed fallback and error
+  props inside the JSX body alongside the callback. The summary helper now
+  takes a dedicated `render` prop.
+
+Across three final runs with `gpt-6-luna`, **9/9 views worked on the first
+write**. Eight took a single full read. One table request also read the
+outline. The figures below count input tokens across all steps per task,
+including cached tokens. The baseline is one run per task, so the numbers
+describe these traces only.
+
+| New view                 | Baseline input tokens | Mean input tokens after changes | Clean runs |
+| ------------------------ | --------------------: | ------------------------------: | ---------: |
+| Merge filter             |                77,153 |                          44,238 |        3/3 |
+| Designer checklist       |                79,508 |                          44,347 |        3/3 |
+| Ranked files and summary |                93,444 |                          48,177 |        3/3 |
+
+A final `gpt-5.4` run also passed all three tasks on the first write.
+In the broader `gpt-6-luna` run, all eight tasks passed. One edit retried
+because the filter buttons used `aria-pressed`. After adding the boolean
+prop, replaying the rejected edit succeeded. Selecting high risk switched
+the pressed button and narrowed 14 diffs to billing and the SQL migration.
+
+The eight-prompt evaluation records rejected calls separately from task
+outcomes. It exercises controls with the guest reducer and replays ready and
+error summaries with local fixtures. It does not evaluate generated summary
+quality. Reports in `output/` include the complete tool inputs and saved TSX.
+
+### Earlier five-prompt run (`gpt-5.4`, sequential tools, 5/5 passed)
 
 Run via `pnpm --filter @ts0/example-pr-review eval:prompts` against the real
 `buildSystemPrompt()`, `createPrViewTools()`, `compilePrView`, `renderWithMetrics`,
@@ -69,9 +113,9 @@ and `collectTreeClasses`.
    - Prompt 3: `<ReviewChecklist>` (`568:8`) and `checklistGroups` (`566:18`)
      referenced before being declared.
    - Same exact friction also happened in browser smoke step `h` (`<ReviewTips>`).
-   - **Root cause:** `edit_view` compiles after every single hunk, so adding a
-     call site in `View` and a declaration below it cannot happen atomically.
-   - **Tracked in:** `CR-009` (atomic `edits[]` batching in `edit_view`).
+   - At the time, `edit_view` compiled after every hunk. It now applies
+     `edits[]` together, so a declaration and its first use can land atomically
+     in one call (CR-009).
 2. **Guest-primitive diagnostics (`@ts0/ui-sdk/guest`) (2/9 rejections in Prompt 5):**
    - `INVALID_PROP` on `RiskFilterParts$Item` (`onClick` disallowed) reported
      `2:168` — pointing at a **blank line** in the guest file because the span
@@ -126,7 +170,7 @@ tool traces must always remain the source of truth**:
 | `@ts0/ui-sdk`               | shadcn (`ui-sdk-nova`) renames parts (`TabsTrigger`/`TabsContent`, `CollapsibleContent`, `AccordionContent`); schemas had to be hand-copied into `extra`.                                                                                                                   | **Proposed in CR-006**                         |
 | `@ts0/react`, `@ts0/ui-sdk` | `streamTsxView` doesn't support `compileUiSdkView` lowering, so streamed views using `@ts0/ui-sdk/guest` primitives fail preview frames until final commit.                                                                                                                 | **Proposed in CR-007**                         |
 | `@ts0/ai`                   | `createTs0ViewTools` takes static `data`, so budget measurements cannot reflect dynamically loaded summaries.                                                                                                                                                               | **Proposed in CR-008**                         |
-| `@ts0/ai`                   | Single-hunk `edit_view` forces compile between call site and declaration, causing 44% of live LLM retries.                                                                                                                                                                  | **Proposed in CR-009**                         |
+| `@ts0/ai`                   | Single-hunk `edit_view` caused 44% of retries in the earlier five-prompt run.                                                                                                                                                                                               | **Resolved by atomic edits (CR-009)**          |
 | `@ts0/ai`                   | Parallel AI SDK tool calls race into `STALE_VIEW` on the same `ViewDocument`.                                                                                                                                                                                               | **Proposed in CR-010**                         |
 | `@ts0/ui-sdk`               | Guest-primitive `INVALID_PROP` spans point into synthetic `@ts0/ui-sdk/view-parts` (blank line in guest source) and `createParts` duplicate-slot error omits slot/tag names.                                                                                                | **Proposed in CR-011**                         |
 

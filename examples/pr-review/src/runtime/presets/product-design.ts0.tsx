@@ -165,8 +165,7 @@ export function DesignSummary({ data }) {
       files={files}
       fallback={<SummaryFallback />}
       error={(entry) => <SummaryError entry={entry} />}
-    >
-      {(result) => (
+      render={(result) => (
         <Card className="border-gh-done-fg/50 bg-gh-done/10">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -210,7 +209,7 @@ export function DesignSummary({ data }) {
           </CardContent>
         </Card>
       )}
-    </Summarize>
+    />
   )
 }
 

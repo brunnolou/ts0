@@ -353,13 +353,26 @@ function semanticProps(tag: string): PropShape {
   }
 }
 
+const htmlProps = {
+  ...styled,
+  id: localId,
+  title: text,
+  "aria-label": text,
+  "aria-hidden": prop.optional((value: unknown) => {
+    if (typeof value !== "boolean" && value !== "true" && value !== "false") {
+      throw new TypeError("Expected an ARIA boolean.")
+    }
+    return value
+  }),
+}
+
 const tags: Extra = Object.fromEntries(
   htmlTags.map((tag) => [
     tag,
     {
       component: scopedComponent(tagComponent(tag)),
       schema: {
-        props: { ...styled, id: localId, ...semanticProps(tag) },
+        props: { ...htmlProps, ...semanticProps(tag) },
         children: !semanticHtmlVoidTags.includes(tag),
         documentProps: tag === "label" ? ["id", "htmlFor"] : ["id"],
       },
@@ -527,6 +540,7 @@ const prUi = createUiSdkCatalog({
     Button: {
       variant: variants(buttonVariants),
       size: variants(buttonSizes),
+      "aria-pressed": flag,
       onCommand: prop.optional(prop.command(["copyText", "requestSummary"])),
     },
     DialogContent: { showCloseButton: flag },
@@ -731,18 +745,28 @@ const quietProps = new Set(["aria-description", "dir", "lang", "title"])
 const unlisted = new Set(["Pending", "SummaryRequest"])
 const sdkParts: ReadonlySet<string> = new Set(allow)
 
+function describeType(info: PropInfo): string {
+  switch (info.kind) {
+    case "enum":
+      return info.values.map((value) => JSON.stringify(value)).join(" | ")
+    case "action":
+      if (!info.value) {
+        return "action (no action.value)"
+      }
+      return info.value.kind === "custom"
+        ? "action (control supplies action.value)"
+        : `action (control supplies ${describeProp("action.value", info.value)})`
+    case "command":
+      return "{ type, payload } command"
+    case "custom":
+      return "value"
+    default:
+      return info.kind
+  }
+}
+
 function describeProp(name: string, info: PropInfo): string {
-  const type =
-    info.kind === "enum"
-      ? info.values.map((value) => JSON.stringify(value)).join(" | ")
-      : info.kind === "action"
-        ? "{ type, payload? } action"
-        : info.kind === "command"
-          ? "{ type, payload } command"
-          : info.kind === "custom"
-            ? "value"
-            : info.kind
-  return `${name}${info.optional ? "?" : ""}: ${type}`
+  return `${name}${info.optional ? "?" : ""}: ${describeType(info)}${info.nullable ? " | null" : ""}`
 }
 
 /**
@@ -772,13 +796,16 @@ function describeCatalogForModel(): string {
       : ""
     lines.push(`- ${name}(${props.join(", ")})${children}${within}`)
   }
+  const tags = htmlTags.map((tag) => {
+    const schema = prCatalog.componentOf(tag)!
+    const extra = Object.entries(schema.props)
+      .filter(([name]) => !Object.hasOwn(htmlProps, name))
+      .map(([name, info]) => describeProp(name, info))
+    return `<${tag}>${extra.length ? `(${extra.join(", ")})` : ""}${schema.children.max === 0 ? " void" : ""}`
+  })
   lines.push(
-    ...htmlTags.map((tag) => {
-      const schema = prCatalog.componentOf(tag)!
-      return `- <${tag}>(${Object.entries(schema.props)
-        .map(([name, info]) => describeProp(name, info))
-        .join(", ")})${schema.children.max === 0 ? " void" : " children"}`
-    }),
+    'HTML tags share className?: string, id?: string, title?: string, aria-label?: string and aria-hidden?: boolean | "true" | "false". Additional props appear beside each tag.',
+    tags.join(", "),
     "Local id/htmlFor values use 1–64 letters, digits, underscore or hyphen, starting with a letter. Links accept only same-view fragments (#local-id); targets and labels resolve inside this mounted view. Buttons never submit forms."
   )
   return lines.join("\n")

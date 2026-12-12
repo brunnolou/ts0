@@ -107,6 +107,18 @@ describe("view authoring tools", () => {
     expect(tools.read_story!.execute).toBeUndefined()
     expect(tools.write_story!.description).toContain("read_story")
     expect(instructions).toContain("write_story")
+    expect(instructions).toContain(
+      "read_story({ full: true }) before write_story"
+    )
+    expect(instructions).toContain(
+      `import catalog names from ${JSON.stringify(catalog.module)}`
+    )
+    const scoped = createTs0ViewTools({
+      catalog,
+      guestReference: "Catalog components are already in scope.",
+    })
+    expect(scoped.instructions).toContain("already in scope")
+    expect(scoped.instructions).not.toContain(JSON.stringify(catalog.module))
     expect(await execute("read_story", {}, document)).toMatchObject({
       outline: true,
     })
@@ -325,6 +337,23 @@ describe("view authoring tools", () => {
 
   it("saves nothing when any edit in a list fails", async () => {
     const { execute, commit, read } = setup()
+    expect(
+      await execute("edit_view", {
+        edits: [
+          { old_string: "Hello", new_string: "Hi" },
+          { old_string: "Card", new_string: "Card" },
+          { old_string: "Hi", new_string: "Hey" },
+          { old_string: "Text", new_string: "Text" },
+        ],
+      })
+    ).toMatchObject({
+      error: {
+        code: "EDIT_MATCH",
+        message: expect.stringContaining(
+          "edits[1], edits[3]: old_string is identical"
+        ),
+      },
+    })
     expect(
       await execute("edit_view", {
         edits: [

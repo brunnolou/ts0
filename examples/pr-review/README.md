@@ -49,8 +49,19 @@ pnpm --filter @ts0/example-pr-review test           # Unit, boundary, preset, es
 pnpm --filter @ts0/example-pr-review typecheck      # Next typegen + TypeScript
 pnpm --filter @ts0/example-pr-review build          # Production webpack build
 pnpm --filter @ts0/example-pr-review smoke:browser  # Headless Playwright E2E check
-pnpm --filter @ts0/example-pr-review eval:prompts   # 5 live OpenAI prompts + friction trace + self-assessment
+pnpm --filter @ts0/example-pr-review eval:prompts   # 8 live OpenAI prompts + friction trace + self-assessment
 ```
+
+The evaluation starts each prompt from the default preset. Three prompts request
+entirely new views. The checks exercise filters and progress through the guest
+reducer and render ready and failed summaries with local fixtures. These summary
+checks use no credits. The model calls use the configured OpenAI account.
+
+The local `output/eval-prompts-*.json` report includes tool inputs, rejected
+calls, final TSX, token counts and checks. `firstWriteAccepted` tracks the
+first attempted change. `success` requires a saved view that passes the checks.
+`clean` also requires zero rejected calls. Compare repeated runs of the same
+model and prompts when assessing changes.
 
 See [`FEEDBACK.md`](./FEEDBACK.md) for measured budgets, live OpenAI eval
 traces, and the upstream `@ts0/*` Change Requests in
