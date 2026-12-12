@@ -768,6 +768,34 @@ describe("view authoring tools", () => {
     expect(snapshot.source).toContain("Hi")
   })
 
+  it("aborts a direct write while its styles hook stalls", async () => {
+    const commit = vi.fn<ViewDocument["commit"]>(() => true)
+    const styles = vi.fn(() => new Promise<string>(() => {}))
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: { read: () => ({ revision: 1, source }), commit },
+      compileView: ({ source, modules }) => ({
+        view: compileTsxView(source, { catalog, modules }),
+        styles,
+      }),
+    })
+    const controller = new AbortController()
+    const pending = execute(
+      "edit_view",
+      { edits: [{ old_string: "Hello", new_string: "Hi" }] },
+      undefined,
+      undefined,
+      controller.signal
+    )
+    await vi.waitFor(() => expect(styles).toHaveBeenCalledOnce())
+    controller.abort()
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { code: "TASK_ABORTED" },
+    })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
   it("compiles with compileTsxView, the catalog, limits and modules by default", async () => {
     const initial = `import { copy } from "lib:copy"\n${source.replace("Hello", "{copy()}")}`
     const document: ViewDocument = {

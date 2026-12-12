@@ -155,7 +155,11 @@ const TS0_IMPORTS = {
 const ALLOWED_AI_IMPORTS = {
   "async.ts": new Set(["run-tool.ts"]),
   "index.ts": new Set(["run-tool.ts"]),
-  "layout-audit.ts": new Set(["view-refusal.ts", "view-script.ts"]),
+  "layout-audit.ts": new Set([
+    "source-tools.ts",
+    "view-refusal.ts",
+    "view-script.ts",
+  ]),
   "preview.ts": new Set(["view-refusal.ts", "view-script.ts"]),
   "react.ts": new Set([
     "layout-audit.ts",
@@ -194,7 +198,11 @@ const TYPE_ONLY_LAYER_IMPORTS = {
 const AI_EXTERNALS = {
   "async.ts": { "@ts0/core/async": "runtime", ai: "runtime" },
   "index.ts": { "@ts0/core": "runtime", ai: "runtime" },
-  "layout-audit.ts": { "@ts0/core": "type", "@ts0/react": "type" },
+  "layout-audit.ts": {
+    "@ts0/core": "type",
+    "@ts0/core/source": "runtime",
+    "@ts0/react": "type",
+  },
   "preview.ts": {
     "@ts0/core": "type",
     "@ts0/react": "runtime",

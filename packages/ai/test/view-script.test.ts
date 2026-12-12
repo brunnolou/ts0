@@ -2458,6 +2458,44 @@ describe("saved write layout audits", () => {
     expect(target.read().source).toContain("2")
   })
 
+  it("keeps a write saved when the caller aborts a stalled audit", async () => {
+    const target = document()
+    const session = mockSession()
+    let release = (_session: PreviewSession) => {}
+    const preview = {
+      createSession: vi.fn(
+        () =>
+          new Promise<PreviewSession>((resolve) => {
+            release = resolve
+          })
+      ),
+    }
+    const { execute } = createTs0ViewTools({
+      catalog,
+      document: target,
+      preview,
+    })
+    const controller = new AbortController()
+    const pending = execute(
+      "edit_view",
+      { edits: [{ old_string: "One", new_string: "Uno" }] },
+      target,
+      preview,
+      controller.signal
+    )
+    await vi.waitFor(() => expect(preview.createSession).toHaveBeenCalled())
+    controller.abort()
+    expect(await pending).toMatchObject({
+      ok: true,
+      layout: [{ viewport: desktop, error: { code: "AUDIT_FAILED" } }],
+    })
+    expect(target.read().source).toContain("Uno")
+    // A session that arrives after the abort is disposed unused.
+    release(session)
+    await vi.waitFor(() => expect(session.dispose).toHaveBeenCalledOnce())
+    expect(session.mount).not.toHaveBeenCalled()
+  })
+
   it("returns the published view's audit from a committed script only", async () => {
     const { session, preview } = auditing()
     const { run } = setup({ preview, viewports: [phone, desktop] })

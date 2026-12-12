@@ -729,16 +729,16 @@ function componentList(
 }
 
 /**
- * Reads the document, or rejects with the signal's reason once it aborts. The
- * listener is in place before `read()` starts, so a synchronous abort inside
- * it is seen.
+ * Settles as `work()` does, or rejects with the signal's reason once it
+ * aborts. The listener is in place before `work()` starts, so a synchronous
+ * abort inside it is seen.
  */
-async function readSnapshot(
-  document: ViewDocument,
+async function untilAborted<T>(
+  work: () => T | PromiseLike<T>,
   signal: AbortSignal | undefined
-): Promise<ViewSnapshot> {
+): Promise<T> {
   if (!signal) {
-    return document.read()
+    return work()
   }
   signal.throwIfAborted()
   let onAbort = () => {}
@@ -748,9 +748,9 @@ async function readSnapshot(
   })
   aborted.catch(() => {})
   try {
-    const snapshot = await Promise.race([document.read(), aborted])
+    const value = await Promise.race([work(), aborted])
     signal.throwIfAborted()
-    return snapshot
+    return value
   } finally {
     signal.removeEventListener("abort", onAbort)
   }
@@ -814,11 +814,11 @@ export {
   ownModule,
   parseElementEdit,
   readFiles,
-  readSnapshot,
   readSourceSlice,
   rejectedWrite,
   sourceLines,
   toolFailure,
+  untilAborted,
 }
 export type {
   EditError,

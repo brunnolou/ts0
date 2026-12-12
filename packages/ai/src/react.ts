@@ -13,10 +13,10 @@ import {
   ownModule,
   parseElementEdit,
   readFiles,
-  readSnapshot,
   rejectedWrite,
   sourceLines,
   toolFailure,
+  untilAborted,
 } from "./source-tools.js"
 import type {
   FileEdit,
@@ -165,7 +165,7 @@ function createTs0ViewTools({
     // The file an edit tool changed, to point at its own unknown names.
     let edited: FileEdit | undefined
     try {
-      const snapshot = await readSnapshot(target, signal)
+      const snapshot = await untilAborted(() => target.read(), signal)
       const { source, modules, revision } = snapshot
 
       function file(module: string | undefined) {
@@ -174,10 +174,10 @@ function createTs0ViewTools({
 
       async function commit(next: Omit<ViewSnapshot, "revision">) {
         const { view, components, styles, tree, metrics: budget } = render(next)
-        const css = styles && (await computeStyles(styles, tree))
-        if (signal?.aborted) {
-          return aborted()
-        }
+        // An abort rejects here and the catch below returns aborted().
+        const css =
+          styles &&
+          (await untilAborted(() => computeStyles(styles, tree), signal))
         if (css !== undefined && typeof css !== "string") {
           return refusal(css)
         }

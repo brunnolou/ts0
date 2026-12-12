@@ -29,9 +29,9 @@ import {
   ownModule,
   parseElementEdit,
   readFiles,
-  readSnapshot,
   sourceLines,
   toolFailure as failure,
+  untilAborted,
 } from "./source-tools.js"
 import type {
   ViewCommitResult,
@@ -589,7 +589,7 @@ function createTs0ViewScriptTools({
     }
 
     try {
-      const snapshot = await readSnapshot(target, runSignal)
+      const snapshot = await untilAborted(() => target.read(), runSignal)
       const baseRevision = snapshot.revision
       if (snapshot.modules) {
         const moduleNames = Object.keys(snapshot.modules)

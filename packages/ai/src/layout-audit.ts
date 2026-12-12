@@ -1,5 +1,6 @@
 import type { Arg } from "@ts0/core"
 import type { CompiledTsxView, ReactRegistry } from "@ts0/react"
+import { untilAborted } from "./source-tools.js"
 import type { ViewStyles } from "./view-refusal.js"
 import type {
   LayoutAudit,
@@ -59,20 +60,37 @@ function saved({ instanceId: _instanceId, ...issue }: LayoutIssue) {
   return issue
 }
 
+type Session = Awaited<ReturnType<PreviewAdapter["createSession"]>>
+
+// Disposes a session without waiting, ignoring any failure.
+function dispose(session: Session) {
+  try {
+    void Promise.resolve(session.dispose()).catch(() => {})
+  } catch {
+    // A synchronous disposal failure is ignored too.
+  }
+}
+
 /**
  * Mounts a view in its initial state in one new preview session and audits
- * its layout at each viewport. A failure is reported in its viewport's entry,
- * never thrown. The session is disposed without waiting.
+ * its layout at each viewport. A failure or an abort is reported in each
+ * viewport's entry, never thrown. The session is disposed without waiting,
+ * also when it arrives after an abort.
  */
 async function auditViewLayout(
   preview: PreviewAdapter,
   { view, data, components, styles, viewports, signal }: ViewLayoutInput
 ): Promise<LayoutAudit[]> {
   const sizes = viewportList(viewports)
-  let session: Awaited<ReturnType<PreviewAdapter["createSession"]>>
+  let created: Promise<Session> | undefined
+  let session: Session
   try {
-    session = await preview.createSession()
+    session = await untilAborted(
+      () => (created = Promise.resolve(preview.createSession())),
+      signal
+    )
   } catch (error) {
+    void created?.then(dispose, () => {})
     return sizes.map((viewport) => ({ viewport, error: errorOf(error) }))
   }
   const layout: LayoutAudit[] = []
@@ -107,11 +125,7 @@ async function auditViewLayout(
       }
     }
   } finally {
-    try {
-      void Promise.resolve(session.dispose()).catch(() => {})
-    } catch {
-      // A synchronous disposal failure is ignored too.
-    }
+    dispose(session)
   }
   return layout
 }

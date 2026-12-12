@@ -46,6 +46,7 @@ const catalog = defineCatalog({
         ...place,
         contentW: prop.optional(prop.number()),
         contentH: prop.optional(prop.number()),
+        ellipsis: prop.optional(prop.boolean()),
       },
     },
     Button: {
@@ -89,6 +90,7 @@ const catalog = defineCatalog({
         textW: prop.optional(prop.number()),
         scroll: prop.optional(prop.boolean()),
         float: prop.optional(prop.boolean()),
+        scale: prop.optional(prop.number()),
       },
     },
     Hidden: { children: true },
@@ -126,8 +128,9 @@ function layout({
 const components = {
   Box: ({ x, y, w, h, children, ...rest }: Props<"Box">) =>
     createElement("div", { ...rest, style: layout({ x, y, w, h }) }, children),
-  // Hides horizontal overflow and scrolls vertically. contentW and contentH
-  // fake the scroll size, which jsdom does not measure.
+  // Hides horizontal overflow and scrolls vertically, or with ellipsis hides
+  // both and ends cut text in an ellipsis. contentW and contentH fake the
+  // scroll size, which jsdom does not measure.
   Pane: ({
     x,
     y,
@@ -135,6 +138,7 @@ const components = {
     h,
     contentW,
     contentH,
+    ellipsis,
     children,
     ...rest
   }: Props<"Pane">) =>
@@ -145,7 +149,8 @@ const components = {
         style: {
           ...layout({ x, y, w, h }),
           overflowX: "hidden",
-          overflowY: "auto",
+          overflowY: ellipsis ? "hidden" : "auto",
+          ...(ellipsis && { textOverflow: "ellipsis", whiteSpace: "nowrap" }),
         },
         ref: (node: HTMLElement | null) => {
           if (node) {
@@ -279,7 +284,8 @@ const components = {
     ),
   // An in-flow block with `pad` px of horizontal padding and `margin` px of
   // horizontal margin. Its text lays out textW wide; it scrolls with scroll
-  // and floats with float.
+  // and floats with float. With scale, it is drawn at that scale: x, y, w and
+  // h give the drawn box, and its layout width is w / scale.
   Block: ({
     x,
     y,
@@ -290,6 +296,7 @@ const components = {
     textW,
     scroll,
     float,
+    scale,
     children,
     ...rest
   }: Props<"Block">) =>
@@ -304,8 +311,22 @@ const components = {
           margin: `0 ${margin}px`,
           overflowX: scroll ? "auto" : "visible",
           float: float ? "left" : "none",
+          ...(scale !== undefined && {
+            transform: `scale(${scale})`,
+            transformOrigin: "0 0",
+          }),
         },
         ...(textW !== undefined && { "data-text-w": textW }),
+        ...(scale !== undefined && {
+          ref: (node: HTMLElement | null) => {
+            if (node) {
+              Object.defineProperty(node, "offsetWidth", {
+                configurable: true,
+                value: (w ?? 0) / scale,
+              })
+            }
+          },
+        }),
       },
       children
     ),
@@ -1396,6 +1417,39 @@ export const View = (data, state) => <Box x={0} y={0} w={320} h={200}>
     await tiny.dispose()
   })
 
+  it("keeps each side of a capture within the image side limit", async () => {
+    const capture = vi.fn<CaptureFn>(async () => ({
+      ok: true,
+      image: { id: "", mediaType: "image/png", data: "", width: 1, height: 1 },
+    }))
+    const session = await previewAdapter({ capture }).createSession()
+    await session.mount({
+      view: compileTsxView(
+        "export const View = () => <Box x={0} y={0} w={375} h={10000} />",
+        { catalog }
+      ),
+      viewport,
+    })
+    // 375 x 10000 fits the pixel budget, but 10000 is over 8192 pixels.
+    expect(await session.capture({ target: ":scope > div" })).toMatchObject({
+      ok: true,
+      dpr: 0.81,
+    })
+    expect(
+      await session.capture({ target: ":scope > div", dpr: 1 })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "CAPTURE_TOO_LARGE",
+        message: expect.stringContaining(
+          "is 375 x 10000 pixels; a capture can be at most 8192 pixels a side"
+        ),
+      },
+    })
+    expect(capture).toHaveBeenCalledOnce()
+    await session.dispose()
+  })
+
   it("captures one element by instanceId or selector", async () => {
     const capture = vi.fn<CaptureFn>(async () => ({
       ok: true,
@@ -1833,6 +1887,86 @@ describe("preview audit rules", () => {
       viewport,
     })
     expect(await session.auditLayout()).toMatchObject({ issues: [] })
+    await session.dispose()
+  })
+
+  it("reports content past the left edge of the preview", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Button x={-100} y={0} w={80} h={20}>Off</Button>
+  <Button x={-2} y={30} w={80} h={20}>Edge</Button>
+</Box>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    const { issues } = await session.auditLayout()
+    expect(issues.map(({ kind, message }) => ({ kind, message }))).toEqual([
+      {
+        kind: "overflow-x",
+        message:
+          "<button> extends 100px past the left edge of the 320px preview.",
+      },
+    ])
+    await session.dispose()
+  })
+
+  it("reports clipping in an ellipsis box only vertically", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Box x={0} y={0} w={320} h={200}>
+  <Pane x={0} y={0} w={100} h={20} contentW={300} ellipsis>
+    <Box x={0} y={0} w={300} h={20}>A long label that ends in an ellipsis</Box>
+    <Box x={0} y={30} w={100} h={20}>Below</Box>
+  </Pane>
+</Box>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    const { issues } = await session.auditLayout()
+    expect(
+      issues.map(({ kind, message, text }) => ({ kind, message, text }))
+    ).toEqual([
+      {
+        kind: "clipped",
+        message: "<div> extends past its clipping <section>.",
+        text: "Below",
+      },
+    ])
+    await session.dispose()
+  })
+
+  it("measures padding at the scale its box is drawn", async () => {
+    const session = await previewAdapter().createSession()
+    await session.mount({
+      view: compileTsxView(
+        `export const View = () => <Block x={0} y={0} w={160} h={100} pad={20} scale={0.5}>
+  <Block x={10} y={0} w={140} h={10}>Fits</Block>
+  <Block x={5} y={20} w={150} h={10}>Spills</Block>
+</Block>`,
+        { catalog }
+      ),
+      viewport,
+    })
+    const { issues } = await session.auditLayout()
+    expect(
+      issues.map(({ kind, message, text }) => ({ kind, message, text }))
+    ).toEqual([
+      {
+        kind: "spill",
+        message: "<div> runs 5px into the left padding of its <div>.",
+        text: "Spills",
+      },
+      {
+        kind: "spill",
+        message: "<div> runs 5px into the right padding of its <div>.",
+        text: "Spills",
+      },
+    ])
     await session.dispose()
   })
 

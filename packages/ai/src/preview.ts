@@ -141,6 +141,8 @@ const MAX_AUDIT_NODES = 2_000
 // lower dprs down to MIN_FIT_DPR.
 const FIT_QUALITIES = [0.8, 0.6, 0.4]
 const MIN_FIT_DPR = 0.5
+// The longest side of an image that a view script admits.
+const MAX_CAPTURE_SIDE = 8192
 const SVG = "http://www.w3.org/2000/svg"
 const BLANK = "<!doctype html><html><head></head><body></body></html>"
 
@@ -873,13 +875,23 @@ function createSession({
       return chain.find((parent) => styleOf(parent)[axis] !== "visible")
     }
 
+    // Whether a box hides content on this axis. A box with text-overflow:
+    // ellipsis hides its horizontal overflow on purpose.
+    function hides(target: Element, axis: "overflowX" | "overflowY") {
+      const style = styleOf(target)
+      return (
+        CLIPPING.has(style[axis]) &&
+        (axis === "overflowY" || style.textOverflow !== "ellipsis")
+      )
+    }
+
     // The nearest boundary on this axis if it hides content instead of scrolling.
     function clipOn(
       chain: readonly Element[],
       axis: "overflowX" | "overflowY"
     ) {
       const parent = boundary(chain, axis)
-      return parent && CLIPPING.has(styleOf(parent)[axis]) ? parent : undefined
+      return parent && hides(parent, axis) ? parent : undefined
     }
 
     function hasText(target: Element) {
@@ -926,7 +938,8 @@ function createSession({
       return !invisible(target) && box.width > 0 && box.height > 0
     })
 
-    // overflow-x: content wider than the preview outside a horizontal scroller.
+    // overflow-x: content past either side of the preview outside a
+    // horizontal scroller.
     const overflowing = new Set<Element>()
     for (const target of shown) {
       if (full()) {
@@ -934,17 +947,22 @@ function createSession({
       }
       const box = boxes.get(target)!
       const chain = ancestors(target)
+      const left = hostBox.left - box.left
+      const right = box.right - hostBox.right
       if (
-        box.right > hostBox.right + 2 &&
+        Math.max(left, right) > 2 &&
         !chain.some((parent) => overflowing.has(parent)) &&
         boundary(chain, "overflowX") === undefined
       ) {
         overflowing.add(target)
+        const tag = `<${target.tagName.toLowerCase()}>`
         report(
           "overflow-x",
           "error",
           target,
-          `<${target.tagName.toLowerCase()}> extends ${Math.round(box.right - hostBox.right)}px past the ${viewport.width}px preview width.`
+          left > right
+            ? `${tag} extends ${Math.round(left)}px past the left edge of the ${viewport.width}px preview.`
+            : `${tag} extends ${Math.round(right)}px past the ${viewport.width}px preview width.`
         )
       }
     }
@@ -978,12 +996,10 @@ function createSession({
       }
       // Each axis is checked only where it hides content. A scrolling axis
       // keeps its content reachable.
-      const style = styleOf(target)
-      const hiddenX =
-        CLIPPING.has(style.overflowX) && style.textOverflow !== "ellipsis"
-          ? target.scrollWidth - target.clientWidth
-          : 0
-      const hiddenY = CLIPPING.has(style.overflowY)
+      const hiddenX = hides(target, "overflowX")
+        ? target.scrollWidth - target.clientWidth
+        : 0
+      const hiddenY = hides(target, "overflowY")
         ? target.scrollHeight - target.clientHeight
         : 0
       if (hiddenX > 2 || hiddenY > 2) {
@@ -1086,7 +1102,11 @@ function createSession({
         }
         const box = boxes.get(container)!
         const style = styleOf(container)
-        const edge = box[name] - sign * (px(style[border]) + px(style[padding]))
+        // Computed widths are in CSS pixels; a transform scales the box.
+        const layoutWidth = (container as HTMLElement).offsetWidth
+        const scale = layoutWidth > 0 ? box.width / layoutWidth : 1
+        const edge =
+          box[name] - sign * scale * (px(style[border]) + px(style[padding]))
         const into = sign * (extent[name] - edge)
         let repeated = false
         for (
@@ -1513,19 +1533,24 @@ function createSession({
       const restore = subject === element ? unfold(element) : undefined
       try {
         const { width, height } = boxOf(subject)
-        const pixels = (dpr: number) =>
-          Math.ceil(width * dpr) * Math.ceil(height * dpr)
+        const fits = (dpr: number) => {
+          const sides = [Math.ceil(width * dpr), Math.ceil(height * dpr)]
+          return (
+            sides.every((side) => side <= MAX_CAPTURE_SIDE) &&
+            sides[0]! * sides[1]! <= maxCapturePixels
+          )
+        }
         // Without a dpr, the largest one up to 1, in hundredths, that fits.
         let dpr = opts.dpr ?? 1
         if (opts.dpr === undefined) {
-          while (dpr > 0.01 && pixels(dpr) > maxCapturePixels) {
+          while (dpr > 0.01 && !fits(dpr)) {
             dpr = (Math.round(dpr * 100) - 1) / 100
           }
         }
-        if (!(pixels(dpr) <= maxCapturePixels)) {
+        if (!fits(dpr)) {
           return failure(
             "CAPTURE_TOO_LARGE",
-            `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} covers ${pixels(dpr)} pixels; the limit is ${maxCapturePixels}. Lower dpr, or capture one element with target.`
+            `A ${Math.round(width)} x ${Math.round(height)} capture at dpr ${dpr} is ${Math.ceil(width * dpr)} x ${Math.ceil(height * dpr)} pixels; a capture can be at most ${MAX_CAPTURE_SIDE} pixels a side and ${maxCapturePixels} pixels in all. Lower dpr, or capture one element with target.`
           )
         }
         const { maxBytes, ...rest } = opts
