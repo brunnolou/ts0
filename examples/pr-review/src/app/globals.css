@@ -1,0 +1,220 @@
+/* Declared first, so @ui-sdk defaults sit below every Tailwind layer. */
+@layer ui-sdk;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn-tailwind.css";
+@import "@ui-sdk/core/web.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Guest surface: GitHub Dark (Primer Dark). Everything a ts0 view renders
+ * uses these tokens through the shadcn components.
+ */
+:root {
+  color-scheme: dark;
+
+  --radius: 6px;
+
+  --background: #0d1117;
+  --foreground: #e6edf3;
+  --card: #0d1117;
+  --card-foreground: #e6edf3;
+  --popover: #161b22;
+  --popover-foreground: #e6edf3;
+  --primary: #238636;
+  --primary-foreground: #ffffff;
+  --secondary: #21262d;
+  --secondary-foreground: #e6edf3;
+  --muted: #161b22;
+  --muted-foreground: #8b949e;
+  --accent: #21262d;
+  --accent-foreground: #e6edf3;
+  --destructive: #f85149;
+  --border: #30363d;
+  --input: #30363d;
+  --ring: #1f6feb;
+
+  --gh-canvas: #0d1117;
+  --gh-subtle: #161b22;
+  --gh-inset: #010409;
+  --gh-control: #21262d;
+  --gh-control-hover: #30363d;
+  --gh-border: #30363d;
+  --gh-border-muted: #21262d;
+  --gh-fg: #e6edf3;
+  --gh-fg-muted: #8b949e;
+  --gh-success: #238636;
+  --gh-success-hover: #2ea043;
+  --gh-success-fg: #3fb950;
+  --gh-accent: #1f6feb;
+  --gh-accent-fg: #58a6ff;
+  --gh-danger: #da3633;
+  --gh-danger-fg: #f85149;
+  --gh-attention: #9e6a03;
+  --gh-attention-fg: #d29922;
+  --gh-done: #8957e5;
+  --gh-done-fg: #a371f7;
+  --gh-underline: #f78166;
+
+  --gh-diff-add: #12261e;
+  --gh-diff-add-gutter: #1c4428;
+  --gh-diff-add-fg: #3fb950;
+  --gh-diff-del: #2d1619;
+  --gh-diff-del-gutter: #542426;
+  --gh-diff-del-fg: #f85149;
+  --gh-diff-hunk: #13233a;
+  --gh-diff-hunk-fg: #8b949e;
+
+  --host-mint: #99ffd0;
+  --host-mint-dim: #99ffd033;
+  --host-graphite: #111318;
+  --host-panel: #181b22;
+  --host-rule: #2b303b;
+
+  --font-gh-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
+    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-gh-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
+
+  /* @ui-sdk/core defaults follow the same palette. */
+  --ui-background: var(--background);
+  --ui-foreground: var(--foreground);
+  --ui-muted: var(--muted);
+  --ui-muted-foreground: var(--muted-foreground);
+  --ui-border: var(--border);
+  --ui-input: var(--input);
+  --ui-destructive: var(--destructive);
+  --ui-ring: var(--ring);
+  --ui-radius: var(--radius);
+  --ui-font-sans: var(--font-gh-sans);
+  --ui-font-mono: var(--font-gh-mono);
+}
+
+/*
+ * Host Shell: cool graphite with the mint pixel accent from the ts0 logo.
+ * It redefines the same tokens, so shadcn components inside it restyle and
+ * read as host controls, never as part of the guest view.
+ */
+.ts0-host-surface {
+  --background: #111318;
+  --foreground: #e8eaef;
+  --card: #181b22;
+  --card-foreground: #e8eaef;
+  --popover: #181b22;
+  --popover-foreground: #e8eaef;
+  --primary: #99ffd0;
+  --primary-foreground: #0b0d10;
+  --secondary: #20242d;
+  --secondary-foreground: #e8eaef;
+  --muted: #181b22;
+  --muted-foreground: #9aa1ad;
+  --accent: #20242d;
+  --accent-foreground: #e8eaef;
+  --destructive: #ff7b72;
+  --border: #2b303b;
+  --input: #2b303b;
+  --ring: #99ffd0;
+
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+@theme inline {
+  --font-sans: var(--font-gh-sans);
+  --font-mono: var(--font-gh-mono);
+
+  --radius-sm: 4px;
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: 8px;
+  --radius-4xl: 9999px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-gh-canvas: var(--gh-canvas);
+  --color-gh-subtle: var(--gh-subtle);
+  --color-gh-inset: var(--gh-inset);
+  --color-gh-control: var(--gh-control);
+  --color-gh-control-hover: var(--gh-control-hover);
+  --color-gh-border: var(--gh-border);
+  --color-gh-border-muted: var(--gh-border-muted);
+  --color-gh-fg: var(--gh-fg);
+  --color-gh-fg-muted: var(--gh-fg-muted);
+  --color-gh-success: var(--gh-success);
+  --color-gh-success-hover: var(--gh-success-hover);
+  --color-gh-success-fg: var(--gh-success-fg);
+  --color-gh-accent: var(--gh-accent);
+  --color-gh-accent-fg: var(--gh-accent-fg);
+  --color-gh-danger: var(--gh-danger);
+  --color-gh-danger-fg: var(--gh-danger-fg);
+  --color-gh-attention: var(--gh-attention);
+  --color-gh-attention-fg: var(--gh-attention-fg);
+  --color-gh-done: var(--gh-done);
+  --color-gh-done-fg: var(--gh-done-fg);
+  --color-gh-underline: var(--gh-underline);
+
+  --color-gh-diff-add: var(--gh-diff-add);
+  --color-gh-diff-add-gutter: var(--gh-diff-add-gutter);
+  --color-gh-diff-add-fg: var(--gh-diff-add-fg);
+  --color-gh-diff-del: var(--gh-diff-del);
+  --color-gh-diff-del-gutter: var(--gh-diff-del-gutter);
+  --color-gh-diff-del-fg: var(--gh-diff-del-fg);
+  --color-gh-diff-hunk: var(--gh-diff-hunk);
+  --color-gh-diff-hunk-fg: var(--gh-diff-hunk-fg);
+
+  --color-host-mint: var(--host-mint);
+  --color-host-mint-dim: var(--host-mint-dim);
+  --color-host-graphite: var(--host-graphite);
+  --color-host-panel: var(--host-panel);
+  --color-host-rule: var(--host-rule);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-background font-sans text-sm leading-normal text-foreground;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    @apply font-mono;
+  }
+
+  ::selection {
+    background-color: #1f6feb66;
+  }
+
+  .ts0-host-surface ::selection {
+    background-color: #99ffd040;
+  }
+}

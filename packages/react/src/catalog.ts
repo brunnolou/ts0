@@ -1128,7 +1128,11 @@ function bindAction<C extends CatalogConfig>(
   }
 }
 
-function checkReactProps(component: string, props: RecordData): void {
+function checkReactProps(
+  component: string,
+  props: RecordData,
+  documentProps: ReadonlySet<string>
+): void {
   if (props.key !== undefined && !isJsxKey(props.key)) {
     invalidProp(
       "key",
@@ -1137,7 +1141,7 @@ function checkReactProps(component: string, props: RecordData): void {
     )
   }
   if (/^[a-z]/.test(component)) {
-    checkTagProps(component, component, props)
+    checkTagProps(component, component, props, documentProps)
   }
 }
 
@@ -1146,14 +1150,15 @@ function checkReactProps(component: string, props: RecordData): void {
 function checkTagProps(
   tag: string,
   component: string,
-  props: RecordData
+  props: RecordData,
+  documentProps?: ReadonlySet<string>
 ): void {
   // Only a link may name another origin; other URL props load without a click.
   const link = /^(?:a|area)$/i.test(tag)
   for (const [name, value] of Object.entries(props)) {
     const lower = name.toLowerCase().replace(":", "")
     if (
-      DOCUMENT_PROPS.has(lower) ||
+      (DOCUMENT_PROPS.has(lower) && !documentProps?.has(name)) ||
       (link &&
         lower === "rel" &&
         typeof value === "string" &&
@@ -1281,6 +1286,7 @@ type ChildPolicy = {
   readonly max: number
 }
 type Component = {
+  readonly documentProps: ReadonlySet<string>
   readonly unlisted: boolean
   readonly props: ReadonlyMap<string, PropSchema>
   readonly children: ChildPolicy
@@ -1396,7 +1402,7 @@ function checkComponentProps(
   depth: number
 ): RecordData {
   const checked = validateShape(component.props, props, walk, depth, type)
-  checkReactProps(type, checked)
+  checkReactProps(type, checked, component.documentProps)
   return checked
 }
 
@@ -1453,11 +1459,26 @@ function defineCatalog<const C extends CatalogConfig = CatalogConfig>(
     const fields = new Map(recordEntries(raw, "INVALID_CATALOG_INPUT"))
     const within = withinPolicy(fields.get("within"))
     trackAncestors ||= within !== undefined
+    const declaredDocumentProps = fields.get("documentProps")
+    const documentProps =
+      declaredDocumentProps === undefined ? [] : declaredDocumentProps
+    if (
+      !Array.isArray(documentProps) ||
+      Array.from(documentProps).some(
+        (name) => name !== "id" && name !== "htmlFor"
+      )
+    ) {
+      fail(
+        "INVALID_CATALOG_INPUT",
+        "Document props must name only id or htmlFor."
+      )
+    }
     const unlisted = fields.get("unlisted")
     if (unlisted !== undefined && typeof unlisted !== "boolean") {
       fail("INVALID_CATALOG_INPUT", "unlisted must be a boolean.")
     }
     const component: Component = {
+      documentProps: new Set(documentProps),
       unlisted: unlisted === true,
       props: copyShape(fields.get("props") as ComponentSchema["props"]),
       children: childPolicy(

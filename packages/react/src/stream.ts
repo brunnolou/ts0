@@ -4,6 +4,7 @@ import {
   evaluateSlot,
   evaluateUntilSettled,
   formatRenderError,
+  pendingExport,
   renderView,
   tsxPrefixLength,
 } from "./compile-view.js"
@@ -577,14 +578,17 @@ async function* streamTsxView<C extends CatalogConfig>(
   let measuring = true
   let next = FRAME_INTERVAL
 
-  // A frame never calls the host, so it cannot suspend.
-  function frame(text: string): ViewStreamEvent<C> {
+  // A frame never calls the host, so it cannot suspend. It stays silent
+  // until the view and its paired state exports have arrived.
+  function frame(text: string): ViewStreamEvent<C> | undefined {
     try {
       const view = compileView(text, options, { pending })
       const tree = renderView(view, data, view.initialState?.(data))
       return { type: "frame", tree }
     } catch (error) {
-      return { type: "frame-error", error: formatRenderError(error) }
+      return error === pendingExport
+        ? undefined
+        : { type: "frame-error", error: formatRenderError(error) }
     }
   }
 
@@ -609,6 +613,9 @@ async function* streamTsxView<C extends CatalogConfig>(
         if (length > shown) {
           shown = length
           const event = frame(source.slice(0, length))
+          if (event === undefined) {
+            continue
+          }
           if (
             event.type === "frame-error" &&
             event.error.category === "limit"
@@ -656,7 +663,109 @@ async function* streamTsxView<C extends CatalogConfig>(
     : { type: "view", view: result.value.view, tree: result.value.tree }
 }
 
+type SnapshotStream = {
+  readonly chunks: AsyncIterable<string>
+  /** Push the latest whole text. Returns false when it does not extend the
+   * previous text or the stream has finished. */
+  push(snapshot: string): boolean
+  /** Finish the stream after the pushed text. */
+  end(): void
+  /** Fail the stream's pending and next read with `reason`. */
+  abort(reason?: unknown): void
+}
+
+// Adapt whole-text snapshots, such as a streamed tool-call argument, to the
+// chunks `streamTsxView` reads. Each push queues only the appended text.
+function createSnapshotStream(): SnapshotStream {
+  let text = ""
+  let queue: string[] = []
+  let waiters: {
+    resolve: (result: IteratorResult<string>) => void
+    reject: (reason: unknown) => void
+  }[] = []
+  let state: "open" | "ended" | "aborted" | "closed" = "open"
+  let failure: unknown
+  const done = { done: true, value: undefined } as const
+
+  function close() {
+    state = "closed"
+    text = ""
+    queue = []
+    for (const waiter of waiters.splice(0)) {
+      waiter.resolve(done)
+    }
+  }
+
+  const iterator: AsyncIterator<string> = {
+    next() {
+      const value = queue.shift()
+      if (value !== undefined) {
+        return Promise.resolve({ done: false, value })
+      }
+      if (state === "aborted") {
+        close()
+        return Promise.reject(failure)
+      }
+      if (state !== "open") {
+        return Promise.resolve(done)
+      }
+      return new Promise((resolve, reject) => {
+        waiters.push({ resolve, reject })
+      })
+    },
+    return() {
+      close()
+      return Promise.resolve(done)
+    },
+  }
+
+  return {
+    chunks: { [Symbol.asyncIterator]: () => iterator },
+    push(snapshot) {
+      if (state !== "open" || !snapshot.startsWith(text)) {
+        return false
+      }
+      if (snapshot.length > text.length) {
+        const value = snapshot.slice(text.length)
+        text = snapshot
+        const waiter = waiters.shift()
+        if (waiter === undefined) {
+          queue.push(value)
+        } else {
+          waiter.resolve({ done: false, value })
+        }
+      }
+      return true
+    },
+    end() {
+      if (state === "open") {
+        state = "ended"
+        text = ""
+        for (const waiter of waiters.splice(0)) {
+          waiter.resolve(done)
+        }
+      }
+    },
+    abort(reason = new Error("The snapshot stream was aborted.")) {
+      if (state !== "open") {
+        return
+      }
+      const waiter = waiters.shift()
+      if (waiter === undefined) {
+        state = "aborted"
+        failure = reason
+        queue = []
+        text = ""
+      } else {
+        close()
+        waiter.reject(reason)
+      }
+    },
+  }
+}
+
 export {
+  createSnapshotStream,
   evaluateSections,
   formatStreamError,
   parseTsxSections,
@@ -664,3 +773,4 @@ export {
   streamTsxSections,
   streamTsxView,
 }
+export type { SnapshotStream }

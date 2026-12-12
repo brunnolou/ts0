@@ -7,6 +7,9 @@ pnpm-lock.yaml
 /site/.next/
 /site/out/
 /site/next-env.d.ts
+/examples/pr-review/.next/
+/examples/pr-review/next-env.d.ts
 /.agents/skills/
 /spikes/llm-eval/results/
 /examples/story/output/
+/examples/pr-review/output/

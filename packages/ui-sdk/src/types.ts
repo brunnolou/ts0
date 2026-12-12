@@ -1,4 +1,9 @@
-import type { ComponentSchema } from "@ts0/react"
+import type {
+  CatalogConfig,
+  ComponentSchema,
+  PropShape,
+  TreeLimits,
+} from "@ts0/react"
 import type { ComponentType } from "react"
 import type { UiSdkComponentName } from "./catalog.js"
 
@@ -14,6 +19,7 @@ type UiSdkBehaviorName = (typeof defaultBehaviors)[number]
 type UiSdkCatalogOptions = {
   readonly allow?: readonly UiSdkComponentName[]
   readonly components?: Partial<Record<UiSdkComponentName, ComponentType<any>>>
+  readonly extendProps?: Partial<Record<UiSdkComponentName, PropShape>>
   readonly behaviors?: readonly UiSdkBehaviorName[]
   readonly extra?: Readonly<
     Record<
@@ -24,6 +30,9 @@ type UiSdkCatalogOptions = {
       }
     >
   >
+  readonly commands?: CatalogConfig["commands"]
+  readonly treeLimits?: TreeLimits
+  readonly module?: string
 }
 
 export { behaviorNames, defaultBehaviors }

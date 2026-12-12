@@ -1,59 +1,9 @@
 import { css } from "@ui-sdk/core"
 
-const guestTags = [
-  "article",
-  "aside",
-  "blockquote",
-  "button",
-  "caption",
-  "code",
-  "dd",
-  "details",
-  "div",
-  "dl",
-  "dt",
-  "em",
-  "fieldset",
-  "figcaption",
-  "figure",
-  "footer",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "header",
-  "hr",
-  "kbd",
-  "label",
-  "legend",
-  "li",
-  "main",
-  "mark",
-  "menu",
-  "nav",
-  "ol",
-  "output",
-  "p",
-  "pre",
-  "section",
-  "small",
-  "span",
-  "strong",
-  "summary",
-  "table",
-  "tbody",
-  "td",
-  "tfoot",
-  "th",
-  "thead",
-  "time",
-  "tr",
-  "ul",
-] as const
-type GuestTag = (typeof guestTags)[number]
-const safeTags: ReadonlySet<string> = new Set(guestTags)
+import { semanticHtmlTags } from "./semantic-html.js"
+
+type GuestTag = (typeof semanticHtmlTags)[number]
+const safeTags: ReadonlySet<string> = new Set(semanticHtmlTags)
 
 function validateTag(value: unknown): GuestTag {
   if (typeof value !== "string" || !safeTags.has(value)) {

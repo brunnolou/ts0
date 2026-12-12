@@ -136,15 +136,6 @@ describe("UI SDK catalogs", () => {
     })
   })
 
-  it("reserves built-in names even when they are outside the allowlist", () => {
-    expect(() =>
-      createUiSdkCatalog({
-        allow: [],
-        extra: { Button: { schema: {}, component: () => null } },
-      })
-    ).toThrow(/Extra component "Button" collides/)
-  })
-
   it.each([
     { allow: [] },
     { components: {} },
@@ -158,7 +149,7 @@ describe("UI SDK catalogs", () => {
         expect.objectContaining({
           code: "INVALID_INPUT",
           message:
-            "ui cannot be combined with allow, components, behaviors, or extra.",
+            "ui cannot be combined with allow, components, behaviors, extra, extendProps, commands, treeLimits, or module.",
         })
       )
     }
@@ -447,8 +438,17 @@ export function View()`
     )
   })
 
+  it.each(["br", "col", "hr", "wbr"])(
+    "refuses children on a guest %s part",
+    (tag) => {
+      const compiled = compileUiSdkView(
+        source.replace('star: "button"', `star: "${tag}"`)
+      )
+      expect(() => render(compiled)).toThrow("does not accept children")
+    }
+  )
+
   it.each([
-    "a",
     "form",
     "input",
     "iframe",

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
+import { semanticHtmlTags } from "../src/semantic-html.js"
 import { validateAttrs, validateTag } from "../src/safety.js"
 
 describe("primitive rendering boundary", () => {
-  it.each(["button", "div", "span"])("admits %s", (tag) => {
+  it.each(semanticHtmlTags)("admits %s", (tag) => {
     expect(validateTag(tag)).toBe(tag)
   })
-  it.each(["a", "form", "iframe", "script", "style", "svg", "object"])(
+  it.each(["form", "iframe", "script", "style", "svg", "object"])(
     "rejects %s",
     (tag) => {
       expect(() => validateTag(tag)).toThrow()
