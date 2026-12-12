@@ -199,6 +199,53 @@ it("completes a normal reply without aborting the model on response close", asyn
   expect(model.doStreamCalls[0].abortSignal?.aborted).toBe(false)
 })
 
+it("sends the model's tool input error to the UI instead of the request failure text", async () => {
+  const model = new MockLanguageModelV4({
+    doStream: [
+    {
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "edit_story",
+            input: "{}",
+          },
+          {
+            type: "finish",
+            finishReason: { unified: "tool-calls", raw: "tool_calls" },
+            usage,
+          },
+        ],
+      }),
+    },
+    {
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          {
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage,
+          },
+        ],
+      }),
+    },
+    ],
+  })
+  const route = await serve(model)
+  const reply = await route.post()
+  await route.closed
+  const events = reply.text
+    .split("\n")
+    .filter((line) => line.startsWith("data: {"))
+    .map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>)
+  const inputError = events.find((event) => event.type === "tool-input-error")
+  expect(inputError?.errorText).toMatch(/Invalid input for tool edit_story/)
+  expect(reply.text).not.toContain("The model request failed")
+})
+
 it("aborts a pending model startup when the client disconnects", async () => {
   const started = deferred<AbortSignal>()
   const providerAborted = deferred<void>()
