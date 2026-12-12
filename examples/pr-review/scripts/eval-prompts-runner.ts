@@ -1,6 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { openai } from "@ai-sdk/openai"
-import { formatSelectionContext } from "@ts0/ai/react"
+import {
+  applySourceEdits,
+  formatSelectionContext,
+  viewToolSchemas,
+} from "@ts0/ai/react"
 import type { Data } from "@ts0/core"
 import type { ValidatedElementNode, ValidatedTreeNode } from "@ts0/react"
 import { generateText, isStepCount, Output } from "ai"
@@ -126,13 +130,12 @@ function candidateSource(
   if (tool === "write_view" && typeof input.source === "string") {
     return input.source
   }
-  if (
-    tool === "edit_view" &&
-    typeof input.old_string === "string" &&
-    typeof input.new_string === "string" &&
-    current.includes(input.old_string)
-  ) {
-    return current.replace(input.old_string, () => String(input.new_string))
+  if (tool === "edit_view") {
+    const parsed = viewToolSchemas.edit_view.inputSchema.safeParse(input)
+    if (parsed.success && parsed.data.module === undefined) {
+      const result = applySourceEdits(current, parsed.data.edits)
+      return result.ok ? result.source : current
+    }
   }
   return current
 }

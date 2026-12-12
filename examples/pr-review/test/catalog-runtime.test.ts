@@ -726,8 +726,7 @@ describe("view store", () => {
     expect(store.getSnapshot().revision).toBe(1)
 
     const edited = await execute("edit_view", {
-      old_string: "Copy branch",
-      new_string: "Copy head branch",
+      edits: [{ old_string: "Copy branch", new_string: "Copy head branch" }],
     })
     expect(edited).toMatchObject({ ok: true })
     expect(store.getSnapshot().revision).toBe(2)
@@ -740,8 +739,7 @@ describe("view store", () => {
     expect(store.getSnapshot()).toMatchObject({ source: first, revision: 3 })
 
     const invalid = await execute("edit_view", {
-      old_string: "<p>First</p>",
-      new_string: "<Nope />",
+      edits: [{ old_string: "<p>First</p>", new_string: "<Nope />" }],
     })
     expect(invalid).toMatchObject({ ok: false })
     expect(store.getSnapshot().revision).toBe(3)
