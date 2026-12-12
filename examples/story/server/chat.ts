@@ -47,7 +47,7 @@ async function readMessages(request: IncomingMessage) {
 function storyChat(
   apiKey: string | undefined,
   modelName = defaultModel,
-  tools: StoryTools = { script: true, preview: true }
+  tools: StoryTools = { script: false, preview: true }
 ): Plugin {
   return {
     name: "story-chat",

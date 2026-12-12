@@ -8,9 +8,11 @@ import {
   simulateReadableStream,
 } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
-import { createServer as createViteServer } from "vite"
+import { createServer as createViteServer, loadEnv } from "vite"
+import type { PluginOption } from "vite"
 import { expect, it, onTestFinished, vi } from "vitest"
 import { storyChat } from "../server/chat"
+import viteConfig from "../vite.config"
 
 const { responses } = vi.hoisted(() => ({ responses: vi.fn() }))
 
@@ -23,6 +25,11 @@ vi.mock("ai", async (importOriginal) => {
   const ai = await importOriginal<typeof import("ai")>()
   return { ...ai, convertToModelMessages: vi.fn(ai.convertToModelMessages) }
 })
+
+vi.mock("vite", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("vite")>()),
+  loadEnv: vi.fn(),
+}))
 
 const requestBody = JSON.stringify({
   messages: [
@@ -67,14 +74,14 @@ function deferred<T>() {
 async function serve(
   model: MockLanguageModelV4,
   host = "127.0.0.1",
-  keyed = true
+  plugins: PluginOption[] = [storyChat("mock-key")]
 ) {
   responses.mockReturnValue(model)
   const vite = await createViteServer({
     configFile: false,
     envDir: false,
     server: { host, port: 0, watch: null, ws: false },
-    plugins: [storyChat(keyed ? "mock-key" : undefined)],
+    plugins,
   })
   onTestFinished(() => vite.close())
   const route = vite.middlewares.stack.find(
@@ -150,7 +157,7 @@ it("requires a loopback Host even when the listener is loopback-only", async () 
 
 it("keeps local chat disabled without a key", async () => {
   const model = new MockLanguageModelV4()
-  const route = await serve(model, "127.0.0.1", false)
+  const route = await serve(model, "127.0.0.1", [storyChat(undefined)])
   expect(await (await fetch(route.url)).json()).toEqual({ enabled: false })
   expect(await route.post()).toMatchObject({ status: 503 })
   expect(model.doStreamCalls).toHaveLength(0)
@@ -196,7 +203,50 @@ it("completes a normal reply without aborting the model on response close", asyn
   expect(reply.text).toContain("Hello back.")
   expect(reply.text).toContain("data: [DONE]")
   expect(await route.settled).toBeUndefined()
-  expect(model.doStreamCalls[0].abortSignal?.aborted).toBe(false)
+  const call = model.doStreamCalls[0]
+  expect(call.abortSignal?.aborted).toBe(false)
+  expect(call.tools?.map(({ name }) => name)).toContain("edit_story")
+  expect(call.tools?.map(({ name }) => name)).not.toContain("run_view_script")
+  expect(call.prompt[0]).toMatchObject({
+    role: "system",
+    content: expect.stringContaining(
+      "Every saved edit_element, edit_story or write_story returns layout"
+    ),
+  })
+})
+
+it.each<{ env: Record<string, string>; script: boolean; preview: boolean }>([
+  { env: {}, script: false, preview: true },
+  { env: { VITE_STORY_VIEW_SCRIPT: "on" }, script: true, preview: true },
+  { env: { VITE_STORY_PREVIEW: "off" }, script: false, preview: false },
+])("configures dev chat from $env", async ({ env, script, preview }) => {
+  vi.mocked(loadEnv).mockReturnValueOnce({ ...env, OPENAI_API_KEY: "mock-key" })
+  const config = viteConfig({ command: "serve", mode: "development" })
+  const model = new MockLanguageModelV4({
+    doStream: {
+      stream: simulateReadableStream({
+        chunks: [
+          {
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage,
+          },
+        ],
+      }),
+    },
+  })
+  const route = await serve(model, "127.0.0.1", config.plugins)
+  expect(await route.post()).toMatchObject({ status: 200 })
+  const call = model.doStreamCalls[0]
+  const names = call.tools?.map(({ name }) => name)
+  expect(names).toContain("edit_story")
+  expect(names?.includes("run_view_script")).toBe(script)
+  const system = call.prompt.find(({ role }) => role === "system")?.content
+  expect(typeof system).toBe("string")
+  expect(String(system).includes("Use run_view_script")).toBe(script)
+  expect(String(system).includes("returns layout, the layout audit")).toBe(
+    preview
+  )
 })
 
 it("sends the model's tool input error to the UI instead of the request failure text", async () => {

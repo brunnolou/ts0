@@ -5,6 +5,7 @@ import type { LanguageModel, ToolSet, UIMessage } from "ai"
 import { classRules } from "../src/guest-class-rules.ts"
 import { htmlTags, voidTags } from "../src/intrinsic-tags.ts"
 import {
+  authorToolDefinitions,
   guestComponentGuidance,
   guestStateGuidance,
   streamingGuidance,
@@ -100,7 +101,11 @@ async function streamStory(
     model,
     system: instructions,
     messages: await convertToModelMessages(messages, {
-      tools,
+      // Earlier script results still need their formatter for screenshots.
+      tools: {
+        run_view_script: authorToolDefinitions.run_view_script,
+        ...tools,
+      },
     }),
     tools,
     providerOptions: {

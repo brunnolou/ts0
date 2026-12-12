@@ -7,10 +7,14 @@ import { storyChat } from "./server/chat.ts"
 
 const root = fileURLToPath(new URL(".", import.meta.url))
 
-// A Story tool switch is on unless set to off. The client reads
-// VITE_STORY_PREVIEW too, to skip the layout audit and script preview.
-function enabled(name: string, value: string | undefined) {
-  const setting = value?.trim() || "on"
+// The client reads VITE_STORY_PREVIEW too, to skip the layout audit and
+// script preview.
+function enabled(
+  name: string,
+  value: string | undefined,
+  fallback: "on" | "off"
+) {
+  const setting = value?.trim() || fallback
   if (setting !== "on" && setting !== "off") {
     throw new Error(`${name} must be on or off.`)
   }
@@ -36,8 +40,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
           ])
     plugins.push(
       storyChat(OPENAI_API_KEY?.trim(), OPENAI_MODEL?.trim() || undefined, {
-        script: enabled("VITE_STORY_VIEW_SCRIPT", VITE_STORY_VIEW_SCRIPT),
-        preview: enabled("VITE_STORY_PREVIEW", VITE_STORY_PREVIEW),
+        script: enabled(
+          "VITE_STORY_VIEW_SCRIPT",
+          VITE_STORY_VIEW_SCRIPT,
+          "off"
+        ),
+        preview: enabled("VITE_STORY_PREVIEW", VITE_STORY_PREVIEW, "on"),
       })
     )
   }
