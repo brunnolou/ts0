@@ -654,7 +654,9 @@ describe("edit_story", () => {
     ).toMatchObject({
       error: {
         code: "EDIT_MATCH",
-        message: "edits[0]: old_string is identical to new_string.",
+        message: expect.stringContaining(
+          "edits[0]: old_string is identical to new_string. Remove the unchanged edits"
+        ),
       },
     })
     expect(story.read().source).toBe(source)

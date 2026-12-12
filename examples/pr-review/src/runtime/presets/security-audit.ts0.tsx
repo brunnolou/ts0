@@ -173,8 +173,7 @@ export function RiskSummary({ data }) {
       files={files}
       fallback={<Skeleton className="h-32 w-full rounded-md" />}
       error={(entry) => <RiskError entry={entry} />}
-    >
-      {(result) => (
+      render={(result) => (
         <Card className="border-gh-danger-fg/60 bg-gh-danger/10">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -210,7 +209,7 @@ export function RiskSummary({ data }) {
           </CardContent>
         </Card>
       )}
-    </Summarize>
+    />
   )
 }
 

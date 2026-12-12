@@ -33,13 +33,61 @@ describe("semantic HTML", () => {
     expect(Object.isFrozen(semanticHtmlTags)).toBe(true)
     for (const tag of semanticHtmlTags) {
       expect(prCatalog.componentOf(tag)).toBeDefined()
-      expect(describeCatalogForModel()).toContain(`<${tag}>(`)
+      expect(describeCatalogForModel()).toContain(`<${tag}>`)
       expect(prCatalog.componentOf(tag)!.children.max === 0).toBe(
         ["br", "col", "hr", "wbr"].includes(tag)
       )
     }
     expect(describeCatalogForModel()).toContain("htmlFor?:")
     expect(describeCatalogForModel()).toContain("same-view fragments")
+    expect(describeCatalogForModel()).toContain(
+      'aria-hidden?: boolean | "true" | "false"'
+    )
+  })
+
+  it("renders labels, titles and decorative text from the agent's review views", async () => {
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    try {
+      await act(async () =>
+        root.render(
+          render(
+            '<section aria-label="UI files"><span title="File" aria-hidden="true">·</span><p aria-hidden={false}>Review</p></section>'
+          )
+        )
+      )
+      expect(
+        container.querySelector("section")?.getAttribute("aria-label")
+      ).toBe("UI files")
+      expect(container.querySelector("span")?.title).toBe("File")
+      expect(container.querySelector("span")?.getAttribute("aria-hidden")).toBe(
+        "true"
+      )
+      expect(container.querySelector("p")?.getAttribute("aria-hidden")).toBe(
+        "false"
+      )
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("keeps the active and inactive filter states on the rendered Button", async () => {
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    try {
+      for (const active of [true, false]) {
+        await act(async () =>
+          root.render(
+            render(`<Button aria-pressed={${active}}>High risk</Button>`)
+          )
+        )
+        expect(
+          container.querySelector("button")?.getAttribute("aria-pressed")
+        ).toBe(String(active))
+      }
+    } finally {
+      await act(async () => root.unmount())
+    }
   })
 
   it("associates implicit and explicit labels with controls independently in concurrent views", async () => {
@@ -119,6 +167,12 @@ describe("semantic HTML", () => {
     '<Input id="bad:id" />',
     '<button type="submit">Submit</button>',
     '<div onClick="bad">Handler</div>',
+    '<section aria-labelledby="external">Files</section>',
+    "<section aria-label={42}>Files</section>",
+    '<span aria-hidden="yes">Text</span>',
+    "<span aria-hidden={1}>Text</span>",
+    '<Button aria-pressed="true">High risk</Button>',
+    '<Button aria-pressed="mixed">High risk</Button>',
     "<iframe />",
     "<br>Children</br>",
   ])("rejects unsafe or invalid markup %s", (source) => {

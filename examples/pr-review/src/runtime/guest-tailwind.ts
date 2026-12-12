@@ -70,19 +70,23 @@ const utility = /^-?@?[a-z][a-z0-9.-]*(?:\/[a-z0-9.-]+)?!?$/
 const bracketUtility =
   /^-?[a-z][a-z0-9-]*-\[(?:#[a-f\d]{3,4}|#[a-f\d]{6}|#[a-f\d]{8}|-?\d+(?:\.\d+)?(?:px|rem|em|ch|vw|vh|dvh|svh|%|deg|ms|s)?)\](?:\/\d+)?!?$/i
 
+class GuestClassError extends Error {}
+
 function unsupported(token: string): never {
-  throw new Error(
+  throw new GuestClassError(
     `Unsupported Tailwind class "${token.slice(0, maxTokenLength)}".`
   )
 }
 
 function collectClassName(className: string, classes: Set<string>) {
   if (className.length > maxClassNameLength) {
-    throw new Error(`className exceeds ${maxClassNameLength} characters.`)
+    throw new GuestClassError(
+      `className exceeds ${maxClassNameLength} characters.`
+    )
   }
   const tokens = className.split(/[ \t\r\n\f]+/).filter(Boolean)
   if (tokens.length > maxClassesPerElement) {
-    throw new Error(
+    throw new GuestClassError(
       `An element may use up to ${maxClassesPerElement} Tailwind classes.`
     )
   }
@@ -104,7 +108,7 @@ function collectClassName(className: string, classes: Set<string>) {
     }
     classes.add(token)
     if (classes.size > maxClasses) {
-      throw new Error(
+      throw new GuestClassError(
         `A view may use up to ${maxClasses} distinct Tailwind classes.`
       )
     }
@@ -131,6 +135,22 @@ function collectTreeClasses(tree: ValidatedTreeNode): Set<string> {
     }
   }
   return classes
+}
+
+/** Check a candidate without compiling or modifying the session stylesheet. */
+function checkGuestStyles(tree: ValidatedTreeNode) {
+  try {
+    collectTreeClasses(tree)
+    return ""
+  } catch (error) {
+    if (!(error instanceof GuestClassError)) {
+      throw error
+    }
+    return {
+      code: "GUEST_STYLE",
+      message: `${error.message} Nothing was saved. Use supported utilities and retry.`,
+    }
+  }
 }
 
 // The host's design tokens. Guest utilities resolve to the same variables
@@ -315,5 +335,5 @@ function createGuestTailwind({
   return { apply, detach }
 }
 
-export { collectTreeClasses, createGuestTailwind }
+export { checkGuestStyles, collectTreeClasses, createGuestTailwind }
 export type { GuestTailwind, GuestTailwindOptions }

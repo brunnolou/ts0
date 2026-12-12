@@ -85,7 +85,7 @@ function createTs0ViewTools({
   preview,
   hasPreview = preview !== undefined,
   viewports,
-  guestReference = "Export View(data) and import catalog names from the provided module. For an interactive view, also export initialState(data) and reducer(state, action), then use View(data, state). Describe an action with { type, payload? }.",
+  guestReference = `Export View(data) and import catalog names from ${JSON.stringify(catalog.module)}. For an interactive view, also export initialState(data) and reducer(state, action), then use View(data, state). Describe an action with { type, payload? }.`,
   compileView = ({ source, modules }) => ({
     view: compileTsxView(source, { catalog, limits, modules }),
   }),
@@ -354,8 +354,8 @@ function createTs0ViewTools({
   )
   const instructions = [
     `Edit a ts0 view with ${names.get("edit_element")} for one JSX element or ${names.get("edit_view")} for exact source spans; put every span of one change, such as a new component and its first use, in one ${names.get("edit_view")} call's edits. Use a selection's line, column, module, and expected_tag.`,
-    `Read the outline with ${names.get("read_view")}({}). Prefer declaration or line slices. Read with full: true before using ${names.get("write_view")}.`,
-    `Call ${names.get("list_components")} for the catalog. Its guest import module is ${JSON.stringify(catalog.module)}.`,
+    `For focused edits, ${names.get("read_view")}({}) gives the outline. Read a declaration or line range as needed. For a rewrite, go directly to ${names.get("read_view")}({ full: true }) before ${names.get("write_view")}.`,
+    `Use ${names.get("list_components")} for catalog details as needed.`,
     hasPreview &&
       `Each saved ${names.get("edit_element")}, ${names.get("edit_view")} or ${names.get("write_view")} returns layout, the layout audit of the saved view at ${viewportNames(sizes)}, with each issue's source line. Fix the issues it reports with another edit.`,
     guestReference,
